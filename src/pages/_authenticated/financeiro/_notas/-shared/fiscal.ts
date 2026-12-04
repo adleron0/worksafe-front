@@ -90,8 +90,12 @@ export interface Invoice {
   receivables?: Array<{ id: number; description: string | null; value: number; netValue: number | null; status: string; dueDate: string | null; paidAt: string | null; inactiveAt: string | null }>;
 }
 
+/** Frente da origem da nota: OS/serviço, treinamento ou locação. */
+export type OriginArea = "servico" | "treinamento" | "locacao";
+
 export interface InvoiceOrigin {
   kind: "installments" | "measurement" | "rental" | "contract" | "subscriptions";
+  area?: OriginArea | null;
   subscriptionIds?: number[];
   mode?: "total" | "saldo" | "livre";
   contractId: number;
@@ -118,6 +122,7 @@ export interface OriginDraft {
   description: string;
   origin: InvoiceOrigin;
   originLabel: string;
+  originArea?: OriginArea | null;
 }
 
 export interface InvoiceList {
@@ -128,10 +133,22 @@ export interface InvoiceList {
   summary: { authorized: number; gross: number; iss: number; net: number; retained: number; byStatus: Partial<Record<InvoiceStatus, number>> };
 }
 
+/** Padrões gravados no serviço fiscal: a nota nova já nasce com eles. */
+export interface ServiceDefaults { issWithheld?: boolean; retentions?: Partial<Record<FederalTax, number>>; notes?: string }
+
+/** Códigos 99.02 a 99.05 (locação e afins, da reforma): sem ISS, só IBS/CBS. */
+export const isNonIssCode = (code?: string | null) => /^99(0[2-5])\d{2}$/.test(String(code ?? "").padStart(6, "0"));
+export const isRentalCode = (code?: string | null) => /^9904\d{2}$/.test(String(code ?? "").padStart(6, "0"));
+
 export interface ServiceCode {
   id: number;
-  /** CNPJ do grupo (nulo = vale para todos) */
-  entityId: number | null;
+  /** CNPJs do grupo que emitem este serviço (vazio = todos) */
+  entityIds: number[];
+  defaults: ServiceDefaults;
+  /** locação de bens móveis (99.04) */
+  rental: boolean;
+  /** sem ISS (99.02 a 99.05) */
+  nonIss: boolean;
   name: string;
   nationalCode: string;
   nationalLabel: string | null;

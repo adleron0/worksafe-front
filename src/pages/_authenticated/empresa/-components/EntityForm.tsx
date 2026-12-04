@@ -33,7 +33,7 @@ const fromEntity = (e: CompanyEntity | null): FormState => ({
   active: e ? e.active : true,
 });
 
-/** Cadastro de um CNPJ do grupo: dados, frentes que atende, endereço (a cidade dá o IBGE da nota) e identidade dos documentos. */
+/** Cadastro de um CNPJ do grupo: dados, frentes em que é sugerido, endereço (a cidade dá o IBGE da nota) e identidade dos documentos. */
 export default function EntityForm({ entity }: { entity: CompanyEntity | null }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -117,7 +117,7 @@ export default function EntityForm({ entity }: { entity: CompanyEntity | null })
       <>
         <section className="rounded-card border bg-card p-4 flex flex-col gap-2">
           <SummaryRow label="CNPJ">{cnpjOk ? formatCnpj(form.cnpj) : "—"}</SummaryRow>
-          <SummaryRow label="Frentes">{form.kinds.length ? form.kinds.map((k) => ENTITY_KINDS.find((x) => x.id === k)?.name).join(", ") : "nenhuma"}</SummaryRow>
+          <SummaryRow label="Sugerido para">{form.kinds.length ? form.kinds.map((k) => ENTITY_KINDS.find((x) => x.id === k)?.name).join(", ") : "—"}</SummaryRow>
           <SummaryRow label="Padrão">{form.isDefault ? "sim" : "não"}</SummaryRow>
           <Button className="mt-2" disabled={!canSave || save.isPending} onClick={() => save.mutate()}>
             <Icon name="save" className="w-4 h-4" /> {save.isPending ? "Salvando…" : "Salvar"}
@@ -157,7 +157,7 @@ export default function EntityForm({ entity }: { entity: CompanyEntity | null })
         </div>
       </FormSection>
 
-      <FormSection title="Frentes" description="O que este CNPJ vende. Propostas, cursos e turmas da frente nascem neste CNPJ sem ninguém precisar escolher.">
+      <FormSection title="Sugerir este CNPJ para" description="Só uma sugestão: propostas, turmas e notas da frente já vêm com este CNPJ escolhido, e dá para trocar em cada uma. Os dois CNPJs podem vender qualquer frente. Cada frente tem um CNPJ sugerido: marcar aqui tira a sugestão do outro.">
         <div className="flex flex-col gap-2">
           {ENTITY_KINDS.map((k) => (
             <label key={k.id} className="flex items-center gap-2 text-sm cursor-pointer">

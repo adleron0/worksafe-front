@@ -9,6 +9,8 @@ import DataTable, { DataColumn, EmptyState } from "@/components/general-componen
 import { CompanyEntity, ENTITY_KINDS, formatCnpj, useEntities } from "@/components/general-components/EntitySelect";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "../comercial/-shared/commercial";
+import { FiscalReadyBadge } from "./-components/EntityFiscalTab";
+import { useFiscalOverview } from "../financeiro/_notas/-shared/fiscal";
 
 export const Route = createFileRoute("/_authenticated/empresa/cnpjs")({
   component: EntitiesPage,
@@ -19,6 +21,8 @@ function EntitiesPage() {
   const { can } = useVerify();
   const navigate = useNavigate();
   const { all, isLoading, error, refetch } = useEntities(true);
+  const canFiscal = can("view_nfse");
+  const { data: overview } = useFiscalOverview(canFiscal);
   if (!can("config_empresas_grupo")) return null;
   const open = (row: CompanyEntity) => navigate({ to: "/empresa/cnpjs/$entityId", params: { entityId: String(row.id) } });
 
@@ -37,13 +41,20 @@ function EntitiesPage() {
     },
     { id: "cnpj", header: "CNPJ", cell: (row) => <span className="tabular-nums whitespace-nowrap">{formatCnpj(row.cnpj)}</span> },
     {
-      id: "kinds", header: "Frentes",
+      id: "kinds", header: "Sugerido para",
       cell: (row) => (
         <div className="flex flex-wrap gap-1">
-          {row.kinds.length ? row.kinds.map((k) => <TagBadge key={k}>{ENTITY_KINDS.find((x) => x.id === k)?.name ?? k}</TagBadge>) : <span className="text-xs text-muted-foreground">nenhuma</span>}
+          {row.kinds.length ? row.kinds.map((k) => <TagBadge key={k}>{ENTITY_KINDS.find((x) => x.id === k)?.name ?? k}</TagBadge>) : <span className="text-xs text-muted-foreground">—</span>}
         </div>
       ),
     },
+    ...(canFiscal ? [{
+      id: "fiscal", header: "Nota fiscal",
+      cell: (row: CompanyEntity) => {
+        const o = overview?.find((x) => x.entityId === row.id);
+        return o ? <FiscalReadyBadge {...o} /> : <span className="text-xs text-muted-foreground">—</span>;
+      },
+    }] : []),
     { id: "city", header: "Cidade", cell: (row) => <span className="text-muted-foreground whitespace-nowrap">{row.cityName ? `${row.cityName}/${row.uf ?? ""}` : "—"}</span> },
     {
       id: "status", header: "Situação",
@@ -63,13 +74,13 @@ function EntitiesPage() {
         <div className="flex justify-end">
           <Button onClick={() => navigate({ to: "/empresa/cnpjs/novo" })}><Icon name="plus" className="w-4 h-4" /> Novo CNPJ</Button>
         </div>
-        <DataTable rows={all} columns={columns} getRowId={(row) => row.id} ariaLabel="Empresas do grupo" minWidth={760}
+        <DataTable rows={all} columns={columns} getRowId={(row) => row.id} ariaLabel="Empresas do grupo" minWidth={880}
           loading={isLoading} error={error ? errorMessage(error) : null} onRetry={() => refetch()} onRowClick={open}
           rowClassName={(row) => (row.active ? undefined : "opacity-60")}
           empty={<EmptyState title="Nenhum CNPJ cadastrado." />} />
       </ListCard>
       <p className="mt-3 text-xs text-muted-foreground">
-        Com um CNPJ só, o sistema funciona como sempre. Ao cadastrar o segundo, aparece o campo "Empresa" nos cadastros e o filtro nas listas e relatórios.
+        Qualquer CNPJ pode vender qualquer coisa: o "sugerido para" só preenche o campo Empresa, que dá para trocar em cada proposta, turma ou nota. Para emitir nota, abra o CNPJ e use a aba Fiscal.
       </p>
     </>
   );

@@ -5,6 +5,7 @@ import api from "@/services/api";
 import { toast } from "@/hooks/use-toast";
 import useVerify from "@/hooks/use-verify";
 import Icon from "@/components/general-components/Icon";
+import { cn } from "@/lib/utils";
 import Input from "@/components/general-components/Input";
 import Select from "@/components/general-components/Select";
 import SlideConfirm from "@/components/general-components/SlideConfirm";
@@ -113,7 +114,9 @@ export default function InvoiceView({ invoice }: { invoice: Invoice }) {
           </div>
         )}
         {invoice.origin?.label && (
-          <p className="rounded-card border bg-muted/50 p-3 text-sm flex items-center gap-1.5"><Icon name="link" className="w-4 h-4" /> Nota de {invoice.origin.label}{invoice.origin.kind === "contract" ? " · as parcelas usam o saldo desta nota ao serem faturadas" : invoice.origin.kind === "subscriptions" ? (invoice.originBilledAt ? " · ligada ao pagamento" : "") : invoice.originBilledAt ? " · faturada" : ""}</p>
+          <p className={cn("rounded-card border p-3 text-sm flex items-center gap-1.5", invoice.origin.area === "locacao" ? "border-amber-300 bg-amber-50 dark:bg-amber-950/40" : invoice.origin.area === "treinamento" ? "border-sky-300 bg-sky-50 dark:bg-sky-950/40" : invoice.origin.area === "servico" ? "border-primary/40 bg-primary-soft" : "bg-muted/50")}>
+            <Icon name={invoice.origin.area === "locacao" ? "truck" : invoice.origin.area === "treinamento" ? "graduation-cap" : invoice.origin.area === "servico" ? "hard-hat" : "link"} className="w-4 h-4 shrink-0" />
+            {invoice.origin.area && <b>{invoice.origin.area === "locacao" ? "Locação" : invoice.origin.area === "treinamento" ? "Treinamento" : "Ordem de serviço"} ·</b>} Nota de {invoice.origin.label}{invoice.origin.kind === "contract" ? " · as parcelas usam o saldo desta nota ao serem faturadas" : invoice.origin.kind === "subscriptions" ? (invoice.originBilledAt ? " · ligada ao pagamento" : "") : invoice.originBilledAt ? " · faturada" : ""}</p>
         )}
         {invoice.status === "cancelada" && <p className="rounded-card border bg-muted p-3 text-sm">Cancelada em {dateTimeBr(invoice.cancelledAt)}: {invoice.cancelReason}</p>}
         {invoice.status === "substituida" && invoice.replacedById && (

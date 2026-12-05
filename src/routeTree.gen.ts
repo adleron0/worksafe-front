@@ -123,6 +123,7 @@ import { Route as AuthenticatedComercialBaseCalculoBaseCalculoRouteImport } from
 import { Route as AuthenticatedComercialAcompanhamentoAcompanhamentoRouteImport } from './pages/_authenticated/comercial/_acompanhamento/acompanhamento'
 import { Route as AuthenticatedBotsRelatoriosRelatoriosRouteImport } from './pages/_authenticated/bots/_relatorios/relatorios'
 import { Route as AuthenticatedBotsBotsInstagramRouteImport } from './pages/_authenticated/bots/_bots/instagram'
+import { Route as AuthenticatedBotsBotsEscritorioRouteImport } from './pages/_authenticated/bots/_bots/escritorio'
 import { Route as AuthenticatedBotsBotsEquipeRouteImport } from './pages/_authenticated/bots/_bots/equipe'
 import { Route as AuthenticatedBotsBotsConversasRouteImport } from './pages/_authenticated/bots/_bots/conversas'
 import { Route as AuthenticatedBotsBotsConexoesRouteImport } from './pages/_authenticated/bots/_bots/conexoes'
@@ -869,6 +870,12 @@ const AuthenticatedBotsBotsInstagramRoute =
     path: '/bots/instagram',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedBotsBotsEscritorioRoute =
+  AuthenticatedBotsBotsEscritorioRouteImport.update({
+    id: '/bots/_bots/escritorio',
+    path: '/bots/escritorio',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedBotsBotsEquipeRoute =
   AuthenticatedBotsBotsEquipeRouteImport.update({
     id: '/bots/_bots/equipe',
@@ -1430,6 +1437,7 @@ export interface FileRoutesByFullPath {
   '/bots/conexoes': typeof AuthenticatedBotsBotsConexoesRoute
   '/bots/conversas': typeof AuthenticatedBotsBotsConversasRoute
   '/bots/equipe': typeof AuthenticatedBotsBotsEquipeRoute
+  '/bots/escritorio': typeof AuthenticatedBotsBotsEscritorioRoute
   '/bots/instagram': typeof AuthenticatedBotsBotsInstagramRoute
   '/bots/relatorios': typeof AuthenticatedBotsRelatoriosRelatoriosRoute
   '/comercial/acompanhamento': typeof AuthenticatedComercialAcompanhamentoAcompanhamentoRoute
@@ -1627,6 +1635,7 @@ export interface FileRoutesByTo {
   '/bots/conexoes': typeof AuthenticatedBotsBotsConexoesRoute
   '/bots/conversas': typeof AuthenticatedBotsBotsConversasRoute
   '/bots/equipe': typeof AuthenticatedBotsBotsEquipeRoute
+  '/bots/escritorio': typeof AuthenticatedBotsBotsEscritorioRoute
   '/bots/instagram': typeof AuthenticatedBotsBotsInstagramRoute
   '/bots/relatorios': typeof AuthenticatedBotsRelatoriosRelatoriosRoute
   '/comercial/acompanhamento': typeof AuthenticatedComercialAcompanhamentoAcompanhamentoRoute
@@ -1828,6 +1837,7 @@ export interface FileRoutesById {
   '/_authenticated/bots/_bots/conexoes': typeof AuthenticatedBotsBotsConexoesRoute
   '/_authenticated/bots/_bots/conversas': typeof AuthenticatedBotsBotsConversasRoute
   '/_authenticated/bots/_bots/equipe': typeof AuthenticatedBotsBotsEquipeRoute
+  '/_authenticated/bots/_bots/escritorio': typeof AuthenticatedBotsBotsEscritorioRoute
   '/_authenticated/bots/_bots/instagram': typeof AuthenticatedBotsBotsInstagramRoute
   '/_authenticated/bots/_relatorios/relatorios': typeof AuthenticatedBotsRelatoriosRelatoriosRoute
   '/_authenticated/comercial/_acompanhamento/acompanhamento': typeof AuthenticatedComercialAcompanhamentoAcompanhamentoRoute
@@ -2028,6 +2038,7 @@ export interface FileRouteTypes {
     | '/bots/conexoes'
     | '/bots/conversas'
     | '/bots/equipe'
+    | '/bots/escritorio'
     | '/bots/instagram'
     | '/bots/relatorios'
     | '/comercial/acompanhamento'
@@ -2225,6 +2236,7 @@ export interface FileRouteTypes {
     | '/bots/conexoes'
     | '/bots/conversas'
     | '/bots/equipe'
+    | '/bots/escritorio'
     | '/bots/instagram'
     | '/bots/relatorios'
     | '/comercial/acompanhamento'
@@ -2425,6 +2437,7 @@ export interface FileRouteTypes {
     | '/_authenticated/bots/_bots/conexoes'
     | '/_authenticated/bots/_bots/conversas'
     | '/_authenticated/bots/_bots/equipe'
+    | '/_authenticated/bots/_bots/escritorio'
     | '/_authenticated/bots/_bots/instagram'
     | '/_authenticated/bots/_relatorios/relatorios'
     | '/_authenticated/comercial/_acompanhamento/acompanhamento'
@@ -3382,6 +3395,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBotsBotsInstagramRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/bots/_bots/escritorio': {
+      id: '/_authenticated/bots/_bots/escritorio'
+      path: '/bots/escritorio'
+      fullPath: '/bots/escritorio'
+      preLoaderRoute: typeof AuthenticatedBotsBotsEscritorioRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/bots/_bots/equipe': {
       id: '/_authenticated/bots/_bots/equipe'
       path: '/bots/equipe'
@@ -4006,6 +4026,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedBotsBotsConexoesRoute: typeof AuthenticatedBotsBotsConexoesRoute
   AuthenticatedBotsBotsConversasRoute: typeof AuthenticatedBotsBotsConversasRoute
   AuthenticatedBotsBotsEquipeRoute: typeof AuthenticatedBotsBotsEquipeRoute
+  AuthenticatedBotsBotsEscritorioRoute: typeof AuthenticatedBotsBotsEscritorioRoute
   AuthenticatedBotsBotsInstagramRoute: typeof AuthenticatedBotsBotsInstagramRoute
   AuthenticatedBotsRelatoriosRelatoriosRoute: typeof AuthenticatedBotsRelatoriosRelatoriosRoute
   AuthenticatedComercialAcompanhamentoAcompanhamentoRoute: typeof AuthenticatedComercialAcompanhamentoAcompanhamentoRoute
@@ -4198,6 +4219,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedBotsBotsConexoesRoute: AuthenticatedBotsBotsConexoesRoute,
   AuthenticatedBotsBotsConversasRoute: AuthenticatedBotsBotsConversasRoute,
   AuthenticatedBotsBotsEquipeRoute: AuthenticatedBotsBotsEquipeRoute,
+  AuthenticatedBotsBotsEscritorioRoute: AuthenticatedBotsBotsEscritorioRoute,
   AuthenticatedBotsBotsInstagramRoute: AuthenticatedBotsBotsInstagramRoute,
   AuthenticatedBotsRelatoriosRelatoriosRoute:
     AuthenticatedBotsRelatoriosRelatoriosRoute,

@@ -537,6 +537,28 @@ function useAlive(mood: Mood, p: Personality, eyes: RefObject<SVGGElement | null
  * `lively` (rostos do topo das telas): segue o mouse, dá pulinhos e olha o colega.
  * `attention`: pula de tempos em tempos e mostra um "!" (ligue só com motivo real).
  */
+/**
+ * Camadas do rosto em SVG solto (sem animação), para o escritório 3D usar como
+ * textura: corpo sem olhos, silhueta branca (dá espessura), olhos por estado e o
+ * que fica por cima dos olhos (óculos etc.).
+ */
+export function faceLayers(lookKey?: string | null) {
+  const look = buildLook(parseFace(lookKey));
+  const open = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -10 100 110" width="256" height="282">';
+  const grad = `<radialGradient id="g" cx="30%" cy="24%" r="80%"><stop offset="0" stop-color="${look.colors[0]}"/><stop offset="1" stop-color="${look.colors[1]}"/></radialGradient>`;
+  const white = '<filter id="w"><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter>';
+  const body = `${look.back ?? ""}<path d="${look.shape}" fill="url(#g)"/><ellipse cx="36" cy="40" rx="8" ry="4.5" fill="#fff" opacity="0.22" transform="rotate(-25 36 40)"/>${look.front ?? ""}${cheeks(look)}`;
+  return {
+    base: `${open}<defs>${grad}</defs>${body}</svg>`,
+    silhouette: `${open}<defs>${grad}${white}</defs><g filter="url(#w)">${body}${look.over ?? ""}</g></svg>`,
+    eyes: (status?: BotStatus) => `${open}${eyesSvg(look, MOOD[status ?? "disponivel"])}</svg>`,
+    over: look.over ? `${open}${look.over}</svg>` : null,
+    /** cor de fundo da forma (cadeira, sombra da silhueta) e altura dos olhos */
+    color: look.colors[1],
+    eyeY: look.eyes[1],
+  };
+}
+
 export function BotAvatar({ look: lookKey, size = 48, status, className = "", still = false, lively = false, attention = false }: { look?: string | null; size?: number; status?: BotStatus; className?: string; still?: boolean; lively?: boolean; attention?: boolean }) {
   const look = useMemo(() => buildLook(parseFace(lookKey)), [lookKey]);
   // id único por rosto: um SVG escondido (display: none) com o mesmo id apagaria o gradiente dos outros

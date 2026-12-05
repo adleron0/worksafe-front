@@ -1,5 +1,5 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import useVerify from "@/hooks/use-verify";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +10,7 @@ import { BotAvatar, STATUS_TEXT } from "../-shared/avatar";
 import { MemberActivity } from "../-shared/member-activity";
 import { MemberMemory } from "../-shared/member-memory";
 import { TeamActivity, TeamMember, ago, dateTimeBr, useAiStatus, useTeam } from "../-shared/bots";
+import { TeamViewToggle, storedTeamView } from "../-office/view-toggle";
 
 export const Route = createFileRoute("/_authenticated/bots/_bots/equipe")({
   component: TeamPage,
@@ -25,6 +26,9 @@ function TeamPage() {
   const { can } = useVerify();
   const { data, isLoading, error } = useTeam(can("usar_bots"));
   const { data: status } = useAiStatus();
+  const navigate = useNavigate();
+  // quem prefere o escritório vai direto para ele (o seletor "Clássico" desfaz a escolha)
+  useEffect(() => { if (storedTeamView() === "escritorio") navigate({ to: "/bots/escritorio", replace: true }); }, [navigate]);
   if (!can("usar_bots")) return <p className="p-4 text-sm text-muted-foreground">Você ainda não tem acesso aos bots. Peça ao administrador a permissão "usar_bots".</p>;
   const members = data?.members ?? [];
   const working = members.filter((member) => member.status === "trabalhando").length;
@@ -40,6 +44,7 @@ function TeamPage() {
             <BotAvatar key={member.id} look={member.avatar} size={60} status={member.status} />
           ))}
         </div>
+        <TeamViewToggle current="classico" className="relative z-10 mb-3" />
         <p className="text-xs font-semibold uppercase tracking-widest text-primary">Equipe de assistentes</p>
         <h1 className="mt-1 text-xl font-bold sm:text-2xl">Quem está com você hoje</h1>
         <p className="mt-1 max-w-xl text-sm text-muted-foreground max-sm:line-clamp-2">Cada assistente cuida de uma área, usa as suas permissões e só faz o que sai para fora depois que você confirma.</p>

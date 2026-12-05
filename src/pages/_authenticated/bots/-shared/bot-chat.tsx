@@ -208,7 +208,8 @@ export function BotQuickChat() {
   const mobile = useMobile();
   const { data: bots } = useBots(can("usar_bots"));
   if (!chat || !bots) return null;
-  const hidden = inBotsArea(path);
+  // no escritório virtual a janela rápida é a conversa (clicar no bot abre)
+  const hidden = inBotsArea(path) && !path.startsWith("/bots/escritorio");
   // abertas: a do bot escolhido; e qualquer outra que ainda esteja trabalhando (para saber quando termina)
   const mounted = bots.filter((bot) => (bot.id === chat.openBotId && chat.view !== "closed") || chat.running[bot.id]);
   const current = bots.find((bot) => bot.id === chat.openBotId);

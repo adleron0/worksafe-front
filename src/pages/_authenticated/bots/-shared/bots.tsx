@@ -58,6 +58,8 @@ export interface PendingAction {
   id: number; tool: string; title: string; summary: string; details: Array<{ label: string; value: string }>;
   status: "pendente" | "confirmada" | "cancelada" | "expirada" | "falhou"; expiresAt: string; result: { message?: string; link?: string | null } | null; error: string | null;
   conversationId: number | null; createdAt: string;
+  /** bot que preparou (o escritório põe o papel na mão dele) */
+  botId?: number | null;
 }
 export interface ConversationView { id: number; title: string; botId: number; archived: boolean; messages: Message[]; run: Run | null; pendingActions: PendingAction[] }
 /** Cotação do dólar usada para mostrar o gasto em reais. */

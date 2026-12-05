@@ -285,6 +285,7 @@ export const groups: SidebarGroup[] = [
         permissions: ["usar_bots", "usar_mcp", "update_bots", "view_auditoria_bots", "conectores_bots", "instagram_bots", "instagram_mensagens_bots"],
         subitems: [
           { title: "Equipe", permissions: ["usar_bots"], icon: "users-round", path: "/bots/equipe" },
+          { title: "Escritório", permissions: ["usar_bots"], icon: "building-2", path: "/bots/escritorio" },
           { title: "Conversar", permissions: ["usar_bots"], icon: "messages-square", path: "/bots/conversas" },
           { title: "Agenda", permissions: ["usar_bots"], icon: "calendar-clock", path: "/bots/agenda" },
           { title: "Instagram", permissions: ["instagram_mensagens_bots"], icon: "instagram", path: "/bots/instagram", badge: "instagramUnread" },

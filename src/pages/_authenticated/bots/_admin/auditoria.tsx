@@ -11,7 +11,7 @@ import DataTable, { DataColumn, EmptyState } from "@/components/general-componen
 import { errorMessage } from "../../comercial/-shared/commercial";
 import { STATUS_LABEL, UsageByBot, UsageSummary, aiApi, brl, dateTimeBr, fxNote } from "../-shared/bots";
 
-interface AuditRow { id: number; createdAt: string; user: string; origin: string; bot: string | null; tool: string; title: string; status: string; input: unknown; outputSummary: string | null; durationMs: number }
+interface AuditRow { id: number; createdAt: string; user: string; origin: string; bot: string | null; tool: string; title: string; status: string; input: unknown; outputSummary: string | null; durationMs: number; autoApproved?: boolean }
 
 export const Route = createFileRoute("/_authenticated/bots/_admin/auditoria")({
   component: AuditPage,
@@ -29,7 +29,15 @@ const COLUMNS: DataColumn<AuditRow>[] = [
   { id: "origin", header: "Origem", cell: (row) => <span className="whitespace-nowrap text-muted-foreground">{ORIGIN[row.origin] ?? row.origin}</span> },
   { id: "bot", header: "Bot", cell: (row) => row.bot ?? <span className="text-muted-foreground">—</span> },
   { id: "title", header: "O quê", className: "min-w-[220px]", cell: (row) => <p className="truncate max-w-[24rem]">{row.title}</p> },
-  { id: "status", header: "Resultado", cell: (row) => <span className={`whitespace-nowrap font-medium ${STATUS_CLASS[row.status] ?? ""}`}>{STATUS_LABEL[row.status] ?? row.status}</span> },
+  {
+    id: "status", header: "Resultado", cell: (row) => (
+      <span className="flex items-center gap-1.5 whitespace-nowrap">
+        <span className={`font-medium ${STATUS_CLASS[row.status] ?? ""}`}>{STATUS_LABEL[row.status] ?? row.status}</span>
+        {/* feito sozinho por uma regra de confiança, sem o clique */}
+        {row.autoApproved && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">sozinho</span>}
+      </span>
+    ),
+  },
 ];
 
 /** Tudo que os bots e os apps de IA fizeram, com quem pediu, e o gasto do mês com IA. */

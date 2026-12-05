@@ -21,14 +21,51 @@ export interface OfficeBot {
   text: string;
   /** posição na fila de aprovação da Sua sala (0 = primeiro), ou null */
   queue: number | null;
+  /** atendendo um cliente das Conversas agora: fica no balcão da recepção */
+  post?: "reception" | null;
 }
+/** colega online (boneco com iniciais) na sala da área que está usando */
+export interface OfficePerson { id: number; initials: string; name: string; color: string; room: string }
+/** cliente esperando resposta nas Conversas (recepção) */
+export interface OfficeVisitor { id: number; name: string }
+export type BubbleTone = "info" | "ok" | "warn";
 export interface OfficeHandlers {
   onBot: (id: number) => void;
   onPile: () => void;
+  onPerson?: (id: number) => void;
+  onVisitor?: (id: number) => void;
 }
 export interface Office {
   sync: (bots: OfficeBot[], pending: number) => void;
+  /** passo de verdade da execução: o bot vai até o arquivo da área da ferramenta e volta */
+  step: (botId: number, tool: string | null) => void;
+  /** balão em cima do bot por alguns segundos */
+  say: (botId: number, text: string, tone?: BubbleTone, ms?: number) => void;
+  /** pulinho (ação confirmada) */
+  cheer: (botId: number) => void;
+  /** pedido novo: larga o café e volta para a mesa */
+  summon: (botId: number) => void;
+  setPeople: (people: OfficePerson[]) => void;
+  setVisitors: (visitors: OfficeVisitor[], extra: number) => void;
+  /** posição do bot na tela (px, relativo ao quadro), para o balão de resposta em React */
+  screenOf: (botId: number) => { x: number; y: number } | null;
   dispose: () => void;
+}
+
+/** de que área é a ferramenta (o bot anda até o arquivo daquela sala) */
+export function roomOfTool(tool: string | null | undefined): string | null {
+  if (!tool) return null;
+  const t = tool.toLowerCase();
+  if (/^fin_|nota|nfse|receber|pagar|faturar|extrato/.test(t)) return "fin";
+  if (/proposta|cliente|acompanhamento|negocia|contrato|conversa/.test(t)) return "com";
+  if (/funcionario|ausencia|documento|epi|alocacao|livre/.test(t)) return "rh";
+  if (/(^|_)os(_|$)|rdo|obra|medicao|esteira|diario/.test(t)) return "ope";
+  if (/estoque|compra|item|inspecao|locacao|equipamento|repor|movimentacao/.test(t)) return "alm";
+  if (/turma|aluno|inscri|certificado|curso|presenca|instrutor|prova/.test(t)) return "tre";
+  if (/post|blog|instagram|imagem|divulga/.test(t)) return "est";
+  if (/agendar|tarefa|agenda/.test(t)) return "age";
+  if (/colega|passar|equipe/.test(t)) return "reu";
+  return null;
 }
 
 interface P2 { x: number; z: number }
@@ -100,6 +137,10 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
   cam.lookAt(0, 0, -0.75);
   // enquadra o prédio inteiro (qualquer proporção de tela): projeta os cantos e ajusta a câmera
   const corner = new THREE.Vector3();
+  // celular: câmera mais perto, com arraste para os lados (panX em unidades da câmera)
+  const compact = () => WW() < 640;
+  const ZOOM = 1.8;
+  let panX = 0, panRoom = 0;
   const fit = () => {
     asp = WW() / HH();
     cam.updateMatrixWorld();
@@ -112,7 +153,15 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
     let hw = ((maxX - minX) / 2) * 1.03, hh = ((maxY - minY) / 2) * 1.05;
     if (hw / hh > asp) hh = hw / asp; else hw = hh * asp;
-    cam.left = cx - hw; cam.right = cx + hw; cam.top = cy + hh; cam.bottom = cy - hh;
+    let ox = 0;
+    if (compact()) {
+      const full = hw;
+      hw /= ZOOM; hh /= ZOOM;
+      panRoom = Math.max(0, full - hw);
+      panX = Math.max(-panRoom, Math.min(panRoom, panX));
+      ox = panX;
+    } else { panX = 0; panRoom = 0; }
+    cam.left = cx + ox - hw; cam.right = cx + ox + hw; cam.top = cy + hh; cam.bottom = cy - hh;
     cam.updateProjectionMatrix();
     R.setSize(WW(), HH());
   };
@@ -455,20 +504,22 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     if (face === "x") box(0.5, 0.1, d * 0.8, aw, x + w / 2 + 0.22, 1.05, z);
     if (face === "-x") box(0.5, 0.1, d * 0.8, aw, x - w / 2 - 0.22, 1.05, z);
   };
+  // celular: sem prédios, árvores e postes em volta (mais leve)
+  const lite = wrap.clientWidth > 0 && wrap.clientWidth < 640;
   const PAL = ["#efe2c8", "#cfdceb", "#f2cdb0", "#d9e8d2", "#e5d6ea", "#f5e6b8", "#d3dfe9", "#efcac3", "#e0d9cc", "#c9e3e0"];
-  ([[-21, 4, 6.5], [-16.6, 4.2, 4.6], [-12.2, 4.2, 7.5], [-7.8, 4.2, 3.8], [-3.3, 4.4, 5.8], [1.3, 4.4, 4.2], [5.8, 4.2, 6.8], [10.2, 4.2, 3.9], [14.6, 4.2, 5.2], [19, 4.2, 4.4], [23.4, 4.2, 6]] as const)
+  if (!lite) ([[-21, 4, 6.5], [-16.6, 4.2, 4.6], [-12.2, 4.2, 7.5], [-7.8, 4.2, 3.8], [-3.3, 4.4, 5.8], [1.3, 4.4, 4.2], [5.8, 4.2, 6.8], [10.2, 4.2, 3.9], [14.6, 4.2, 5.2], [19, 4.2, 4.4], [23.4, 4.2, 6]] as const)
     .forEach(([x, w, h], i) => bldg(x, -15.5, w, 4.4, h, PAL[i % 10], "z"));
-  ([[-9.6, 5], [-5.4, 3.6], [-1.2, 6], [3, 4], [7.2, 5.2], [11.2, 3.2]] as const).forEach(([z, h], i) => bldg(-19.4, z, 4.2, 3.9, h, PAL[(i + 3) % 10], "x"));
-  ([[-9.6, 4.4], [-5.4, 5.6], [-1.2, 3.4], [3, 4.8], [7.2, 3.6], [11.2, 5]] as const).forEach(([z, h], i) => bldg(19.4, z, 4.2, 3.9, h, PAL[(i + 6) % 10], "-x"));
+  if (!lite) ([[-9.6, 5], [-5.4, 3.6], [-1.2, 6], [3, 4], [7.2, 5.2], [11.2, 3.2]] as const).forEach(([z, h], i) => bldg(-19.4, z, 4.2, 3.9, h, PAL[(i + 3) % 10], "x"));
+  if (!lite) ([[-9.6, 4.4], [-5.4, 5.6], [-1.2, 3.4], [3, 4.8], [7.2, 3.6], [11.2, 5]] as const).forEach(([z, h], i) => bldg(19.4, z, 4.2, 3.9, h, PAL[(i + 6) % 10], "-x"));
   const sTree = (x: number, z: number) => { box(0.7, 0.28, 0.7, 0xbdb6a9, x, -0.0, z); box(0.6, 0.05, 0.6, 0x6a4a33, x, 0.14, z); tree(x, z, 0.62); };
-  ([[-6, 8.2], [-1.5, 8.2], [8, 8.2], [10.8, 8.2], [-11.5, -5], [-11.5, 0], [-11.5, 5], [11.5, -5], [11.5, 0], [11.5, 4.6], [-8, -7.6], [-1, -7.6], [6, -7.6], [10.5, -7.6]] as const).forEach(([x, z]) => sTree(x, z));
-  ([[-15.5, -11.5], [15.5, -11.5], [-15.5, 13.2], [15.5, 13.2], [-17, -6], [17, 6], [-17, 6], [17, -6], [0, -13], [8, 14], [-6, 14], [-9, -13], [9, -13]] as const).forEach(([x, z]) => sTree(x, z));
+  if (!lite) ([[-6, 8.2], [-1.5, 8.2], [8, 8.2], [10.8, 8.2], [-11.5, -5], [-11.5, 0], [-11.5, 5], [11.5, -5], [11.5, 0], [11.5, 4.6], [-8, -7.6], [-1, -7.6], [6, -7.6], [10.5, -7.6]] as const).forEach(([x, z]) => sTree(x, z));
+  if (!lite) ([[-15.5, -11.5], [15.5, -11.5], [-15.5, 13.2], [15.5, 13.2], [-17, -6], [17, 6], [-17, 6], [17, -6], [0, -13], [8, 14], [-6, 14], [-9, -13], [9, -13]] as const).forEach(([x, z]) => sTree(x, z));
   const sLamp = (x: number, z: number, dx: number, dz: number) => {
     cyl(0.05, 0.07, 2.3, 0x3a3f45, x, 1.0, z, 8);
     box(Math.abs(dx) * 0.6 + 0.06, 0.05, Math.abs(dz) * 0.6 + 0.06, 0x3a3f45, x + dx * 0.3, 2.15, z + dz * 0.3);
     sph(0.1, M(0xfff3d6, { emissive: 0xffe0a0, emissiveIntensity: 0.9 }), x + dx * 0.6, 2.08, z + dz * 0.6, 1.2, 0.6, 1.2);
   };
-  ([[-11.8, 8.5, 0, 1], [11.8, 8.5, 0, 1], [-11.8, -8, 0, -1], [0, -8, 0, -1], [11.8, -8, 0, -1], [-11.9, -2.5, -1, 0], [11.9, 2.5, 1, 0]] as const).forEach(([x, z, dx, dz]) => sLamp(x, z, dx, dz));
+  if (!lite) ([[-11.8, 8.5, 0, 1], [11.8, 8.5, 0, 1], [-11.8, -8, 0, -1], [0, -8, 0, -1], [11.8, -8, 0, -1], [-11.9, -2.5, -1, 0], [11.9, 2.5, 1, 0]] as const).forEach(([x, z, dx, dz]) => sLamp(x, z, dx, dz));
   {
     const x = -4.5, z = -7.9;
     box(2, 0.06, 0.7, 0x2f3337, x, 2, z); box(2, 1.6, 0.04, M(0xcdeefa, { transparent: true, opacity: 0.45 }), x, 1.1, z + 0.3);
@@ -623,6 +674,37 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     return new THREE.CanvasTexture(c);
   };
 
+  const TONE: Record<BubbleTone, { bg: string; line: string; ink: string }> = {
+    info: { bg: "#ffffff", line: "#9cc3f0", ink: "#1f3b5c" },
+    ok: { bg: "#e8f7ef", line: "#149E5E", ink: "#0f5133" },
+    warn: { bg: "#fff6e3", line: "#e0a01c", ink: "#5c3d05" },
+  };
+  /** balão com rabinho, até duas linhas */
+  const bubbleTex = (text: string, tone: BubbleTone) => {
+    const c = document.createElement("canvas");
+    c.width = 640; c.height = 150;
+    const x = c.getContext("2d")!;
+    x.font = "600 34px system-ui,sans-serif";
+    const words = text.replace(/\s+/g, " ").trim().split(" ");
+    const lines: string[] = [""];
+    for (const word of words) {
+      const next = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word;
+      if (x.measureText(next).width > 560 && lines[lines.length - 1]) { if (lines.length === 2) { lines[1] = `${lines[1]}…`; break; } lines.push(word); }
+      else lines[lines.length - 1] = next;
+    }
+    lines.forEach((line, i) => { while (x.measureText(line).width > 580 && line.length > 4) line = `${line.slice(0, -2)}…`; lines[i] = line; });
+    const w = Math.min(630, Math.max(...lines.map((l) => x.measureText(l).width)) + 48), h = lines.length * 42 + 30;
+    const x0 = (640 - w) / 2, y0 = 8;
+    const t = TONE[tone];
+    x.fillStyle = t.bg; x.strokeStyle = t.line; x.lineWidth = 4;
+    x.beginPath(); x.roundRect(x0, y0, w, h, 24); x.fill(); x.stroke();
+    x.beginPath(); x.moveTo(300, y0 + h - 2); x.lineTo(320, y0 + h + 24); x.lineTo(340, y0 + h - 2); x.closePath(); x.fill();
+    x.beginPath(); x.moveTo(300, y0 + h); x.lineTo(320, y0 + h + 24); x.lineTo(340, y0 + h); x.stroke();
+    x.fillStyle = t.ink; x.textAlign = "center";
+    lines.forEach((line, i) => x.fillText(line, 320, y0 + 46 + i * 42));
+    return new THREE.CanvasTexture(c);
+  };
+
   interface Actor {
     spec: OfficeBot;
     homeRoom: string;
@@ -642,10 +724,14 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     silMats: THREE.MeshLambertMaterial[];
     color: THREE.Color;
     hit: THREE.Mesh;
+    bubble: THREE.Sprite;
+    bubbleUntil: number;
+    /** missão: -1 = indo; >0 = hora de voltar (depois de chegar e "pegar" o arquivo) */
+    errandAt: number;
     path: P2[];
     seated: boolean;
     seatAtEnd: boolean;
-    where: "home" | "queue" | "break";
+    where: "home" | "queue" | "break" | "errand" | "post";
     spot: number;
     t0: number;
     jump: number;
@@ -730,8 +816,14 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     prop.visible = false;
     g.add(prop);
     box(0.32, 0.42, 0.03, 0xffffff, 0, 0, 0, prop, false);
+    const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true }));
+    bubble.scale.set(3.4, 0.8, 1);
+    bubble.position.set(0, 2.55, 0);
+    bubble.visible = false;
+    bubble.renderOrder = 3;
+    g.add(bubble);
     return {
-      spec, homeRoom: home.room, home: home.pos, room: home.room, g, fig, eyes, eyeMat, eyeKey: null, layers, blob, lab, tag, prop, mats, silMats, color, hit,
+      spec, homeRoom: home.room, home: home.pos, room: home.room, g, fig, eyes, eyeMat, eyeKey: null, layers, blob, lab, tag, prop, mats, silMats, color, hit, bubble, bubbleUntil: 0, errandAt: 0,
       path: [], seated: true, seatAtEnd: true, where: "home", spot: -1, t0: Math.random() * 9, jump: 0, labKey: "", eyeY: eyes.position.y,
     };
   };
@@ -810,12 +902,38 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
       goTo(a, "sua", { x: sp[0], z: sp[1] }, false);
       return;
     }
+    // missão em andamento (passo real): termina sozinha no laço, quando volta do arquivo
+    if (a.where === "errand" && s.allowed) return;
+    if (s.allowed && s.post === "reception") {
+      const used = new Set([...actors.values()].filter((o) => o !== a && o.where === "post").map((o) => o.spot));
+      const seat = a.where === "post" && a.spot >= 0 ? a.spot : POSTS.findIndex((_, i) => !used.has(i));
+      if (seat >= 0) {
+        a.where = "post";
+        a.spot = seat;
+        goTo(a, "rec", POSTS[seat], false);
+        return;
+      }
+    }
     if (a.where === "break" && s.allowed && s.kind === "idle") return;
     a.spot = -1;
     goHome(a);
   };
 
+  /** passo real: vai até o arquivo da área da ferramenta (ou ao da própria sala) e volta */
+  const errand = (a: Actor, tool: string | null) => {
+    if (!a.spec.allowed || a.spec.queue != null || a.where === "post") return;
+    const target = roomOfTool(tool) ?? a.homeRoom;
+    const r = RM[target];
+    const dest = target === a.homeRoom ? { x: r.x[0] + 0.75, z: r.cz - 0.2 } : { x: r.cx + 1.05, z: r.cz + 0.95 };
+    a.where = "errand";
+    a.spot = -1;
+    a.errandAt = -1;
+    goTo(a, target, dest, false);
+  };
+
   // enfeite: de vez em quando um bot parado vai tomar café na copa e volta
+  /** atrás do balcão da recepção (bot atendendo cliente das Conversas) */
+  const POSTS: P2[] = [{ x: -5.3, z: 3.98 }, { x: -4.4, z: 3.98 }, { x: -3.5, z: 3.98 }];
   const COFFEE: P2[] = [-0.8, -0.2, 0.4].map((dx) => ({ x: RM.copa.cx + dx, z: RM.copa.cz + 1.25 }));
   const breakTimer = window.setInterval(() => {
     if (Math.random() > 0.45) return;
@@ -830,6 +948,89 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     window.setTimeout(() => { if (a.where === "break" && actors.get(a.spec.id) === a) { a.spot = -1; goHome(a); } }, 9000 + Math.random() * 7000);
   }, 15000);
 
+  // ------------------------------------------------ colegas e visitantes (bonequinhos)
+  interface Fig { id: number; kind: "person" | "visitor"; g: THREE.Group; blob: THREE.Mesh; hit: THREE.Mesh; tag: THREE.Sprite; path: P2[]; room: string; spot: number; leaving: boolean; t0: number; key: string }
+  const figs = new Map<string, Fig>();
+  const ENTRY: P2 = { x: -9.3, z: 7.6 };
+  const INSIDE: P2 = { x: -9.3, z: 6.1 };
+  const SKIN = [0xf1c9a5, 0xd9a37e, 0xa8704d, 0x7a4b2f, 0xf6d7bd];
+  const roomSpots = (k: string): P2[] => {
+    const r = RM[k];
+    return [[r.x[0] + 0.6, r.z[1] - 0.6], [r.x[1] - 0.6, r.z[1] - 0.6], [r.x[0] + 0.6, r.z[0] + 0.95], [r.x[1] - 0.6, r.z[0] + 0.95], [r.cx - 1.0, r.z[1] - 0.45], [r.cx + 1.0, r.z[1] - 0.45]]
+      .map(([x, z]) => ({ x, z }));
+  };
+  const VISIT_SPOTS: P2[] = [{ x: -8.6, z: 5.95 }, { x: -7.6, z: 5.95 }, { x: -5.4, z: 5.6 }, { x: -4.3, z: 5.6 }];
+  const initialsTex = (initials: string, color: string) => {
+    const c = document.createElement("canvas");
+    c.width = 128; c.height = 128;
+    const x = c.getContext("2d")!;
+    x.fillStyle = color; x.beginPath(); x.arc(64, 64, 58, 0, 7); x.fill();
+    x.strokeStyle = "#ffffff"; x.lineWidth = 8; x.stroke();
+    x.fillStyle = "#ffffff"; x.font = "bold 52px system-ui"; x.textAlign = "center"; x.fillText(initials.slice(0, 2), 64, 82);
+    return new THREE.CanvasTexture(c);
+  };
+  const makeFig = (kind: Fig["kind"], id: number, color: string, label: string, seed: number): Fig => {
+    const g = new THREE.Group();
+    g.position.set(ENTRY.x, 0, ENTRY.z);
+    S.add(g);
+    const tone = new THREE.Color(color).getHex();
+    const shirt = kind === "visitor" ? 0x8b95a1 : tone;
+    cyl(0.17, 0.22, 0.5, shirt, 0, 0.42, 0, 14, g, false);
+    cyl(0.07, 0.07, 0.22, 0x3b3f46, -0.08, 0.11, 0, 8, g, false);
+    cyl(0.07, 0.07, 0.22, 0x3b3f46, 0.08, 0.11, 0, 8, g, false);
+    sph(0.21, SKIN[seed % SKIN.length], 0, 0.86, 0, 1, 1, 1, g);
+    const hair = sph(0.215, [0x2b211b, 0x5a3b22, 0x9a6b3d, 0x161616][seed % 4], 0, 0.93, -0.03, 1, 0.75, 1, g);
+    hair.castShadow = false;
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, 0.5), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.y = 0.6;
+    hit.userData = { fig: `${kind}:${id}` };
+    g.add(hit);
+    const tag = kind === "person"
+      ? new THREE.Sprite(new THREE.SpriteMaterial({ map: initialsTex(label, color), depthTest: false, transparent: true }))
+      : new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTex(label), depthTest: false, transparent: true }));
+    if (kind === "person") { tag.scale.set(0.42, 0.42, 1); tag.position.set(0, 1.42, 0); }
+    else { tag.scale.set(1.5, 0.3, 1); tag.position.set(0, 1.35, 0); }
+    g.add(tag);
+    const blob = new THREE.Mesh(new THREE.CircleGeometry(0.28, 20), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.15, depthWrite: false }));
+    blob.rotation.x = -Math.PI / 2;
+    S.add(blob);
+    return { id, kind, g, blob, hit, tag, path: [], room: "out", spot: -1, leaving: false, t0: Math.random() * 9, key: `${kind}:${id}` };
+  };
+  const dropFig = (f: Fig) => {
+    S.remove(f.g, f.blob);
+    f.g.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) { o.geometry?.dispose(); const m = o.material as THREE.Material & { map?: THREE.Texture | null }; m.map?.dispose(); m.dispose(); } });
+    f.blob.geometry.dispose();
+    figs.delete(f.key);
+  };
+  /** entra pela porta da recepção e anda até o lugar */
+  const sendFig = (f: Fig, room: string, dest: P2) => {
+    if (f.room === "out") f.path = [INSIDE, ...route("rec", room, dest)];
+    else f.path = route(f.room, room, dest);
+    f.room = room;
+  };
+  const leaveFig = (f: Fig) => {
+    if (f.leaving) return;
+    f.leaving = true;
+    f.path = f.room === "out" ? [ENTRY] : [...route(f.room, "rec", INSIDE), ENTRY];
+    f.room = "out";
+  };
+  const plusTag = sprite(() => undefined, 128, 128, 0.6, 0.6);
+  plusTag.position.set(-4.8, 1.55, 4.5);
+  plusTag.visible = false;
+  S.add(plusTag);
+  const setPlus = (n: number) => {
+    plusTag.visible = n > 0;
+    if (!n) return;
+    const c = document.createElement("canvas");
+    c.width = 128; c.height = 128;
+    const x = c.getContext("2d")!;
+    x.fillStyle = "#8b95a1"; x.beginPath(); x.arc(64, 64, 54, 0, 7); x.fill();
+    x.fillStyle = "#fff"; x.font = "bold 50px system-ui"; x.textAlign = "center"; x.fillText(`+${Math.min(n, 99)}`, 64, 82);
+    plusTag.material.map?.dispose();
+    plusTag.material.map = new THREE.CanvasTexture(c);
+    plusTag.material.needsUpdate = true;
+  };
+
   // ------------------------------------------------ cliques
   const ray = new THREE.Raycaster();
   const mv = new THREE.Vector2();
@@ -837,12 +1038,33 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     const r = R.domElement.getBoundingClientRect();
     mv.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(mv, cam);
-    return ray.intersectObjects([...[...actors.values()].map((a) => a.hit), pileHit])[0];
+    return ray.intersectObjects([...[...actors.values()].map((a) => a.hit), ...[...figs.values()].filter((f) => !f.leaving).map((f) => f.hit), pileHit])[0];
   };
+  // celular: arrastar para os lados mexe a câmera (e não conta como clique)
+  let dragFrom: number | null = null, dragged = false;
+  const onDown = (e: PointerEvent) => { if (compact()) { dragFrom = e.clientX; dragged = false; } };
+  const onDrag = (e: PointerEvent) => {
+    if (dragFrom == null || !panRoom) return;
+    const dx = e.clientX - dragFrom;
+    if (!dragged && Math.abs(dx) < 6) return;
+    dragged = true;
+    dragFrom = e.clientX;
+    panX -= (dx / WW()) * (cam.right - cam.left);
+    fit();
+  };
+  const onUp = () => { dragFrom = null; };
   const onClick = (e: MouseEvent) => {
+    if (dragged) { dragged = false; return; }
     const h = pick(e);
     if (!h) return;
     if (h.object === pileHit) { handlers.onPile(); return; }
+    const figKey = h.object.userData.fig as string | undefined;
+    if (figKey) {
+      const f = figs.get(figKey);
+      if (f?.kind === "person") handlers.onPerson?.(f.id);
+      if (f?.kind === "visitor") handlers.onVisitor?.(f.id);
+      return;
+    }
     const a = actors.get(h.object.userData.id as number);
     if (!a) return;
     a.jump = 1;
@@ -851,6 +1073,10 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
   const onMove = (e: MouseEvent) => { R.domElement.style.cursor = pick(e) ? "pointer" : "default"; };
   R.domElement.addEventListener("click", onClick);
   R.domElement.addEventListener("mousemove", onMove);
+  R.domElement.addEventListener("pointerdown", onDown);
+  R.domElement.addEventListener("pointermove", onDrag);
+  window.addEventListener("pointerup", onUp);
+  R.domElement.style.touchAction = "pan-y";
 
   // sombra dos móveis: calcula agora que a cena está montada
   R.shadowMap.needsUpdate = true;
@@ -892,6 +1118,24 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
       b.eyes.scale.y = (ts + b.t0 * 3) % 4.2 < 0.12 ? 0.12 : 1;
       b.blob.position.set(p.x, 0.025, p.z);
       b.prop.rotation.y = ANG;
+      // missão: chegou ao arquivo, "pega" e volta para a mesa
+      if (b.where === "errand" && !b.path.length) {
+        if (b.errandAt < 0) b.errandAt = ts + 2.2;
+        else if (ts > b.errandAt) { b.errandAt = 0; goHome(b); }
+      }
+      if (b.bubble.visible && ts > b.bubbleUntil) b.bubble.visible = false;
+    });
+    figs.forEach((f) => {
+      const p = f.g.position;
+      let moving = false;
+      if (f.path.length) {
+        const q = f.path[0], fx = q.x - p.x, fz = q.z - p.z, d = Math.hypot(fx, fz);
+        moving = true;
+        if (d < 0.06) { f.path.shift(); if (!f.path.length) { moving = false; if (f.leaving) { dropFig(f); return; } } }
+        else { const st = Math.min(d, 2.3 * dt); p.x += (fx / d) * st; p.z += (fz / d) * st; f.g.rotation.y = Math.atan2(fx, fz); }
+      } else f.g.rotation.y += wrapA(ANG - f.g.rotation.y) * Math.min(1, dt * 4);
+      p.y = moving ? Math.abs(Math.sin(ts * 10 + f.t0)) * 0.07 : 0;
+      f.blob.position.set(p.x, 0.025, p.z);
     });
     cityTick(dt);
     R.render(S, cam);
@@ -920,12 +1164,76 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
       });
       drawPile(pending);
     },
+    step(botId, tool) {
+      const a = actors.get(botId);
+      if (a) errand(a, tool);
+    },
+    say(botId, text, tone = "info", ms = 5000) {
+      const a = actors.get(botId);
+      if (!a || !text) return;
+      a.bubble.material.map?.dispose();
+      a.bubble.material.map = bubbleTex(text, tone);
+      a.bubble.material.needsUpdate = true;
+      a.bubble.visible = true;
+      a.bubbleUntil = performance.now() / 1000 + ms / 1000;
+    },
+    cheer(botId) {
+      const a = actors.get(botId);
+      if (a) a.jump = 1;
+    },
+    summon(botId) {
+      const a = actors.get(botId);
+      if (a && a.where === "break") { a.spot = -1; goHome(a); }
+    },
+    setPeople(people) {
+      const want = new Map(people.map((person) => [`person:${person.id}`, person]));
+      figs.forEach((f) => { if (f.kind === "person" && !want.has(f.key)) leaveFig(f); });
+      const used: Record<string, number> = {};
+      people.forEach((person) => {
+        const room = RM[person.room] && person.room !== "sua" ? person.room : "copa";
+        const spots = roomSpots(room);
+        const spot = (used[room] = (used[room] ?? -1) + 1) % spots.length;
+        let f = figs.get(`person:${person.id}`);
+        if (f?.leaving) { dropFig(f); f = undefined; }
+        if (!f) { f = makeFig("person", person.id, person.color, person.initials, person.id); figs.set(f.key, f); }
+        if (f.room !== room || f.spot !== spot) { f.spot = spot; sendFig(f, room, spots[spot]); }
+      });
+    },
+    setVisitors(visitors, extra) {
+      const shown = visitors.slice(0, VISIT_SPOTS.length);
+      const want = new Set(shown.map((v) => `visitor:${v.id}`));
+      figs.forEach((f) => { if (f.kind === "visitor" && !want.has(f.key)) leaveFig(f); });
+      const taken = new Set([...figs.values()].filter((f) => f.kind === "visitor" && !f.leaving && want.has(f.key)).map((f) => f.spot));
+      shown.forEach((visitor) => {
+        let f = figs.get(`visitor:${visitor.id}`);
+        if (f?.leaving) { dropFig(f); f = undefined; }
+        if (f) return;
+        const spot = VISIT_SPOTS.findIndex((_, i) => !taken.has(i));
+        if (spot < 0) return;
+        taken.add(spot);
+        f = makeFig("visitor", visitor.id, "#8b95a1", visitor.name, visitor.id);
+        f.spot = spot;
+        figs.set(f.key, f);
+        sendFig(f, "rec", VISIT_SPOTS[spot]);
+      });
+      setPlus(extra + Math.max(0, visitors.length - shown.length));
+    },
+    screenOf(botId) {
+      const a = actors.get(botId);
+      if (!a) return null;
+      const v = new THREE.Vector3(a.g.position.x, a.g.position.y + 1.7, a.g.position.z).project(cam);
+      if (Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return null;
+      return { x: ((v.x + 1) / 2) * WW(), y: ((1 - v.y) / 2) * HH() };
+    },
     dispose() {
       cancelAnimationFrame(frame);
       window.clearInterval(breakTimer);
       resize.disconnect();
       R.domElement.removeEventListener("click", onClick);
       R.domElement.removeEventListener("mousemove", onMove);
+      R.domElement.removeEventListener("pointerdown", onDown);
+      R.domElement.removeEventListener("pointermove", onDrag);
+      window.removeEventListener("pointerup", onUp);
       S.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) {
           o.geometry?.dispose();

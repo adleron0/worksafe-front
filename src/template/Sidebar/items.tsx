@@ -295,6 +295,7 @@ export const groups: SidebarGroup[] = [
           { title: "Conectores", permissions: ["conectores_bots", "instagram_bots"], icon: "cable", path: "/bots/conectores" },
           { title: "Conexões MCP", permissions: ["usar_mcp", "update_bots"], icon: "plug", path: "/bots/conexoes" },
           { title: "Configurar bots", permissions: ["update_bots"], icon: "sliders-horizontal", path: "/bots/configuracao" },
+          { title: "Confiança", permissions: ["update_bots"], icon: "shield-check", path: "/bots/confianca" },
           { title: "Auditoria e gasto", permissions: ["view_auditoria_bots"], icon: "scroll-text", path: "/bots/auditoria" },
         ],
       },

@@ -60,6 +60,8 @@ export interface PendingAction {
   conversationId: number | null; createdAt: string;
   /** bot que preparou (o escritório põe o papel na mão dele) */
   botId?: number | null;
+  /** as últimas aprovações desta ação com este bot foram todas confirmadas: sugerir "deixar fazer sozinho" (só para quem configura bots) */
+  trustSuggest?: boolean;
 }
 export interface ConversationView { id: number; title: string; botId: number; archived: boolean; messages: Message[]; run: Run | null; pendingActions: PendingAction[] }
 /** Cotação do dólar usada para mostrar o gasto em reais. */

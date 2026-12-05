@@ -9,6 +9,7 @@ import { HelpProvider } from '@/help/HelpContext';
 import { HelpCenter } from '@/help/HelpCenter';
 import { BotChatProvider, BotQuickChat } from '@/pages/_authenticated/bots/-shared/bot-chat';
 import { ChatLive } from '@/pages/_authenticated/conversas/-shared/live';
+import { PresenceBeat } from '@/pages/_authenticated/bots/-office/presence';
 
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: async ({ context }) => {
@@ -52,6 +53,7 @@ function AuthenticatedLayout() {
       <HelpCenter />
       <BotQuickChat />
       <ChatLive />
+      <PresenceBeat />
     </div>
     </BotChatProvider>
     </HelpProvider>

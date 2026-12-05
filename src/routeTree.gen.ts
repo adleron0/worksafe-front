@@ -131,6 +131,7 @@ import { Route as AuthenticatedBotsBotsConectoresRouteImport } from './pages/_au
 import { Route as AuthenticatedBotsBotsAgendaRouteImport } from './pages/_authenticated/bots/_bots/agenda'
 import { Route as AuthenticatedBotsBotsAcoesRouteImport } from './pages/_authenticated/bots/_bots/acoes'
 import { Route as AuthenticatedBotsAdminConfiguracaoRouteImport } from './pages/_authenticated/bots/_admin/configuracao'
+import { Route as AuthenticatedBotsAdminConfiancaRouteImport } from './pages/_authenticated/bots/_admin/confianca'
 import { Route as AuthenticatedBotsAdminAuditoriaRouteImport } from './pages/_authenticated/bots/_admin/auditoria'
 import { Route as AuthenticatedBlogVisitantesVisitantesRouteImport } from './pages/_authenticated/blog/_visitantes/visitantes'
 import { Route as AuthenticatedBlogTagsTagsRouteImport } from './pages/_authenticated/blog/_tags/tags'
@@ -918,6 +919,12 @@ const AuthenticatedBotsAdminConfiguracaoRoute =
     path: '/bots/configuracao',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedBotsAdminConfiancaRoute =
+  AuthenticatedBotsAdminConfiancaRouteImport.update({
+    id: '/bots/_admin/confianca',
+    path: '/bots/confianca',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedBotsAdminAuditoriaRoute =
   AuthenticatedBotsAdminAuditoriaRouteImport.update({
     id: '/bots/_admin/auditoria',
@@ -1430,6 +1437,7 @@ export interface FileRoutesByFullPath {
   '/blog/tags': typeof AuthenticatedBlogTagsTagsRoute
   '/blog/visitantes': typeof AuthenticatedBlogVisitantesVisitantesRoute
   '/bots/auditoria': typeof AuthenticatedBotsAdminAuditoriaRoute
+  '/bots/confianca': typeof AuthenticatedBotsAdminConfiancaRoute
   '/bots/configuracao': typeof AuthenticatedBotsAdminConfiguracaoRoute
   '/bots/acoes': typeof AuthenticatedBotsBotsAcoesRoute
   '/bots/agenda': typeof AuthenticatedBotsBotsAgendaRoute
@@ -1628,6 +1636,7 @@ export interface FileRoutesByTo {
   '/blog/tags': typeof AuthenticatedBlogTagsTagsRoute
   '/blog/visitantes': typeof AuthenticatedBlogVisitantesVisitantesRoute
   '/bots/auditoria': typeof AuthenticatedBotsAdminAuditoriaRoute
+  '/bots/confianca': typeof AuthenticatedBotsAdminConfiancaRoute
   '/bots/configuracao': typeof AuthenticatedBotsAdminConfiguracaoRoute
   '/bots/acoes': typeof AuthenticatedBotsBotsAcoesRoute
   '/bots/agenda': typeof AuthenticatedBotsBotsAgendaRoute
@@ -1830,6 +1839,7 @@ export interface FileRoutesById {
   '/_authenticated/blog/_tags/tags': typeof AuthenticatedBlogTagsTagsRoute
   '/_authenticated/blog/_visitantes/visitantes': typeof AuthenticatedBlogVisitantesVisitantesRoute
   '/_authenticated/bots/_admin/auditoria': typeof AuthenticatedBotsAdminAuditoriaRoute
+  '/_authenticated/bots/_admin/confianca': typeof AuthenticatedBotsAdminConfiancaRoute
   '/_authenticated/bots/_admin/configuracao': typeof AuthenticatedBotsAdminConfiguracaoRoute
   '/_authenticated/bots/_bots/acoes': typeof AuthenticatedBotsBotsAcoesRoute
   '/_authenticated/bots/_bots/agenda': typeof AuthenticatedBotsBotsAgendaRoute
@@ -2031,6 +2041,7 @@ export interface FileRouteTypes {
     | '/blog/tags'
     | '/blog/visitantes'
     | '/bots/auditoria'
+    | '/bots/confianca'
     | '/bots/configuracao'
     | '/bots/acoes'
     | '/bots/agenda'
@@ -2229,6 +2240,7 @@ export interface FileRouteTypes {
     | '/blog/tags'
     | '/blog/visitantes'
     | '/bots/auditoria'
+    | '/bots/confianca'
     | '/bots/configuracao'
     | '/bots/acoes'
     | '/bots/agenda'
@@ -2430,6 +2442,7 @@ export interface FileRouteTypes {
     | '/_authenticated/blog/_tags/tags'
     | '/_authenticated/blog/_visitantes/visitantes'
     | '/_authenticated/bots/_admin/auditoria'
+    | '/_authenticated/bots/_admin/confianca'
     | '/_authenticated/bots/_admin/configuracao'
     | '/_authenticated/bots/_bots/acoes'
     | '/_authenticated/bots/_bots/agenda'
@@ -3451,6 +3464,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBotsAdminConfiguracaoRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/bots/_admin/confianca': {
+      id: '/_authenticated/bots/_admin/confianca'
+      path: '/bots/confianca'
+      fullPath: '/bots/confianca'
+      preLoaderRoute: typeof AuthenticatedBotsAdminConfiancaRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/bots/_admin/auditoria': {
       id: '/_authenticated/bots/_admin/auditoria'
       path: '/bots/auditoria'
@@ -4019,6 +4039,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedBlogTagsTagsRoute: typeof AuthenticatedBlogTagsTagsRoute
   AuthenticatedBlogVisitantesVisitantesRoute: typeof AuthenticatedBlogVisitantesVisitantesRoute
   AuthenticatedBotsAdminAuditoriaRoute: typeof AuthenticatedBotsAdminAuditoriaRoute
+  AuthenticatedBotsAdminConfiancaRoute: typeof AuthenticatedBotsAdminConfiancaRoute
   AuthenticatedBotsAdminConfiguracaoRoute: typeof AuthenticatedBotsAdminConfiguracaoRoute
   AuthenticatedBotsBotsAcoesRoute: typeof AuthenticatedBotsBotsAcoesRoute
   AuthenticatedBotsBotsAgendaRoute: typeof AuthenticatedBotsBotsAgendaRoute
@@ -4211,6 +4232,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedBlogVisitantesVisitantesRoute:
     AuthenticatedBlogVisitantesVisitantesRoute,
   AuthenticatedBotsAdminAuditoriaRoute: AuthenticatedBotsAdminAuditoriaRoute,
+  AuthenticatedBotsAdminConfiancaRoute: AuthenticatedBotsAdminConfiancaRoute,
   AuthenticatedBotsAdminConfiguracaoRoute:
     AuthenticatedBotsAdminConfiguracaoRoute,
   AuthenticatedBotsBotsAcoesRoute: AuthenticatedBotsBotsAcoesRoute,

@@ -40,7 +40,7 @@ const formOf = (s: FiscalSettings): FormState => ({
 export function FiscalReadyBadge({ ready, environment, hasCertificate, certificateDaysLeft, pending }: { ready: boolean; environment: "restrita" | "producao"; hasCertificate: boolean; certificateDaysLeft: number | null; pending: string[] }) {
   if (!hasCertificate) return <StatusBadge tone="warning" pulse={false}>Falta o certificado</StatusBadge>;
   if (certificateDaysLeft !== null && certificateDaysLeft < 0) return <StatusBadge tone="danger" pulse={false}>Certificado vencido</StatusBadge>;
-  if (!ready) return <StatusBadge tone="warning" pulse={false}>{pending.length === 1 ? `Falta: ${pending[0].replace(/\.$/, "").toLowerCase()}` : `Faltam ${pending.length} itens`}</StatusBadge>;
+  if (!ready) return <StatusBadge tone="warning" pulse={false}>{pending.length === 1 ? "Falta 1 item" : `Faltam ${pending.length} itens`}</StatusBadge>;
   if (certificateDaysLeft !== null && certificateDaysLeft <= 30) return <StatusBadge tone="warning" pulse={false}>Certificado vence em {certificateDaysLeft} dias</StatusBadge>;
   return environment === "producao"
     ? <StatusBadge tone="success" pulse={false}>Pronto para emitir</StatusBadge>
@@ -90,6 +90,7 @@ export default function EntityFiscalTab({ entityId }: { entityId: number }) {
   const [form, setForm] = useState<FormState | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState("");
+  const [replacing, setReplacing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const params = { entityId };
   useEffect(() => { if (settings && !form) setForm(formOf(settings)); }, [settings, form]);
@@ -117,7 +118,7 @@ export default function EntityFiscalTab({ entityId }: { entityId: number }) {
       data.append("password", password);
       return (await api.post<FiscalSettings>("fiscal/settings/certificate", data, { params, headers: { "Content-Type": "multipart/form-data" } })).data;
     },
-    onSuccess: (data) => { onSaved(data); setFile(null); setPassword(""); if (fileRef.current) fileRef.current.value = ""; toast({ title: "Certificado guardado", description: data.certificateSubject ?? undefined, variant: "success" }); },
+    onSuccess: (data) => { onSaved(data); setFile(null); setPassword(""); setReplacing(false); if (fileRef.current) fileRef.current.value = ""; toast({ title: "Certificado guardado", description: data.certificateSubject ?? undefined, variant: "success" }); },
     onError: (err) => toast({ title: "Certificado não aceito", description: errorMessage(err), variant: "destructive" }),
   });
   const remove = useMutation({
@@ -135,62 +136,93 @@ export default function EntityFiscalTab({ entityId }: { entityId: number }) {
   if (error) return <p className="text-destructive">{errorMessage(error)}</p>;
   if (!settings || !form) return null;
   const live = settings.environment === "producao";
+  const expired = settings.certificateDaysLeft !== null && settings.certificateDaysLeft < 0;
 
   return (
     <FormPageGrid aside={<>
-      <section className="rounded-card border bg-card p-4 flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-2">
+      <section className="rounded-card border bg-card p-4 flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Situação</p>
-          <FiscalReadyBadge {...settings} />
+          <div><FiscalReadyBadge {...settings} /></div>
         </div>
-        {!settings.ready && <ul className="list-disc pl-4 text-xs text-amber-800 dark:text-amber-200 flex flex-col gap-1">{settings.pending.map((p) => <li key={p}>{p}</li>)}</ul>}
-        <div className="border-t pt-2 flex flex-col gap-2">
+        {!settings.ready && (
+          <ul className="flex flex-col gap-1.5">
+            {settings.pending.map((p) => (
+              <li key={p} className="flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                <Icon name="circle-alert" className="w-3.5 h-3.5 mt-px shrink-0 text-amber-600" />
+                <span>{p}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="border-t pt-3 flex flex-col gap-2">
           <SummaryRow label="Emite como">{settings.emitter.name}</SummaryRow>
           <SummaryRow label="Município">{settings.emitter.cityName ? `${settings.emitter.cityName}/${settings.emitter.uf}` : "—"}</SummaryRow>
           <SummaryRow label="Código IBGE">{settings.emitter.ibge ?? "falta a cidade na aba Dados"}</SummaryRow>
           <SummaryRow label="Serviços fiscais">{settings.serviceCodes}</SummaryRow>
         </div>
-        <Link to="/financeiro/fiscal" className="text-xs text-primary hover:underline">Serviços fiscais e preferências do grupo</Link>
+        <Link to="/financeiro/fiscal" className="text-xs text-primary hover:underline flex items-center gap-1">Serviços fiscais e preferências do grupo <Icon name="arrow-right" className="w-3 h-3" /></Link>
       </section>
       {canConfig && <Button type="button" disabled={save.isPending} onClick={() => save.mutate()}><Icon name="save" className="w-4 h-4" /> Salvar dados fiscais</Button>}
       {settings.hasCertificate && <Button type="button" variant="outline" disabled={test.isPending} onClick={() => test.mutate()}><Icon name="plug-zap" className="w-4 h-4" /> {test.isPending ? "Testando…" : "Testar conexão"}</Button>}
     </>}>
 
       <FormSection title="Certificado digital (e-CNPJ A1)" description="O arquivo .pfx deste CNPJ. Fica cifrado no servidor e nunca volta para a tela: serve para assinar as notas e entrar no ambiente nacional.">
-        {settings.hasCertificate ? (
-          <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm flex flex-col sm:flex-row sm:items-center gap-2 justify-between">
-            <div className="min-w-0">
-              <p className="font-medium truncate">{settings.certificateSubject}</p>
+        {settings.hasCertificate && (
+          <div className={cn("rounded-lg border px-3 py-2.5 flex items-center gap-3", expired ? "border-red-200 bg-red-50/60 dark:bg-red-950/20" : "bg-muted/40")}>
+            <div className={cn("size-9 shrink-0 rounded-full flex items-center justify-center", expired ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300")}>
+              <Icon name={expired ? "shield-x" : "shield-check"} className="w-4.5 h-4.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium truncate">{settings.certificateSubject?.split(":")[0]}</p>
               <p className="text-xs text-muted-foreground">CNPJ {formatDoc(settings.certificateDocument)} · válido até {dateBr(settings.certificateValidTo)}
-                {settings.certificateDaysLeft !== null && <> · {settings.certificateDaysLeft < 0 ? "vencido" : `faltam ${settings.certificateDaysLeft} dias`}</>}</p>
+                {settings.certificateDaysLeft !== null && <> · {expired ? "vencido" : `faltam ${settings.certificateDaysLeft} dias`}</>}</p>
             </div>
             {canConfig && (
-              <ConfirmDialog title="Remover o certificado?" description="Sem certificado este CNPJ não emite nem cancela notas pelo sistema." onConfirm={() => remove.mutate()}>
-                <Button type="button" variant="ghost" size="sm" className="text-destructive">Remover</Button>
-              </ConfirmDialog>
+              <div className="flex items-center gap-1 shrink-0">
+                {!replacing && <Button type="button" variant="outline" size="sm" onClick={() => setReplacing(true)}>Trocar</Button>}
+                <ConfirmDialog title="Remover o certificado?" description="Sem certificado este CNPJ não emite nem cancela notas pelo sistema." onConfirm={() => remove.mutate()}>
+                  <Button type="button" variant="ghost" size="sm" className="text-destructive">Remover</Button>
+                </ConfirmDialog>
+              </div>
             )}
           </div>
-        ) : <p className="text-sm text-muted-foreground">Nenhum certificado enviado.</p>}
-        {settings.certificateDaysLeft !== null && settings.certificateDaysLeft <= 30 && <p className="text-sm text-amber-700">O certificado vence em breve: providencie o novo para não parar a emissão.</p>}
-        {canConfig && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-            <div className="sm:col-span-2">
-              <Label>{settings.hasCertificate ? "Trocar o certificado" : "Arquivo do certificado"} (.pfx ou .p12)</Label>
-              <input ref={fileRef} type="file" accept=".pfx,.p12,application/x-pkcs12" className="mt-1 block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1.5"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        )}
+        {settings.certificateDaysLeft !== null && settings.certificateDaysLeft >= 0 && settings.certificateDaysLeft <= 30 && <p className="text-sm text-amber-700">O certificado vence em breve: providencie o novo para não parar a emissão.</p>}
+        {canConfig && (!settings.hasCertificate || replacing) && (
+          <div className="rounded-lg border border-dashed p-3 flex flex-col gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div>
+                <Label>Arquivo do certificado</Label>
+                <input ref={fileRef} type="file" accept=".pfx,.p12,application/x-pkcs12" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                <button type="button" onClick={() => fileRef.current?.click()}
+                  className="mt-1 h-10 w-full rounded-md border bg-background px-3 flex items-center gap-2 text-sm text-left hover:bg-muted/50 transition-colors">
+                  <Icon name={file ? "file-check" : "file-key"} className={cn("w-4 h-4 shrink-0", file ? "text-green-600" : "text-muted-foreground")} />
+                  <span className={cn("truncate", !file && "text-muted-foreground")}>{file ? file.name : "Escolher o arquivo .pfx ou .p12"}</span>
+                </button>
+              </div>
+              <div><Label>Senha do certificado</Label><Input name="certPassword" type="password" autoComplete="new-password" value={password} onValueChange={(_, v) => setPassword(String(v))} className="mt-1" /></div>
             </div>
-            <div><Label>Senha do certificado</Label><Input name="certPassword" type="password" autoComplete="new-password" value={password} onValueChange={(_, v) => setPassword(String(v))} className="mt-1" /></div>
-            <Button type="button" className="sm:col-span-3 sm:w-fit" disabled={!file || !password || upload.isPending} onClick={() => upload.mutate()}>
-              <Icon name="upload" className="w-4 h-4" /> {upload.isPending ? "Enviando…" : "Enviar certificado"}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button type="button" disabled={!file || !password || upload.isPending} onClick={() => upload.mutate()}>
+                <Icon name="upload" className="w-4 h-4" /> {upload.isPending ? "Enviando…" : settings.hasCertificate ? "Enviar o novo certificado" : "Enviar certificado"}
+              </Button>
+              {replacing && <Button type="button" variant="ghost" onClick={() => { setReplacing(false); setFile(null); setPassword(""); }}>Cancelar</Button>}
+            </div>
           </div>
         )}
       </FormSection>
 
-      <FormSection title="Ambiente" description="Comece em Testes: as notas vão para a produção restrita, sem valor fiscal, não geram cobrança e não são enviadas ao cliente.">
-        <EnvironmentSwitch entityId={entityId} environment={settings.environment} ready={settings.ready} disabled={!canConfig} />
-        {!live && !settings.ready && canConfig && <p className="text-xs text-muted-foreground">Termine o que falta (ao lado) para poder ligar a produção.</p>}
-        {!live && <p className="text-xs text-muted-foreground">Em produção, a numeração começa no número {settings.nextDpsNumber} da série {settings.dpsSeries}.</p>}
+      <FormSection title="Ambiente" description="Em Testes as notas vão para a produção restrita: sem valor fiscal, sem cobrança e sem envio ao cliente.">
+        <div className="rounded-lg border px-3 py-2.5 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">{live ? "Emitindo em produção" : "Emitindo em testes"}</p>
+            <p className="text-xs text-muted-foreground">
+              {live ? "As notas deste CNPJ têm valor fiscal." : !settings.ready ? "Resolva o que falta (ao lado) para poder ligar a produção." : `Ao ligar, a numeração começa no nº ${settings.nextDpsNumber} da série ${settings.dpsSeries}.`}
+            </p>
+          </div>
+          <EnvironmentSwitch entityId={entityId} environment={settings.environment} ready={settings.ready} disabled={!canConfig} />
+        </div>
       </FormSection>
 
       <FormSection title="Como emite" description="Como este CNPJ aparece para a prefeitura. Na dúvida, confirme com o contador.">

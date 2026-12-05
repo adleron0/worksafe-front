@@ -91,6 +91,8 @@ export const KanbanBoard = ({ id, children, className }: KanbanBoardProps) => {
 export type KanbanCardProps<T extends KanbanItemProps = KanbanItemProps> = T & {
   children?: ReactNode;
   className?: string;
+  /** cartão fixo: não arrasta (a situação muda por outro caminho) */
+  disabled?: boolean;
 };
 
 export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
@@ -98,6 +100,7 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
   name,
   children,
   className,
+  disabled = false,
 }: KanbanCardProps<T>) => {
   const {
     attributes,
@@ -108,6 +111,7 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
     isDragging,
   } = useSortable({
     id,
+    disabled,
   });
   const { activeCardId } = useContext(KanbanContext) as KanbanContextProps;
 
@@ -126,7 +130,7 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
       >
         <Card
           className={cn(
-            'cursor-grab gap-4 rounded-xl p-3 shadow-none',
+            disabled ? 'gap-4 rounded-xl p-3 shadow-none' : 'cursor-grab gap-4 rounded-xl p-3 shadow-none',
             isDragging && 'pointer-events-none cursor-grabbing opacity-30',
             className
           )}

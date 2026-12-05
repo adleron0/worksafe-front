@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import api from "@/services/api";
 import useVerify from "@/hooks/use-verify";
 import Icon from "@/components/general-components/Icon";
@@ -14,6 +14,8 @@ import ActionsMenu from "@/components/general-components/ActionsMenu";
 import ListFooter from "@/components/general-components/ListFooter";
 import MonthRangePicker from "@/components/general-components/MonthRangePicker";
 import DataTable, { DataColumn, EmptyState } from "@/components/general-components/DataTable";
+import KanbanView, { KanbanColumn } from "@/components/general-components/KanbanView";
+import ViewToggle, { useStoredView } from "@/components/general-components/ViewToggle";
 import { Button } from "@/components/ui/button";
 import { errorMessage, money } from "../../comercial/-shared/commercial";
 import AccountantExport from "./-components/AccountantExport";
@@ -26,6 +28,17 @@ export const Route = createFileRoute("/_authenticated/financeiro/_notas/notas")(
 
 type View = "todas" | InvoiceStatus;
 const LIMITS = [20, 50, 100];
+/** No kanban, cada coluna traz as notas mais recentes da situação (o total vem do resumo da API). */
+const KANBAN_LIMIT = 50;
+/** Colunas do kanban, na ordem do caminho da nota. Sem arrastar: a situação muda pelo envio, cancelamento ou substituição. */
+const KANBAN_COLUMNS: KanbanColumn[] = [
+  { id: "rascunho", value: "rascunho", name: "Rascunhos", color: "#94a3b8" },
+  { id: "emitindo", value: "emitindo", name: "Enviando", color: "#0284c7" },
+  { id: "rejeitada", value: "rejeitada", name: "Rejeitadas", color: "#dc2626" },
+  { id: "autorizada", value: "autorizada", name: "Autorizadas", color: "#16a34a" },
+  { id: "cancelada", value: "cancelada", name: "Canceladas", color: "#64748b" },
+  { id: "substituida", value: "substituida", name: "Substituídas", color: "#a855f7" },
+];
 const lastDay = (month: string) => { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 
 /** Notas fiscais de serviço (NFS-e Nacional): emitidas pelo sistema e registradas de fora. */
@@ -33,6 +46,8 @@ function InvoicesPage() {
   const { can } = useVerify();
   const navigate = useNavigate();
   const [view, setView] = useState<View>("todas");
+  const [display, changeDisplay] = useStoredView("worksafe.fiscal.notas.view", "lista");
+  const kanban = display === "kanban";
   const [q, setQ] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -48,13 +63,31 @@ function InvoicesPage() {
   const { data: pendingTraining } = usePendingTraining(can("view_nfse"));
   const toEmit = (pendingTraining ?? []).filter((p) => !p.invoice).length;
 
-  const params = { entityId: entityId ?? undefined, status: view === "todas" ? undefined : view, q: q || undefined, from: from ? `${from}-01` : undefined, to: to ? lastDay(to) : undefined, page, limit };
-  const { data, isLoading, isFetching, error, refetch } = useQuery({
+  const filters = { entityId: entityId ?? undefined, q: q || undefined, from: from ? `${from}-01` : undefined, to: to ? lastDay(to) : undefined };
+  const params = { ...filters, status: view === "todas" ? undefined : view, page, limit };
+  const list = useQuery({
     queryKey: [FISCAL_KEYS.invoices, params],
     queryFn: async () => (await api.get<InvoiceList>("fiscal/invoices", { params })).data,
     placeholderData: (previous) => previous,
-    enabled: can("view_nfse"),
+    enabled: can("view_nfse") && !kanban,
   });
+  // kanban: uma consulta por coluna, para uma situação cheia não esconder as outras
+  const board = useQueries({
+    queries: KANBAN_COLUMNS.map((column) => {
+      const columnParams = { ...filters, status: String(column.value), page: 1, limit: KANBAN_LIMIT };
+      return {
+        queryKey: [FISCAL_KEYS.invoices, columnParams],
+        queryFn: async () => (await api.get<InvoiceList>("fiscal/invoices", { params: columnParams })).data,
+        placeholderData: (previous: InvoiceList | undefined) => previous,
+        enabled: can("view_nfse") && kanban,
+      };
+    }),
+  });
+  const boardRows = board.flatMap((query) => query.data?.data ?? []);
+  const boardError = board.find((query) => query.error)?.error;
+  // o resumo (contagem por situação e somas das autorizadas) é o mesmo em qualquer coluna
+  const data = kanban ? board.find((query) => query.data)?.data : list.data;
+  const { isLoading, isFetching, error, refetch } = list;
 
   if (!can("view_nfse")) return null;
   const by = data?.summary.byStatus ?? {};
@@ -107,7 +140,14 @@ function InvoicesPage() {
       ),
     },
   ];
-  const filtered = !!q || !!from || view !== "todas" || !!entityId;
+  const filtered = !!q || !!from || (!kanban && view !== "todas") || !!entityId;
+  const clearFilters = () => { setQ(""); setFrom(""); setTo(""); setView("todas"); setEntityId(null); };
+  const boardLoading = board.some((query) => query.isLoading);
+  const emptyState = filtered
+    ? <EmptyState icon="search-x" title="Nenhuma nota com esses filtros." action={<Button variant="outline" size="sm" onClick={clearFilters}>Limpar filtros</Button>} />
+    : <EmptyState title="Nenhuma nota ainda." description="A primeira nota pode ser avulsa: escolha o cliente, o serviço e o valor." action={canEmit && <Button size="sm" onClick={() => navigate({ to: "/financeiro/notas/nova" })}><Icon name="plus" className="w-4 h-4" /> Nova nota</Button>} />;
+  // colunas que mostram só as mais recentes
+  const cut = KANBAN_COLUMNS.filter((column) => (by[column.value as InvoiceStatus] ?? 0) > KANBAN_LIMIT);
 
   return (
     <>
@@ -152,7 +192,9 @@ function InvoicesPage() {
 
       <ListCard className="mt-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <StatusChips options={chips} value={view} onChange={(v) => { setView(v); setPage(1); }} className="flex-1" />
+          {kanban
+            ? <div className="flex-1" />
+            : <StatusChips options={chips} value={view} onChange={(v) => { setView(v); setPage(1); }} className="flex-1" />}
           <EntityFilter value={entityId} onChange={(id) => { setEntityId(id); setPage(1); }} />
           <MonthRangePicker className="sm:w-auto sm:min-w-44" align="end" placeholder="Competência" from={from || undefined} to={to || undefined}
             onChange={(f, t) => { setFrom(f); setTo(t); setPage(1); }} />
@@ -170,20 +212,76 @@ function InvoicesPage() {
               ],
             },
           ]} />
+          <ViewToggle view={display} onChange={(next) => { changeDisplay(next); setPage(1); }} />
           {canEmit && <Button onClick={() => navigate({ to: "/financeiro/notas/nova" })}><Icon name="plus" className="w-4 h-4" /> <span className="hidden sm:inline">Nova nota</span></Button>}
         </ListToolbar>
 
+        {kanban && boardError && (
+          <div className="p-4 flex items-center gap-3">
+            <p className="text-destructive font-medium">Erro: {errorMessage(boardError)}</p>
+            <Button variant="outline" size="sm" onClick={() => board.forEach((query) => query.refetch())}>Tentar de novo</Button>
+          </div>
+        )}
+        {kanban && !boardError && (
+          <div className="p-2">
+            {boardLoading || boardRows.length > 0
+              ? <KanbanView data={boardRows} columns={KANBAN_COLUMNS} statusField="status" draggable={false} counts={by} columnWidth={270}
+                  isLoading={boardLoading} storageKey="worksafe.fiscal.notas.kanban.hidden">
+                  {(row: Invoice) => <InvoiceCard row={row} multi={multi} onOpen={() => open(row)} />}
+                </KanbanView>
+              : emptyState}
+            {cut.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Cada coluna mostra as {KANBAN_LIMIT} notas mais recentes ({cut.map((column) => `${column.name}: ${by[column.value as InvoiceStatus]}`).join(", ")}). Use a busca, o período ou a lista para chegar às demais.
+              </p>
+            )}
+          </div>
+        )}
+
+        {!kanban && <>
         <DataTable rows={data?.data} columns={columns} getRowId={(row) => row.id} ariaLabel="Notas fiscais" minWidth={880}
           loading={isLoading || isFetching} error={error ? errorMessage(error) : null} onRetry={() => refetch()}
           onRowClick={open}
           rowClassName={(row) => (row.status === "cancelada" || row.status === "substituida" ? "opacity-60" : undefined)}
-          empty={filtered
-            ? <EmptyState icon="search-x" title="Nenhuma nota com esses filtros." action={<Button variant="outline" size="sm" onClick={() => { setQ(""); setFrom(""); setTo(""); setView("todas"); setEntityId(null); }}>Limpar filtros</Button>} />
-            : <EmptyState title="Nenhuma nota ainda." description="A primeira nota pode ser avulsa: escolha o cliente, o serviço e o valor." action={canEmit && <Button size="sm" onClick={() => navigate({ to: "/financeiro/notas/nova" })}><Icon name="plus" className="w-4 h-4" /> Nova nota</Button>} />} />
+          empty={emptyState} />
 
         <ListFooter total={data?.total ?? 0} page={page} limit={limit} limits={LIMITS} onPageChange={setPage} onLimitChange={(n) => { setLimit(n); setPage(1); }} />
+        </>}
       </ListCard>
       <AccountantExport open={exportOpen} onOpenChange={setExportOpen} />
     </>
+  );
+}
+
+const competenceBr = (iso: string) => iso.slice(0, 7).split("-").reverse().join("/");
+
+/** Cartão da nota no kanban: o cartão inteiro abre a nota. */
+function InvoiceCard({ row, multi, onOpen }: { row: Invoice; multi: boolean; onOpen: () => void }) {
+  const title = row.number ? `Nº ${row.number}` : row.status === "rascunho" ? "Rascunho" : `DPS ${row.dpsSeries ?? ""}/${row.dpsNumber ?? "—"}`;
+  const problem = row.status === "rejeitada" ? row.messages?.[0]?.message : null;
+  return (
+    <button type="button" onClick={onOpen}
+      className={`-m-3 block w-[calc(100%+1.5rem)] rounded-xl p-3 text-left space-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${row.status === "cancelada" || row.status === "substituida" ? "opacity-70" : ""}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-semibold text-sm truncate">{title}</p>
+          <p className="text-xs text-muted-foreground truncate">{row.issuedAt ? `emitida ${dateBr(row.issuedAt)}` : `criada ${dateBr(row.createdAt)}`}</p>
+        </div>
+        <div className="flex flex-wrap justify-end gap-1 shrink-0">
+          {row.environment === "restrita" && row.provider === "sefin" && <TagBadge color="#d97706">Testes</TagBadge>}
+          {row.provider === "externa" && <TagBadge>emitida fora</TagBadge>}
+        </div>
+      </div>
+      <div className="min-w-0">
+        <p className="text-sm font-medium truncate">{row.taker?.name || "—"}</p>
+        <p className="text-xs text-muted-foreground truncate">{formatDoc(row.taker?.document)}</p>
+      </div>
+      {problem && <p className="text-xs text-red-600 dark:text-red-400 line-clamp-2">{problem}</p>}
+      {multi && <EntityBadge entity={row.entity ?? null} id={row.entityId} />}
+      <div className="flex items-center justify-between gap-2 pt-2 border-t text-xs text-muted-foreground">
+        <span className="flex items-center gap-1"><Icon name="calendar" className="w-3 h-3" /> {competenceBr(row.competence)}</span>
+        <span className="text-sm font-semibold text-foreground tabular-nums">{money(row.grossValue)}</span>
+      </div>
+    </button>
   );
 }

@@ -41,6 +41,13 @@ export interface KanbanViewProps<T = any> {
   storageKey?: string;
   /** Largura de cada coluna, em px. Sem isso, o padrão do sistema (320 px no computador). */
   columnWidth?: number;
+  /** `false`: cartões fixos, sem arrastar entre colunas (quando a situação não muda à mão). */
+  draggable?: boolean;
+  /**
+   * Total de cada coluna (pelo `value` da coluna), quando o quadro mostra só parte dos itens.
+   * Sem isso, conta os cartões carregados.
+   */
+  counts?: Partial<Record<string, number>>;
 }
 
 interface KanbanItem {
@@ -61,6 +68,8 @@ export default function KanbanView<T extends Record<string, any>>({
   className = '',
   storageKey,
   columnWidth,
+  draggable = true,
+  counts,
 }: KanbanViewProps<T>) {
   // Colunas ocultas: qualquer kanban do sistema ganha o botão "Colunas".
   const [hidden, setHidden] = useState<string[]>(() => {
@@ -198,7 +207,7 @@ export default function KanbanView<T extends Record<string, any>>({
   // Calcular contagem para cada coluna
   const columnsWithCount = columns.map(col => ({
     ...col,
-    count: kanbanData.filter(item => item.column === String(col.value)).length
+    count: counts?.[String(col.value)] ?? kanbanData.filter(item => item.column === String(col.value)).length
   }));
 
   // Converter colunas para formato esperado pelo KanbanProvider
@@ -294,7 +303,7 @@ export default function KanbanView<T extends Record<string, any>>({
       <div 
         ref={scrollRef}
         onMouseDown={startPan}
-        className={`kanban-scroll-container overflow-x-auto pb-4 -mx-4 px-4 md:-mx-2 md:px-2 ${panning ? 'cursor-grabbing select-none' : 'cursor-grab'}`}
+        className={`kanban-scroll-container overflow-x-auto pb-4 -mx-4 px-4 md:-mx-2 md:px-2 ${panning ? 'cursor-grabbing select-none' : draggable ? 'cursor-grab' : ''}`}
         style={{
           scrollbarWidth: 'thin',
           scrollbarColor: 'rgba(156, 163, 175, 0.5) transparent'
@@ -349,6 +358,7 @@ export default function KanbanView<T extends Record<string, any>>({
                           id={item.id}
                           key={item.id}
                           name={item.name}
+                          disabled={!draggable}
                           className="bg-card border rounded-xl hover:border-primary/40 transition-colors w-full"
                         >
                           {children(originalData, originalColumn)}

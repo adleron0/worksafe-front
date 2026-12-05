@@ -1111,6 +1111,9 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
       else if (k === "lock") { sy = 1 + Math.sin(ts * 1.2 + b.t0) * 0.01; }
       else { ex = Math.sin(ts * 0.7 + b.t0) * 0.045; ey = Math.cos(ts * 0.5 + b.t0) * 0.02; sy = 1 + Math.sin(ts * 2 + b.t0) * 0.015; }
       if (b.jump) { b.jump = Math.max(0, b.jump - dt * 2.2); p.y += Math.sin(b.jump * Math.PI) * 0.45; }
+      // sentado, o boneco (uma placa inclinada para trás) vem um pouco para a frente:
+      // senão o topo da placa entra no encosto da cadeira e corta o rosto
+      b.fig.position.z += ((b.seated && !moving ? 0.34 : 0) - b.fig.position.z) * Math.min(1, dt * 10);
       b.fig.rotation.set(0, 0, 0);
       b.fig.rotateY(ANG); b.fig.rotateX(-0.5); b.fig.rotateZ(tilt);
       b.fig.scale.set(SC * (2 - sy), SC * sy, SC);

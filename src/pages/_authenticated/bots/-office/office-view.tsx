@@ -13,6 +13,7 @@ import { useBotChat, usePageBots, type PageBot } from "../-shared/bot-chat";
 import { ACTIONS_KEY, ConversationView, PendingAction, TEAM_KEY, TeamMember, aiApi, dateTimeBr, useBots, usePendingActions, useTeam } from "../-shared/bots";
 import type { ActKind, Office, OfficeBot, OfficePerson, OfficeVisitor } from "./engine";
 import { AiLiveEvent, useAiLive } from "./live";
+import { useOfficeSize } from "./office-size";
 import { OrderBar, ReplyBubble, SentOrder } from "./order-bar";
 import { areaLabel, roomOfPath } from "./rooms";
 import { TeamViewToggle } from "./view-toggle";
@@ -90,6 +91,7 @@ export function OfficeView() {
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
+  const box = useOfficeSize(wrap, mobile);
 
   // ---------------------------------------------------------------- tempo real
   const onLive = useCallback((event: AiLiveEvent) => {
@@ -301,6 +303,13 @@ export function OfficeView() {
         >
           {pending.length ? `${pending.length} esperando você` : "Nada esperando você"}
         </button>
+        {box.custom && (
+          <Tip text="Volta ao tamanho que cabe inteiro na tela">
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={box.reset}>
+              <Icon name="scan" className="h-3.5 w-3.5" />Caber na tela
+            </Button>
+          </Tip>
+        )}
         <TeamViewToggle current="escritorio" />
       </div>
 
@@ -308,8 +317,23 @@ export function OfficeView() {
 
       <div
         ref={wrap}
-        className="relative h-[calc(100dvh-10.5rem)] min-h-[460px] overflow-hidden rounded-2xl border bg-gradient-to-b from-sky-100 to-sky-50 max-sm:h-[calc(100dvh-17rem)] max-sm:min-h-[360px] dark:from-sky-950/40 dark:to-background"
+        style={box.style}
+        className="relative overflow-hidden rounded-2xl border bg-gradient-to-b from-sky-100 to-sky-50 dark:from-sky-950/40 dark:to-background"
       >
+        {box.resizable && ready && (
+          <>
+            {/* puxar as bordas muda o tamanho; clique duplo volta a caber na tela */}
+            <div {...box.handle("bottom")} aria-hidden className="group absolute inset-x-8 bottom-0 z-[6] flex h-2.5 cursor-ns-resize touch-none items-end justify-center">
+              <span className="mb-0.5 h-1 w-12 rounded-full bg-foreground/15 transition-colors group-hover:bg-primary/60" />
+            </div>
+            <div {...box.handle("right")} aria-hidden className="group absolute inset-y-8 right-0 z-[6] flex w-2.5 cursor-ew-resize touch-none items-center justify-end">
+              <span className="mr-0.5 h-12 w-1 rounded-full bg-foreground/15 transition-colors group-hover:bg-primary/60" />
+            </div>
+            <div {...box.handle("corner")} aria-hidden className="absolute bottom-0 right-0 z-[6] h-5 w-5 cursor-nwse-resize touch-none">
+              <svg viewBox="0 0 20 20" className="h-full w-full text-foreground/30"><path d="M18 8 8 18M18 13l-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            </div>
+          </>
+        )}
         {!ready && !failed && <div className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Montando o escritório…</div>}
         {failed && (
           <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted-foreground">
@@ -332,7 +356,7 @@ export function OfficeView() {
         )}
         {canBots && ready && myBots.length > 0 && (
           <div className="pointer-events-none absolute inset-x-2 bottom-2 z-[4] mx-auto max-w-2xl sm:inset-x-4 sm:bottom-4">
-            <OrderBar bots={myBots} onSent={onSent} compact={mobile} />
+            <OrderBar bots={myBots} onSent={onSent} compact={mobile || box.height < 560} />
           </div>
         )}
         {panel?.type === "approvals" && <ApprovalsPanel mobile={mobile} actions={pending} bots={bots} botId={panel.botId} index={panel.index} onIndex={(index) => setPanel({ ...panel, index })} onClose={() => setPanel(null)} />}

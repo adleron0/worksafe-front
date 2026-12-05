@@ -34,7 +34,7 @@ function EditEntity() {
   if (!can("config_empresas_grupo")) return null;
   return (
     <>
-      <FormPageHeader backTo="/empresa/cnpjs" backLabel="Empresas do grupo" title={data?.tradeName ?? "CNPJ"}
+      <FormPageHeader backTo="/empresa" backLabel="Empresa" title={data?.tradeName ?? "CNPJ"}
         description={data ? formatCnpj(data.cnpj) : undefined}
         badge={<span className="flex items-center gap-1.5">{data?.isDefault && <TagBadge icon="star">padrão</TagBadge>}{fiscal && <FiscalReadyBadge {...fiscal} />}</span>} />
       {!data ? <Skeleton className="h-96 w-full" /> : (

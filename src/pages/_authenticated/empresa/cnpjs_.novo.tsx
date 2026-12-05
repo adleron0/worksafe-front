@@ -12,7 +12,7 @@ function NewEntity() {
   if (!can("config_empresas_grupo")) return null;
   return (
     <>
-      <FormPageHeader backTo="/empresa/cnpjs" backLabel="Empresas do grupo" title="Novo CNPJ" description="Digite o CNPJ: a razão social e o endereço vêm dos dados públicos." />
+      <FormPageHeader backTo="/empresa" backLabel="Empresa" title="Novo CNPJ" description="Digite o CNPJ: a razão social e o endereço vêm dos dados públicos." />
       <EntityForm entity={null} />
     </>
   );

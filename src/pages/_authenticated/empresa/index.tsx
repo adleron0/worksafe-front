@@ -11,6 +11,9 @@ import { generateTheme } from "@/utils/color-utils";
 // Template Page
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import GoogleLoginCard from "./-components/GoogleLoginCard";
+import EntitiesList from "./-components/EntitiesList";
+import PageHeader from "@/components/general-components/PageHeader";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import Input from "@/components/general-components/Input";
@@ -23,7 +26,7 @@ import ColorPickerInput from "@/components/general-components/ColorPickerInput";
 import { IEmpresa } from "./-interfaces/entity.interface";
 import { ApiError, Response } from "@/general-interfaces/api.interface";
 
-const Empresa = () => {
+const CompanyData = () => {
   const { can } = useVerify();
   const queryClient = useQueryClient();
   const { showLoader, hideLoader } = useLoader();
@@ -389,7 +392,7 @@ const Empresa = () => {
   }
 
   return (
-    <div className="container mx-auto py-6">
+    <div>
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -952,8 +955,39 @@ const Empresa = () => {
   );
 };
 
+type Search = { aba?: "cnpjs" | "dados" };
+
+/**
+ * Empresa: uma tela só, com os CNPJs do grupo (cada um com a aba Fiscal na
+ * ficha) e os dados gerais (marca, contatos, e-mail, domínios, login).
+ */
+const Empresa = () => {
+  const { can } = useVerify();
+  const { aba } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const canEntities = can("config_empresas_grupo");
+  const canData = can("view_company");
+  const tab = aba === "dados" || !canEntities ? "dados" : aba === "cnpjs" || !canData ? "cnpjs" : "cnpjs";
+  return (
+    <div className="flex flex-col gap-3">
+      <PageHeader title="Empresa" description="Os CNPJs da WorkSafe e os dados gerais. Cada nota, conta bancária, proposta, curso e funcionário diz de qual CNPJ é." className="mb-0" />
+      <Tabs value={tab} onValueChange={(v) => navigate({ search: { aba: v as Search["aba"] }, replace: true })}>
+        {canEntities && canData && (
+          <TabsList>
+            <TabsTrigger value="cnpjs">CNPJs</TabsTrigger>
+            <TabsTrigger value="dados">Dados gerais</TabsTrigger>
+          </TabsList>
+        )}
+        {canEntities && <TabsContent value="cnpjs" className="mt-3"><EntitiesList /></TabsContent>}
+        {(canData || !canEntities) && <TabsContent value="dados" className="mt-3"><CompanyData /></TabsContent>}
+      </Tabs>
+    </div>
+  );
+};
+
 export const Route = createFileRoute('/_authenticated/empresa/')({
   component: Empresa,
+  validateSearch: (search: Record<string, unknown>): Search => (search.aba === "dados" || search.aba === "cnpjs" ? { aba: search.aba } : {}),
 })
 
 export default Empresa;

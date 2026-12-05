@@ -8,11 +8,12 @@ import Icon from "@/components/general-components/Icon";
 import Input from "@/components/general-components/Input";
 import Select from "@/components/general-components/Select";
 import ConfirmDialog from "@/components/general-components/ConfirmDialog";
-import SlideConfirm from "@/components/general-components/SlideConfirm";
 import StatusBadge from "@/components/general-components/StatusBadge";
 import { FormPageGrid, FormPageSkeleton, FormSection, SummaryRow } from "@/components/general-components/FormPage";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { errorMessage } from "../../comercial/-shared/commercial";
 import { dateBr, FISCAL_KEYS, FiscalSettings, formatDoc, useFiscalSettings } from "../../financeiro/_notas/-shared/fiscal";
 
@@ -35,7 +36,7 @@ const formOf = (s: FiscalSettings): FormState => ({
   dpsSeries: s.dpsSeries, nextDpsNumber: String(s.nextDpsNumber), nextDpsNumberTest: String(s.nextDpsNumberTest),
 });
 
-/** Selo da situação fiscal de um CNPJ, usado na ficha e na lista de Empresas do grupo. */
+/** Selo da situação fiscal de um CNPJ, usado na ficha e na lista de CNPJs da Empresa. */
 export function FiscalReadyBadge({ ready, environment, hasCertificate, certificateDaysLeft, pending }: { ready: boolean; environment: "restrita" | "producao"; hasCertificate: boolean; certificateDaysLeft: number | null; pending: string[] }) {
   if (!hasCertificate) return <StatusBadge tone="warning" pulse={false}>Falta o certificado</StatusBadge>;
   if (certificateDaysLeft !== null && certificateDaysLeft < 0) return <StatusBadge tone="danger" pulse={false}>Certificado vencido</StatusBadge>;
@@ -44,6 +45,36 @@ export function FiscalReadyBadge({ ready, environment, hasCertificate, certifica
   return environment === "producao"
     ? <StatusBadge tone="success" pulse={false}>Pronto para emitir</StatusBadge>
     : <StatusBadge tone="info" pulse={false}>Pronto · em testes</StatusBadge>;
+}
+
+/**
+ * Interruptor Testes/Produção da emissão de um CNPJ. Ligar a produção pede o
+ * deslize de confirmação (as notas passam a valer); voltar para testes é direto.
+ */
+export function EnvironmentSwitch({ entityId, environment, ready, disabled }: { entityId: number; environment: "restrita" | "producao"; ready: boolean; disabled?: boolean }) {
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const live = environment === "producao";
+  const change = useMutation({
+    mutationFn: async (value: "restrita" | "producao") => (await api.put<FiscalSettings>("fiscal/settings", { entityId, environment: value })).data,
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: [FISCAL_KEYS.settings] });
+      toast({ title: data.environment === "producao" ? "Emissão em produção" : "Emissão em testes", description: data.environment === "producao" ? "As próximas notas deste CNPJ valem de verdade." : "As próximas notas vão para a produção restrita, sem valor fiscal.", variant: "success" });
+    },
+    onError: (err) => toast({ title: "Não foi possível trocar o ambiente", description: errorMessage(err), variant: "destructive" }),
+  });
+  return (
+    <>
+      <label className={cn("flex items-center gap-2 text-sm select-none", disabled || change.isPending ? "opacity-60" : "cursor-pointer")}>
+        <Switch checked={live} disabled={disabled || change.isPending || (!live && !ready)}
+          onCheckedChange={(on) => (on ? setConfirming(true) : change.mutate("restrita"))} />
+        <span className={cn("font-medium", live ? "text-green-700 dark:text-green-400" : "text-sky-700 dark:text-sky-300")}>{live ? "Produção" : "Testes"}</span>
+      </label>
+      <ConfirmDialog open={confirming} onOpenChange={setConfirming} title="Emitir em produção?"
+        description="As notas deste CNPJ passam a ter valor fiscal (cancelar tem prazo e regras), geram a conta a receber e, se ligado, vão ao cliente. Dá para voltar para testes depois."
+        slideLabel="Deslize para emitir em produção" onConfirm={() => change.mutate("producao")} />
+    </>
+  );
 }
 
 /**
@@ -59,7 +90,6 @@ export default function EntityFiscalTab({ entityId }: { entityId: number }) {
   const [form, setForm] = useState<FormState | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState("");
-  const [goingLive, setGoingLive] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const params = { entityId };
   useEffect(() => { if (settings && !form) setForm(formOf(settings)); }, [settings, form]);
@@ -79,14 +109,6 @@ export default function EntityFiscalTab({ entityId }: { entityId: number }) {
     })).data,
     onSuccess: (data) => { onSaved(data); toast({ title: "Dados fiscais salvos", variant: "success" }); },
     onError: (err) => toast({ title: "Não foi possível salvar", description: errorMessage(err), variant: "destructive" }),
-  });
-  const environment = useMutation({
-    mutationFn: async (value: "restrita" | "producao") => (await api.put<FiscalSettings>("fiscal/settings", { entityId, environment: value })).data,
-    onSuccess: (data) => {
-      onSaved(data); setGoingLive(false);
-      toast({ title: data.environment === "producao" ? "Emissão em produção" : "Emissão em testes", description: data.environment === "producao" ? "As próximas notas deste CNPJ valem de verdade." : "As próximas notas vão para a produção restrita, sem valor fiscal.", variant: "success" });
-    },
-    onError: (err) => toast({ title: "Não foi possível trocar o ambiente", description: errorMessage(err), variant: "destructive" }),
   });
   const upload = useMutation({
     mutationFn: async () => {
@@ -166,27 +188,9 @@ export default function EntityFiscalTab({ entityId }: { entityId: number }) {
       </FormSection>
 
       <FormSection title="Ambiente" description="Comece em Testes: as notas vão para a produção restrita, sem valor fiscal, não geram cobrança e não são enviadas ao cliente.">
-        <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge tone={live ? "success" : "info"} pulse={false}>{live ? "Produção: as notas valem" : "Testes (produção restrita)"}</StatusBadge>
-          {canConfig && !live && !goingLive && <Button type="button" variant="outline" size="sm" disabled={!settings.ready} onClick={() => setGoingLive(true)}>Passar para produção</Button>}
-          {canConfig && live && (
-            <ConfirmDialog title="Voltar para testes?" description="As próximas notas deste CNPJ vão para a produção restrita, sem valor fiscal." onConfirm={() => environment.mutate("restrita")}>
-              <Button type="button" variant="ghost" size="sm">Voltar para testes</Button>
-            </ConfirmDialog>
-          )}
-        </div>
-        {!live && !settings.ready && canConfig && <p className="text-xs text-muted-foreground">Termine o que falta (ao lado) para poder passar para produção.</p>}
-        {goingLive && (
-          <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3 flex flex-col gap-3">
-            <ul className="text-sm list-disc pl-4 flex flex-col gap-1">
-              <li>As notas passam a ter <strong>valor fiscal</strong>: cancelar depois tem prazo e regras.</li>
-              <li>A numeração de produção começa no número <strong>{settings.nextDpsNumber}</strong> da série {settings.dpsSeries}.</li>
-              <li>Cada nota gera a conta a receber e, se ligado, o envio ao cliente.</li>
-            </ul>
-            <SlideConfirm label="Deslize para emitir em produção" pending={environment.isPending} onConfirm={() => environment.mutate("producao")} />
-            <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={() => setGoingLive(false)}>Continuar em testes</Button>
-          </div>
-        )}
+        <EnvironmentSwitch entityId={entityId} environment={settings.environment} ready={settings.ready} disabled={!canConfig} />
+        {!live && !settings.ready && canConfig && <p className="text-xs text-muted-foreground">Termine o que falta (ao lado) para poder ligar a produção.</p>}
+        {!live && <p className="text-xs text-muted-foreground">Em produção, a numeração começa no número {settings.nextDpsNumber} da série {settings.dpsSeries}.</p>}
       </FormSection>
 
       <FormSection title="Como emite" description="Como este CNPJ aparece para a prefeitura. Na dúvida, confirme com o contador.">

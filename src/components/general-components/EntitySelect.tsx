@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
 /**
- * Empresas do grupo: os CNPJs da WorkSafe (Treinamentos, Serviços...) num sistema só.
+ * CNPJs da Empresa: os CNPJs da WorkSafe (Treinamentos, Serviços...) num sistema só.
  * Cada registro diz de qual CNPJ é. Com um CNPJ só, nada disto aparece na tela.
  */
 export type EntityKind = "treinamento" | "servico" | "locacao";

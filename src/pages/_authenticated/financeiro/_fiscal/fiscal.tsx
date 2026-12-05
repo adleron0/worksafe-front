@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { errorMessage } from "../../comercial/-shared/commercial";
 import { formatCnpj, useEntities } from "@/components/general-components/EntitySelect";
-import { FiscalReadyBadge } from "../../empresa/-components/EntityFiscalTab";
+import { EnvironmentSwitch, FiscalReadyBadge } from "../../empresa/-components/EntityFiscalTab";
 import { FEDERAL_TAXES, FISCAL_KEYS, FiscalSettings, ServiceCode, useFiscalOverview, useFiscalSettings, useServiceCodes } from "../_notas/-shared/fiscal";
 
 export const Route = createFileRoute("/_authenticated/financeiro/_fiscal/fiscal")({
@@ -98,27 +98,26 @@ function FiscalPage() {
 
   return (
     <>
-      <PageHeader title="Fiscal" description="Serviços fiscais e preferências da emissão de NFS-e (padrão nacional). Certificado, regime e numeração ficam em cada CNPJ, em Empresas do grupo." />
+      <PageHeader title="Fiscal" description="Serviços fiscais e preferências da emissão de NFS-e (padrão nacional). O interruptor de cada CNPJ troca entre Testes e Produção; certificado, regime e numeração ficam em Empresa → CNPJs." />
 
       <section className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {entities.map((e) => {
           const o = overview?.find((x) => x.entityId === e.id);
-          const card = (
-            <div className="rounded-card border bg-card p-4 flex flex-col gap-2 h-full hover:border-primary/50 transition-colors">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="size-2.5 rounded-full shrink-0" style={{ background: e.color ?? "hsl(var(--border))" }} />
-                <p className="font-semibold truncate">{e.tradeName}</p>
+          return (
+            <div key={e.id} className="rounded-card border bg-card p-4 flex flex-col gap-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold truncate flex items-center gap-2"><span className="size-2.5 rounded-full shrink-0" style={{ background: e.color ?? "hsl(var(--border))" }} />{e.tradeName}</p>
+                  <p className="text-xs text-muted-foreground tabular-nums mt-0.5">{formatCnpj(e.cnpj)}</p>
+                </div>
+                {o && <EnvironmentSwitch entityId={e.id} environment={o.environment} ready={o.ready} disabled={!canConfig} />}
               </div>
-              <p className="text-xs text-muted-foreground tabular-nums">{formatCnpj(e.cnpj)}</p>
               <div className="flex items-center justify-between gap-2 mt-auto">
                 {o ? <FiscalReadyBadge {...o} /> : <span />}
-                {canEntities && <span className="text-xs text-primary flex items-center gap-1">Configurar <Icon name="arrow-right" className="w-3 h-3" /></span>}
+                {canEntities && <Link to="/empresa/cnpjs/$entityId" params={{ entityId: String(e.id) }} search={{ aba: "fiscal" }} className="text-xs text-primary flex items-center gap-1 hover:underline">Configurar <Icon name="arrow-right" className="w-3 h-3" /></Link>}
               </div>
             </div>
           );
-          return canEntities
-            ? <Link key={e.id} to="/empresa/cnpjs/$entityId" params={{ entityId: String(e.id) }} search={{ aba: "fiscal" }} className="block">{card}</Link>
-            : <div key={e.id}>{card}</div>;
         })}
       </section>
 

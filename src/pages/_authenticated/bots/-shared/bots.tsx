@@ -95,7 +95,7 @@ export const aiApi = {
 
 export const useAiStatus = () => useQuery({ queryKey: [STATUS_KEY], staleTime: 30 * 1000, queryFn: () => aiApi.get<AiStatus>("status") });
 export const useBots = (enabled = true) => useQuery({ queryKey: [BOTS_KEY], enabled, staleTime: 60 * 1000, queryFn: () => aiApi.get<Bot[]>("bots") });
-export const useTeam = (enabled = true) => useQuery({ queryKey: [TEAM_KEY], enabled, refetchInterval: 5000, queryFn: () => aiApi.get<Team>("team") });
+export const useTeam = (enabled = true, refetchInterval = 5000) => useQuery({ queryKey: [TEAM_KEY], enabled, refetchInterval, queryFn: () => aiApi.get<Team>("team") });
 export const usePendingActions = () => useQuery({ queryKey: [ACTIONS_KEY], refetchInterval: 20 * 1000, queryFn: () => aiApi.get<PendingAction[]>("actions") });
 
 export const RISK_LABEL: Record<BotCapability["risk"], string> = { read: "Consulta", draft: "Rascunho", sensitive: "Com confirmação" };

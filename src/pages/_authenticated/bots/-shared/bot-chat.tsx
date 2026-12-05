@@ -6,7 +6,7 @@ import useVerify from "@/hooks/use-verify";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "../../comercial/-shared/commercial";
 import { BotAvatar } from "./avatar";
-import { Bot, Conversation, aiApi, useBots } from "./bots";
+import { Bot, Conversation, aiApi, useBots, useTeam } from "./bots";
 import { ConversationPane, PageContextPayload } from "./conversation";
 import { botOnPath, pageLabelFor, shortcutsFor } from "./pages";
 
@@ -31,12 +31,15 @@ interface ChatState {
   running: Record<number, boolean>;
   /** terminou enquanto a janela não estava à vista */
   unread: Record<number, boolean>;
+  /** quantas ações pendentes de cada bot a pessoa já viu (o rosto para de pedir atenção) */
+  seen: Record<number, number>;
 }
 
 interface ChatApi extends ChatState {
   open: (botId: number) => void;
   minimize: () => void;
   close: () => void;
+  ack: (botId: number, pending: number) => void;
   setConversation: (botId: number, id: number | "nova" | undefined) => void;
   setRunning: (botId: number, running: boolean, persona: string) => void;
   record: RecordContext | null;
@@ -60,7 +63,7 @@ const inBotsArea = (path: string) => path === "/bots" || path.startsWith("/bots/
 export const usePageBots = () => useQuery({ queryKey: ["aiPageBots"], staleTime: 5 * 60 * 1000, queryFn: () => aiApi.get<PageBot[]>("bots/pages") });
 
 export function BotChatProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<ChatState>({ openBotId: null, view: "closed", conversations: {}, running: {}, unread: {} });
+  const [state, setState] = useState<ChatState>({ openBotId: null, view: "closed", conversations: {}, running: {}, unread: {}, seen: {} });
   const [record, setRecord] = useState<RecordContext | null>(null);
   const viewRef = useRef(state);
   viewRef.current = state;
@@ -68,6 +71,7 @@ export function BotChatProvider({ children }: { children: ReactNode }) {
   const open = useCallback((botId: number) => setState((s) => ({ ...s, openBotId: botId, view: "open", unread: { ...s.unread, [botId]: false } })), []);
   const minimize = useCallback(() => setState((s) => ({ ...s, view: "min" })), []);
   const close = useCallback(() => setState((s) => ({ ...s, view: "closed" })), []);
+  const ack = useCallback((botId: number, pending: number) => setState((s) => (s.seen[botId] === pending ? s : { ...s, seen: { ...s.seen, [botId]: pending } })), []);
   const setConversation = useCallback((botId: number, id: number | "nova" | undefined) => setState((s) => ({ ...s, conversations: { ...s.conversations, [botId]: id } })), []);
   const setRunning = useCallback((botId: number, running: boolean, persona: string) => {
     const before = viewRef.current;
@@ -78,7 +82,7 @@ export function BotChatProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, running: { ...s.running, [botId]: running }, unread: !running && !visible ? { ...s.unread, [botId]: true } : s.unread }));
   }, []);
 
-  const value = useMemo<ChatApi>(() => ({ ...state, open, minimize, close, setConversation, setRunning, record, setRecord }), [state, open, minimize, close, setConversation, setRunning, record]);
+  const value = useMemo<ChatApi>(() => ({ ...state, open, minimize, close, ack, setConversation, setRunning, record, setRecord }), [state, open, minimize, close, ack, setConversation, setRunning, record]);
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }
 
@@ -101,10 +105,15 @@ const MAX_FACES = 3;
 
 export function BotDock() {
   const chat = useBotChat();
+  const { can } = useVerify();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const mobile = useMobile();
   const { data } = usePageBots();
-  if (!chat || !data || inBotsArea(path)) return null;
+  const onPage = !!chat && !!data && !inBotsArea(path);
+  // ações esperando a confirmação da pessoa, por bot: o rosto pede atenção (motivo real, nunca sorteado)
+  const { data: team } = useTeam(onPage && can("usar_bots"), 60 * 1000);
+  if (!chat || !data || !onPage) return null;
+  const pendingOf = (botId: number) => team?.members.find((member) => member.id === botId)?.pendingForMe ?? 0;
   const here = data.filter((bot) => botOnPath(bot.pages, path));
   if (!here.length) return null;
   const limit = mobile ? 2 : MAX_FACES;
@@ -115,8 +124,8 @@ export function BotDock() {
 
   return (
     <div className="flex items-center gap-2 sm:gap-3" aria-label="Bots desta página">
-      <div className="group/dock flex items-center pl-1">
-        {shown.map((bot, index) => <DockFace key={bot.id} bot={bot} first={index === 0} />)}
+      <div className="group/dock flex items-center pl-1" data-bot-dock>
+        {shown.map((bot, index) => <DockFace key={bot.id} bot={bot} first={index === 0} pending={pendingOf(bot.id)} />)}
         {rest.length > 0 && (
           <DropdownMenu>
             <Tip text="Outros bots desta página">
@@ -145,14 +154,20 @@ export function BotDock() {
   );
 }
 
-function DockFace({ bot, first }: { bot: PageBot; first: boolean }) {
+function DockFace({ bot, first, pending }: { bot: PageBot; first: boolean; pending: number }) {
   const chat = useBotChat()!;
   const working = !!chat.running[bot.id];
   const done = !!chat.unread[bot.id];
   const active = chat.view === "open" && chat.openBotId === bot.id;
+  const seen = chat.seen[bot.id] ?? 0;
+  const { ack } = chat;
+  // confirmou ou cancelou alguma: o que já foi visto acompanha (uma nova volta a chamar)
+  useEffect(() => { if (seen > pending) ack(bot.id, pending); }, [seen, pending, ack, bot.id]);
+  const attention = bot.allowed && !active && !working && pending > seen;
+  const waiting = pending > 0 ? ` — ${pending} ${pending === 1 ? "ação espera" : "ações esperam"} a sua confirmação` : "";
   const tip = !bot.allowed
     ? `${bot.persona} · ${bot.role} — você não tem acesso. Peça ao administrador a permissão "${bot.permission}".`
-    : `${bot.persona} · ${bot.role}${working ? " — trabalhando..." : done ? " — terminou, toque para ver" : ""}`;
+    : `${bot.persona} · ${bot.role}${working ? " — trabalhando..." : done ? " — terminou, toque para ver" : waiting}`;
   return (
     <Tip text={tip}>
       {/* o botão bloqueado continua focável para o aviso aparecer, mas não abre nada */}
@@ -163,6 +178,7 @@ function DockFace({ bot, first }: { bot: PageBot; first: boolean }) {
         onClick={() => {
           // bloqueado: no celular não há "passar o mouse", então o toque explica
           if (!bot.allowed) { toast({ title: `Sem acesso a ${bot.persona}`, description: `Peça ao administrador a permissão "${bot.permission}".` }); return; }
+          ack(bot.id, pending);
           if (active) chat.minimize(); else chat.open(bot.id);
         }}
         className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-background ring-2 transition-transform max-sm:h-7 max-sm:w-7 ${first ? "" : "-ml-2"} ${
@@ -170,10 +186,10 @@ function DockFace({ bot, first }: { bot: PageBot; first: boolean }) {
         } ${active ? "z-10 ring-primary" : working ? "ring-primary/60" : "ring-background"}`}
       >
         <span className={bot.allowed ? "" : "grayscale opacity-40"}>
-          <BotAvatar look={bot.avatar} size={26} still={!working} status={working ? "trabalhando" : undefined} className="max-sm:scale-90" />
+          <BotAvatar look={bot.avatar} size={26} still={!bot.allowed} lively={bot.allowed} attention={attention} status={working ? "trabalhando" : undefined} className="max-sm:scale-90" />
         </span>
         {!bot.allowed && <span className="absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-muted text-muted-foreground ring-2 ring-background"><LockGlyph /></span>}
-        {done && !working && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-background" aria-label="Terminou" />}
+        {done && !working && !attention && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-background" aria-label="Terminou" />}
       </button>
     </Tip>
   );
@@ -212,7 +228,7 @@ export function BotQuickChat() {
             aria-label={`Abrir conversa com ${current.persona}`}
             className="fixed right-0 top-[55%] z-40 grid h-14 w-14 cursor-pointer place-items-center rounded-l-full border border-r-0 bg-background pl-1 shadow-lg transition-[width] hover:w-16 active:w-16"
           >
-            <BotAvatar look={current.avatar} size={40} status={chat.running[current.id] ? "trabalhando" : undefined} still={!chat.running[current.id]} />
+            <BotAvatar look={current.avatar} size={40} status={chat.running[current.id] ? "trabalhando" : undefined} lively />
             {chat.unread[current.id] && <span className="absolute right-0.5 top-0.5 h-3.5 w-3.5 rounded-full bg-emerald-500 ring-2 ring-background" aria-label="Terminou" />}
           </button>
         </Tip>

@@ -325,11 +325,151 @@ const ZZZ = [0, 1, 2].map((i) => `<text class="bot-z" style="animation-delay:${i
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
+// ------------------------------------------------------------------ mouse (um ouvinte só para todos os rostos)
+
+type PointerFn = (x: number, y: number) => void;
+const pointerSubs = new Set<PointerFn>();
+let pointerFrame = 0;
+let pointerAt: [number, number] = [0, 0];
+const onPointerMove = (event: MouseEvent) => {
+  pointerAt = [event.clientX, event.clientY];
+  if (pointerFrame) return;
+  pointerFrame = requestAnimationFrame(() => {
+    pointerFrame = 0;
+    pointerSubs.forEach((fn) => fn(pointerAt[0], pointerAt[1]));
+  });
+};
+function watchPointer(fn: PointerFn) {
+  if (!pointerSubs.size) document.addEventListener("mousemove", onPointerMove, { passive: true });
+  pointerSubs.add(fn);
+  return () => {
+    pointerSubs.delete(fn);
+    if (pointerSubs.size) return;
+    document.removeEventListener("mousemove", onPointerMove);
+    if (pointerFrame) cancelAnimationFrame(pointerFrame);
+    pointerFrame = 0;
+  };
+}
+
+const reducedMotion = () => typeof window === "undefined" || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const hasMouse = () => !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
+const centerOf = (el: Element) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] as const; };
+
+/** Pulinho com amassa e estica (antecipa, sobe esticado, cai amassado, assenta). */
+function hopOnce(body: SVGGElement, shadow: SVGEllipseElement | null, height: number, delay = 0) {
+  if (typeof body.animate !== "function") return;
+  const duration = 640;
+  body.animate([
+    { transform: "translateY(0) scale(1, 1)" },
+    { transform: "translateY(0) scale(1.1, .88)", offset: 0.15 },
+    { transform: `translateY(${-height}px) scale(.94, 1.08)`, offset: 0.45, easing: "ease-in" },
+    { transform: "translateY(0) scale(1.12, .88)", offset: 0.72 },
+    { transform: "translateY(0) scale(.98, 1.03)", offset: 0.86 },
+    { transform: "translateY(0) scale(1, 1)" },
+  ], { duration, delay, easing: "ease-out" });
+  shadow?.animate([
+    { transform: "scale(1)", opacity: 0.1 },
+    { transform: "scale(.65)", opacity: 0.04, offset: 0.45 },
+    { transform: "scale(1)", opacity: 0.1 },
+  ], { duration, delay });
+}
+
+/**
+ * Vida extra dos rostos do topo das telas: seguem o mouse quando ele passa perto,
+ * dão pulinhos de vez em quando (mais os extrovertidos), olham para o colega do
+ * lado e, com `attention`, pulam pedindo atenção. Nada sorteado decide a atenção:
+ * quem liga é a tela, com um motivo real. Para quando a aba está escondida.
+ */
+function useLively(opts: {
+  on: boolean; attention: boolean; mood: Mood; p: Personality;
+  svg: RefObject<SVGSVGElement | null>; hop: RefObject<SVGGElement | null>; shadow: RefObject<SVGEllipseElement | null>;
+  eyes: RefObject<SVGGElement | null>; tilt: RefObject<SVGGElement | null>;
+  /** até quando o olhar está "ocupado" (mouse ou colega): o olhar sorteado espera */
+  busy: { current: number };
+  jump: { current: ((double?: boolean) => void) | null };
+}) {
+  const { on, attention, mood, p, svg, hop, shadow, eyes, tilt, busy, jump } = opts;
+  useEffect(() => {
+    jump.current = null;
+    if (!on || mood === "off" || reducedMotion()) return;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const later = (fn: () => void, ms: number) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); };
+    const lookAt = (x: number, y: number) => { if (eyes.current) eyes.current.style.transform = `translate(${x}px, ${y}px)`; };
+    const lean = (deg: number) => { if (tilt.current) tilt.current.style.transform = deg ? `rotate(${deg}deg)` : ""; };
+    let landed = 0;
+    const doJump = (double = false) => {
+      const body = hop.current;
+      const now = performance.now();
+      if (!body || document.hidden || now < landed) return;
+      const height = 16 * p.bounce;
+      hopOnce(body, shadow.current, height);
+      if (double) hopOnce(body, shadow.current, height * 0.6, 600);
+      landed = now + (double ? 1200 : 700);
+    };
+    jump.current = doJump;
+
+    // pulinhos sozinhos, só em repouso
+    if (mood === "idle") {
+      const hopLoop = () => later(() => { if (!document.hidden && busy.current < performance.now()) doJump(Math.random() < 0.3); hopLoop(); }, rand(14000, 32000) * p.speed / p.bounce);
+      hopLoop();
+    }
+
+    // olhar para o colega do lado (outro rosto vivo no mesmo grupo)
+    if (mood === "idle") {
+      const peerLoop = () => later(() => {
+        const self = svg.current;
+        const group = self?.closest("[data-bot-dock]");
+        const now = performance.now();
+        if (self && group && !document.hidden && busy.current < now) {
+          const peers = [...group.querySelectorAll("svg[data-lively]")].filter((el) => el !== self);
+          if (peers.length) {
+            const peer = peers[Math.floor(Math.random() * peers.length)];
+            const side = Math.sign(centerOf(peer)[0] - centerOf(self)[0]) || 1;
+            busy.current = now + 1800;
+            lookAt(4.5 * side, 0.5);
+            lean(6 * side * p.tilt);
+            later(() => lean(0), 1500);
+          }
+        }
+        peerLoop();
+      }, rand(7000, 16000) * p.speed);
+      peerLoop();
+    }
+
+    // seguir o mouse quando ele passa perto (só com mouse de verdade)
+    let stop: (() => void) | null = null;
+    if ((mood === "idle" || mood === "waiting") && hasMouse()) {
+      stop = watchPointer((x, y) => {
+        const self = svg.current;
+        if (!self || document.hidden) return;
+        const [cx, cy] = centerOf(self);
+        const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy);
+        if (d > 300 || d < 2) return;
+        busy.current = performance.now() + 2500;
+        lookAt((dx / d) * 4.8 * p.look, (dy / d) * 3.6 * p.look);
+        lean(Math.max(-7, Math.min(7, dx / 45)) * p.tilt);
+      });
+    }
+
+    // pedindo atenção: pula de tempos em tempos e olha para a pessoa
+    if (attention) {
+      const callLoop = () => later(() => {
+        if (!document.hidden) { lookAt(0, 1.5); doJump(Math.random() < 0.5); }
+        callLoop();
+      }, rand(3500, 6500));
+      later(() => doJump(true), 400);
+      callLoop();
+    }
+
+    return () => { timers.forEach(clearTimeout); stop?.(); jump.current = null; };
+  }, [on, attention, mood, p, svg, hop, shadow, eyes, tilt, busy, jump]);
+}
+
 /**
  * Vida do rosto: piscadas, olhares e inclinações sorteadas, cada rosto no seu
  * tempo, do jeito do estado e da personalidade (calma, agitada...).
  */
-function useAlive(mood: Mood, p: Personality, eyes: RefObject<SVGGElement | null>, lid: RefObject<SVGGElement | null>, tilt: RefObject<SVGGElement | null>, enabled = true) {
+function useAlive(mood: Mood, p: Personality, eyes: RefObject<SVGGElement | null>, lid: RefObject<SVGGElement | null>, tilt: RefObject<SVGGElement | null>, enabled = true, busy?: { current: number }) {
   useEffect(() => {
     if (!enabled || typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -350,10 +490,13 @@ function useAlive(mood: Mood, p: Personality, eyes: RefObject<SVGGElement | null
       later(() => setLid(""), slow ? 420 : 120);
       if (!slow && Math.random() < 0.22) later(() => { setLid("scaleY(.08)"); later(() => setLid(""), 110); }, 260);
     };
-    const blinkLoop = () => later(() => { blink(); blinkLoop(); }, mood === "sleepy" ? wait(2500, 5000) : mood === "working" ? wait(2500, 6500) : wait(1800, 5000));
+    const blinkLoop = () => later(() => { if (!document.hidden) blink(); blinkLoop(); }, mood === "sleepy" ? wait(2500, 5000) : mood === "working" ? wait(2500, 6500) : wait(1800, 5000));
 
     let rx = -4.5, ry = -1;
+    /** aba escondida ou olhar ocupado (mouse, colega): espera e tenta de novo */
+    const paused = () => (typeof document !== "undefined" && document.hidden) || (!!busy && busy.current > performance.now());
     const lookLoop = () => {
+      if (paused()) { later(lookLoop, 700); return; }
       if (mood === "idle") {
         const center = Math.random() < 0.35;
         lookAt(center ? 0 : rand(-4.5, 4.5) * p.look, center ? p.down : rand(-3, 2.5) * p.look + p.down);
@@ -375,6 +518,7 @@ function useAlive(mood: Mood, p: Personality, eyes: RefObject<SVGGElement | null
     };
     let nod = false;
     const tiltLoop = () => {
+      if (paused()) { later(tiltLoop, 900); return; }
       if (mood === "waiting") { lean((Math.random() < 0.5 ? -1 : 1) * rand(5, 9) * p.tilt); later(tiltLoop, wait(800, 1600)); }
       else if (mood === "idle") { lean(Math.random() < 0.5 ? rand(-6, 6) * p.tilt : 0); later(tiltLoop, wait(1500, 4500)); }
       else if (mood === "sleepy") { nod = !nod; lean(nod ? 8 : 0); later(tiltLoop, nod ? wait(1200, 2000) : wait(2500, 4000)); } // cochilando
@@ -384,14 +528,16 @@ function useAlive(mood: Mood, p: Personality, eyes: RefObject<SVGGElement | null
     later(lookLoop, rand(0, 1500));
     later(tiltLoop, rand(1000, 4000));
     return () => timers.forEach(clearTimeout);
-  }, [mood, p, eyes, lid, tilt, enabled]);
+  }, [mood, p, eyes, lid, tilt, enabled, busy]);
 }
 
 /**
  * O rosto do bot. `look` é a chave de um modelo ("gestao") ou a combinação do
  * editor ("r:forma.cor.acessorio.olhos.jeito"). `still` desenha parado (miniaturas do editor).
+ * `lively` (rostos do topo das telas): segue o mouse, dá pulinhos e olha o colega.
+ * `attention`: pula de tempos em tempos e mostra um "!" (ligue só com motivo real).
  */
-export function BotAvatar({ look: lookKey, size = 48, status, className = "", still = false }: { look?: string | null; size?: number; status?: BotStatus; className?: string; still?: boolean }) {
+export function BotAvatar({ look: lookKey, size = 48, status, className = "", still = false, lively = false, attention = false }: { look?: string | null; size?: number; status?: BotStatus; className?: string; still?: boolean; lively?: boolean; attention?: boolean }) {
   const look = useMemo(() => buildLook(parseFace(lookKey)), [lookKey]);
   // id único por rosto: um SVG escondido (display: none) com o mesmo id apagaria o gradiente dos outros
   const id = `av-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -399,13 +545,25 @@ export function BotAvatar({ look: lookKey, size = 48, status, className = "", st
   const eyes = useRef<SVGGElement>(null);
   const lid = useRef<SVGGElement>(null);
   const tilt = useRef<SVGGElement>(null);
-  useAlive(mood, look.mood, eyes, lid, tilt, !still);
+  const svg = useRef<SVGSVGElement>(null);
+  const hop = useRef<SVGGElement>(null);
+  const shadow = useRef<SVGEllipseElement>(null);
+  const busy = useRef(0);
+  const jump = useRef<((double?: boolean) => void) | null>(null);
+  const alive = !still;
+  useAlive(mood, look.mood, eyes, lid, tilt, alive, busy);
+  useLively({ on: alive && (lively || attention), attention: alive && attention, mood, p: look.mood, svg, hop, shadow, eyes, tilt, busy, jump });
   // a duração e o atraso da respiração variam por rosto, para não respirarem juntos
   const rhythm = useRef({ d: rand(3, 4.4), dl: (-rand(0, 3)).toFixed(2) }).current;
 
   return (
-    <span className={`relative inline-flex shrink-0 ${className}`} style={{ width: size, height: size }}>
+    <span
+      className={`relative inline-flex shrink-0 ${className}`} style={{ width: size, height: size }}
+      onPointerEnter={lively ? () => jump.current?.() : undefined}
+      onPointerDown={lively ? () => jump.current?.() : undefined}
+    >
       <svg
+        ref={svg} data-lively={lively && alive ? "" : undefined}
         viewBox="0 0 100 100" width={size} height={size} aria-hidden overflow="visible"
         className={`bot-av bot-${mood}${still ? " bot-still" : ""}`}
         style={{ ["--d" as string]: `${(rhythm.d * look.mood.speed).toFixed(2)}s`, ["--dl" as string]: `${rhythm.dl}s`, ["--k" as string]: look.mood.speed, ["--b" as string]: look.mood.bounce }}
@@ -413,7 +571,8 @@ export function BotAvatar({ look: lookKey, size = 48, status, className = "", st
         <defs>
           <radialGradient id={`${id}-bg`} cx="30%" cy="24%" r="80%"><stop offset="0" stopColor={look.colors[0]} /><stop offset="1" stopColor={look.colors[1]} /></radialGradient>
         </defs>
-        <ellipse className="bot-shadow" cx="50" cy="96" rx="24" ry="3.2" fill="#000" opacity="0.1" />
+        <ellipse ref={shadow} className="bot-shadow" cx="50" cy="96" rx="24" ry="3.2" fill="#000" opacity="0.1" />
+        <g ref={hop} className="bot-hop">
         <g ref={tilt} className="bot-tilt">
           <g className="bot-body">
             {look.back && <g dangerouslySetInnerHTML={{ __html: look.back }} />}
@@ -425,6 +584,7 @@ export function BotAvatar({ look: lookKey, size = 48, status, className = "", st
             {look.over && <g dangerouslySetInnerHTML={{ __html: look.over }} />}
           </g>
         </g>
+        </g>
         {mood === "off" && size >= 32 && <g dangerouslySetInnerHTML={{ __html: ZZZ }} />}
         {status && size >= 40 && BADGE[status] && <g dangerouslySetInnerHTML={{ __html: BADGE[status] }} />}
       </svg>
@@ -435,7 +595,17 @@ export function BotAvatar({ look: lookKey, size = 48, status, className = "", st
           aria-label={STATUS_TEXT[status]}
         />
       )}
+      {attention && (
+        <span
+          className="bot-alert absolute grid place-items-center rounded-full bg-amber-500 font-bold leading-none text-white ring-2 ring-background"
+          style={{ top: -Math.max(3, size * 0.12), right: -Math.max(3, size * 0.12), width: Math.max(12, size * 0.42), height: Math.max(12, size * 0.42), fontSize: Math.max(9, size * 0.3) }}
+          aria-label="Pedindo atenção"
+        >!</span>
+      )}
       <style>{`
+        .bot-av .bot-hop { transform-box: view-box; transform-origin: 50px 92px; }
+        .bot-alert { animation: botAlert 2.4s ease-in-out infinite; }
+        @keyframes botAlert { 0%, 70%, 100% { transform: scale(1) } 78% { transform: scale(1.3) rotate(-10deg) } 88% { transform: scale(.95) rotate(6deg) } }
         .bot-av .bot-tilt { transform-box: view-box; transform-origin: 50px 92px; transition: transform .7s cubic-bezier(.34,1.4,.64,1); }
         .bot-av .bot-body { transform-box: view-box; transform-origin: 50px 92px; }
         .bot-av .bot-eyes { transition: transform .22s cubic-bezier(.3,1.3,.6,1); }
@@ -462,7 +632,7 @@ export function BotAvatar({ look: lookKey, size = 48, status, className = "", st
         .bot-av .bot-dot { animation: botDots 1.2s infinite; }
         @keyframes botDots { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
         .bot-still *, .bot-still { animation: none !important; transition: none !important; }
-        @media (prefers-reduced-motion: reduce) { .bot-av *, .bot-pulse { animation: none !important; transition: none !important; } }
+        @media (prefers-reduced-motion: reduce) { .bot-av *, .bot-pulse, .bot-alert { animation: none !important; transition: none !important; } }
       `}</style>
     </span>
   );

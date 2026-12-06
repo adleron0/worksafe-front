@@ -3,8 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
 import useVerify from "@/hooks/use-verify";
-import Icon from "@/components/general-components/Icon";
-import KanbanView, { KanbanColumn } from "@/components/general-components/KanbanView";
+import KanbanView, { KanbanColumn, shortDate } from "@/components/general-components/KanbanView";
 import PageHeader from "@/components/general-components/PageHeader";
 import ListCard from "@/components/general-components/ListCard";
 import ListToolbar from "@/components/general-components/ListToolbar";
@@ -16,10 +15,10 @@ import ViewToggle, { useStoredView } from "@/components/general-components/ViewT
 import { errorMessage } from "../../comercial/-shared/commercial";
 import {
   MoveDialog, ORDERS_ABILITY, ORDERS_KEY, ORDER_MOVES, ORDER_STAGES, ORDER_STATUS_LABEL, OrderList, OrderRow, OrderStatus,
-  nextStage, ordersApi, periodText,
+  nextStage, ordersApi,
 } from "../-shared/orders";
 import OrderRowActions from "./-components/OrderRowActions";
-import { CustomerOrder, OrderProgress, orderColumns } from "./-components/orderColumns";
+import { orderColumns } from "./-components/orderColumns";
 
 export const Route = createFileRoute("/_authenticated/servicos/_ordens/ordens-de-servico")({
   component: OrdersPage,
@@ -27,6 +26,11 @@ export const Route = createFileRoute("/_authenticated/servicos/_ordens/ordens-de
 
 const COLUMNS: KanbanColumn[] = ORDER_STAGES.map(({ id, name, color }) => ({ id, name, value: id, color }));
 const KANBAN_LIMIT = 200;
+/** Datas curtas do cartão do kanban (sem o ano; o período por extenso fica na ficha e na lista). */
+const orderDates = (row: OrderRow) => (row.finishedAt ? `feita ${shortDate(row.finishedAt)}`
+  : row.startedAt ? (row.plannedEnd ? `até ${shortDate(row.plannedEnd)}` : `desde ${shortDate(row.startedAt)}`)
+  : row.plannedStart ? `${shortDate(row.plannedStart)}${row.plannedEnd ? ` a ${shortDate(row.plannedEnd)}` : ""}`
+  : "sem data");
 const LIMIT = 20;
 
 /** Ordens de serviço: o quadro da operação. Cada OS nasce de uma proposta de serviço aceita. */
@@ -41,7 +45,6 @@ function OrdersPage() {
   const [page, setPage] = useState(0);
   const [moving, setMoving] = useState<{ order: OrderRow; target: OrderStatus } | null>(null);
   // refaz o quadro quando um arrasto não vira passagem (ou enquanto o formulário da passagem não é confirmado)
-  const [boardKey, setBoardKey] = useState(0);
   const kanban = view === "kanban";
 
   const params = kanban
@@ -61,7 +64,6 @@ function OrdersPage() {
 
   /** Arrastar um cartão: só vira passagem se ela existir; a etapa só muda quando o formulário é confirmado. */
   const drop = (target: string | number, _id: string | number, order: OrderRow) => {
-    setBoardKey((value) => value + 1);
     const to = String(target) as OrderStatus;
     if (to === order.status) return;
     if (!canUpdate) return toast({ title: "Sem permissão para mudar a etapa", variant: "destructive" });
@@ -101,32 +103,27 @@ function OrdersPage() {
         {kanban && error && <p className="text-sm text-destructive font-medium">Erro: {errorMessage(error)}</p>}
         {kanban && !error && (
           <div>
-            <KanbanView key={boardKey} data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.servicos.os.kanban.hidden" columnWidth={270}
-              emptyMessage={empty} onStatusChange={drop}>
-              {(row: OrderRow) => (
-                <div className="p-3 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <button type="button" className="flex-1 min-w-0 overflow-hidden text-left" onClick={() => open(row.id)}>
-                      <p className="font-medium text-sm truncate">{row.customer.name}</p>
-                      <p className="text-xs text-muted-foreground truncate tabular-nums">{row.number} · {row.title}</p>
-                    </button>
-                    {rowMenu(row, true)}
-                  </div>
-                  <div className="space-y-1 text-xs text-muted-foreground">
-                    <p className="flex items-center gap-2"><Icon name="calendar" className="w-3 h-3 shrink-0" /> <span className={row.late ? "font-semibold text-red-600 dark:text-red-400" : ""}>{periodText(row)}{row.late ? " · atrasada" : ""}</span></p>
-                    {row.responsible && <p className="flex items-center gap-2 truncate"><Icon name="user" className="w-3 h-3 shrink-0" /> {row.responsible}</p>}
-                    <p className="truncate"><CustomerOrder row={row} /></p>
-                  </div>
-                  {row.progress && row.progress.done !== null && <div className="pt-2 border-t"><OrderProgress row={row} /></div>}
-                  {(row.status === "a_liberar" || row.status === "a_mobilizar" || row.status === "agendada") && row.checklist.total > 0 && (
-                    <div className="pt-2 border-t">
-                      <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Mobilização</span><span className="tabular-nums">{row.checklist.done}/{row.checklist.total}</span></div>
-                      <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full bg-primary" style={{ width: `${(row.checklist.done / row.checklist.total) * 100}%` }} /></div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </KanbanView>
+            <KanbanView variant="compacto" drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.servicos.os.kanban.hidden"
+              emptyMessage={empty} onStatusChange={drop} onOpen={(row: OrderRow) => open(row.id)}
+              card={(row: OrderRow) => {
+                const mobilizing = (row.status === "a_liberar" || row.status === "a_mobilizar" || row.status === "agendada") && row.checklist.total > 0;
+                const flag = row.late ? { text: "Atrasada", tone: "danger" as const }
+                  : row.status === "em_execucao" && row.progress?.todayReport === "nenhum" ? { text: "Sem RDO hoje", tone: "warning" as const }
+                  : mobilizing && row.checklist.done < row.checklist.total ? { text: `Mobilização ${row.checklist.done}/${row.checklist.total}`, tone: "neutral" as const }
+                  // avanço atrás do previsto (mesma folga de 5 pontos da lista) fica em amarelo
+                  : row.progress && row.progress.done !== null ? (row.progress.planned !== null && row.progress.done + 5 < row.progress.planned
+                    ? { text: `Avanço ${Math.round(row.progress.done)}% de ${Math.round(row.progress.planned)}%`, tone: "warning" as const }
+                    : { text: `Avanço ${Math.round(row.progress.done)}%`, tone: "neutral" as const })
+                  : null;
+                return {
+                  number: row.number,
+                  title: row.customer.name,
+                  status: { text: [flag?.text, row.title].filter(Boolean).join(" · "), tone: flag?.tone ?? "neutral" },
+                  footer: <>{orderDates(row)}{row.responsible && <span className="font-normal text-muted-foreground"> · {row.responsible}</span>}</>,
+                  stripe: row.late ? "danger" : undefined,
+                  menu: rowMenu(row, true),
+                };
+              }} />
           </div>
         )}
         {kanban && data && data.total > KANBAN_LIMIT && (

@@ -1,5 +1,4 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import UiStatusBadge from "@/components/general-components/StatusBadge";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
@@ -8,25 +7,24 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import Icon from "@/components/general-components/Icon";
-import KanbanView, { KanbanColumn } from "@/components/general-components/KanbanView";
+import KanbanView, { KanbanColumn, shortDate } from "@/components/general-components/KanbanView";
 import Input from "@/components/general-components/Input";
 import PageHeader from "@/components/general-components/PageHeader";
 import ListCard from "@/components/general-components/ListCard";
 import ListFooter from "@/components/general-components/ListFooter";
 import DataTable, { EmptyState } from "@/components/general-components/DataTable";
 import Select from "@/components/general-components/Select";
-import { EntityBadge, EntityFilter } from "@/components/general-components/EntitySelect";
+import { EntityFilter } from "@/components/general-components/EntitySelect";
 import SummaryCards, { SummaryCard } from "@/components/general-components/SummaryCards";
-import { cn } from "@/lib/utils";
-import { COMMERCIAL_ABILITY, commercialApi, dateBr, errorMessage, money } from "../-shared/commercial";
-import { FollowUpChip } from "../-shared/activities";
+import { COMMERCIAL_ABILITY, commercialApi, errorMessage, money } from "../-shared/commercial";
+import { dueLabel } from "../-shared/activities";
 import { ProposalPanelSheet } from "../-shared/proposal-panel";
 import { downloadProposalPdf } from "../-shared/pdf";
 import DecisionDialog from "./-DecisionDialog";
 import ProposalRowActions, { ProposalRowAction, ProposalRowHandlers } from "./-ProposalRowActions";
 import { proposalColumns } from "./-proposalColumns";
 import {
-  KIND_LABEL, KindBadge, PROPOSALS_KEY, Proposal, ProposalRow, ProposalStatus, StatusBadge,
+  KIND_LABEL, PROPOSALS_KEY, Proposal, ProposalRow, ProposalStatus,
 } from "../-shared/proposals";
 
 export const Route = createFileRoute("/_authenticated/comercial/_propostas/propostas")({
@@ -66,8 +64,6 @@ function ProposalsPage() {
   const [limit, setLimit] = useState(20);
   // arquivadas (tiradas da lista) só aparecem quando pedidas
   const [archived, setArchived] = useState(false);
-  // refaz o quadro quando um cartão é arrastado (a situação não muda por arrasto)
-  const [boardKey, setBoardKey] = useState(0);
   // a visão escolhida (lista ou kanban) fica guardada neste navegador
   const [view, setView] = useState<View>(() => { try { return localStorage.getItem(VIEW_KEY) === "kanban" ? "kanban" : "lista"; } catch { return "lista"; } });
   const changeView = (next: View) => { setView(next); setPage(0); try { localStorage.setItem(VIEW_KEY, next); } catch { /* sem armazenamento: vale só nesta visita */ } };
@@ -220,50 +216,31 @@ function ProposalsPage() {
 
       {kanban && !error && (
         <div className="p-2">
-          <KanbanView key={boardKey} data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.comercial.propostas.kanban.hidden" columnWidth={240}
+          <KanbanView variant="compacto" drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.comercial.propostas.kanban.hidden"
             emptyMessage={search || kind || entityId ? "Nenhuma proposta com esses filtros." : "Nenhuma proposta ainda. Crie a primeira em \"Nova proposta\"."}
             onStatusChange={() => {
-              // a situação de uma proposta muda dentro dela (enviar congela o documento, aceitar gera contrato)
+              // a situação de uma proposta muda dentro dela (enviar congela o documento, aceitar gera contrato); o cartão volta
               toast({ title: "A situação muda dentro da proposta", description: "Abra a proposta para enviar, registrar o aceite, a recusa ou cancelar." });
-              setBoardKey((value) => value + 1);
-            }}>
-            {(row: ProposalRow) => (
-              <div className={cn("p-3 space-y-3", row.inactiveAt && "opacity-60")}>
-                <div className="flex items-start justify-between gap-2">
-                  <button type="button" className="flex-1 min-w-0 overflow-hidden text-left" onClick={() => open(row.id)}>
-                    <p className="font-medium text-sm truncate">{row.customer.name}</p>
-                    <p className="text-xs text-muted-foreground truncate tabular-nums">{row.number}</p>
-                  </button>
-                  <ProposalRowActions row={row} handlers={handlers} onCard />
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  <KindBadge kind={row.kind} />
-                  <EntityBadge id={row.entityId} />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Icon name="file-text" className="w-3 h-3 text-muted-foreground" />
-                    <p className="text-xs text-muted-foreground truncate">{row.title}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Icon name="calendar" className="w-3 h-3 text-muted-foreground" />
-                    <p className="text-xs text-muted-foreground truncate">{row.validUntil ? `Válida até ${dateBr(row.validUntil)}` : "Sem validade"}</p>
-                  </div>
-                  {row.seller && (
-                    <div className="flex items-center gap-2">
-                      <Icon name="user" className="w-3 h-3 text-muted-foreground" />
-                      <p className="text-xs text-muted-foreground truncate">{row.seller}</p>
-                    </div>
-                  )}
-                  <FollowUpChip followUp={row.followUp} />
-                </div>
-                <div className="pt-2 border-t flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold tabular-nums">{money(row.total)}</p>
-                  {row.inactiveAt ? <UiStatusBadge tone="neutral" pulse={false}>Arquivada</UiStatusBadge> : row.expired && <StatusBadge status={row.status} expired />}
-                </div>
-              </div>
-            )}
-          </KanbanView>
+            }}
+            // clicar abre o painel da proposta (contatos, retornos e o botão "Abrir proposta")
+            onOpen={(row: ProposalRow) => setFollowing(row)} selectedId={following?.id ?? null}
+            card={(row: ProposalRow) => {
+              const next = row.followUp?.next;
+              const flag = row.inactiveAt ? { text: "Arquivada", tone: "neutral" as const }
+                : next?.overdue ? { text: `Atrasado: ${dueLabel(next.dueDate, next.dueTime)}`, tone: "danger" as const }
+                : next ? { text: `Retorno ${dueLabel(next.dueDate, next.dueTime)}`, tone: next.today ? "warning" as const : "neutral" as const }
+                : row.expired ? { text: "Vencida", tone: "warning" as const }
+                : null;
+              return {
+                number: row.number,
+                title: row.customer.name,
+                status: { text: [flag?.text, row.title].filter(Boolean).join(" · "), tone: flag?.tone ?? "neutral" },
+                footer: <>{money(row.total)}{row.validUntil && <span className="font-normal text-muted-foreground"> · até {shortDate(row.validUntil)}</span>}</>,
+                stripe: next?.overdue && !row.inactiveAt ? "danger" : undefined,
+                dimmed: !!row.inactiveAt,
+                menu: <ProposalRowActions row={row} handlers={handlers} onCard />,
+              };
+            }} />
         </div>
       )}
       {kanban && error && <p className="p-4 text-destructive font-medium">Erro: {errorMessage(error)}</p>}

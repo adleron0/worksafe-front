@@ -21,8 +21,19 @@ import { subscriptionColumns } from "./-components/subscriptionColumns";
 import { LIMITS, countFilters } from "../-shared/lista";
 import SearchForm from "./-components/SubscriptionSearch";
 import SubscriptionForm from "./-components/SubscriptionForm";
-import SubscriptionCard from "./-components/SubscriptionCard";
-import KanbanView, { KanbanColumn } from "@/components/general-components/KanbanView";
+import KanbanView, { KanbanColumn, shortDate } from "@/components/general-components/KanbanView";
+
+/** Colunas ocultas do kanban: a chave segue o padrão do sistema; a antiga é levada uma vez. */
+const KANBAN_HIDDEN_KEY = "worksafe.treinamentos.inscricoes.kanban.hidden";
+const LEGACY_HIDDEN_KEY = "subscription-kanban-hidden-columns";
+function migrateHiddenKey() {
+  try {
+    const old = localStorage.getItem(LEGACY_HIDDEN_KEY);
+    if (old === null) return;
+    if (localStorage.getItem(KANBAN_HIDDEN_KEY) === null) localStorage.setItem(KANBAN_HIDDEN_KEY, old);
+    localStorage.removeItem(LEGACY_HIDDEN_KEY);
+  } catch { /* sem armazenamento: nada a levar */ }
+}
 // UI Components
 import { Button } from "@/components/ui/button";
 import Icon from "@/components/general-components/Icon";
@@ -45,6 +56,8 @@ function List({ classId, modalPopover }: { classId?: number; modalPopover?: bool
   const { showLoader, hideLoader } = useLoader();
   const [openSearch, setOpenSearch] = useState(false);
   const [openForm, setOpenForm] = useState(false);
+  // leva a escolha de colunas ocultas da chave antiga antes de o kanban ler
+  useState(migrateHiddenKey);
   const [formData, setFormData] = useState<IEntity>();
   
   // Recuperar preferência salva do localStorage
@@ -434,7 +447,7 @@ Deseja continuar?`,
               onLimitChange={(next) => setSearchParams((prev) => ({ ...prev, limit: next, page: 0 }))} />
           </>
         ) : (
-          // Visualização em Kanban (sem mudança)
+          // Visualização em Kanban
           <>
             {errorMessage && (
               <div className="p-6 text-center">
@@ -442,24 +455,24 @@ Deseja continuar?`,
               </div>
             )}
             <KanbanView
+              variant="compacto"
+              drag="move"
               data={data?.rows || []}
               columns={kanbanColumns}
               statusField="subscribeStatus"
               onStatusChange={handleKanbanStatusChange}
               isLoading={isLoading}
               emptyMessage="Nenhuma inscrição encontrada"
-              storageKey="subscription-kanban-hidden-columns"
-            >
-              {(item: IEntity, column) => (
-                <SubscriptionCard
-                  item={item}
-                  column={column}
-                  entity={entity}
-                  onEdit={openEdit}
-                  modalPopover={modalPopover}
-                />
-              )}
-            </KanbanView>
+              storageKey={KANBAN_HIDDEN_KEY}
+              // clicar abre a edição da inscrição (quem pode editar)
+              onOpen={can(`update_${entity.ability}`) ? openEdit : undefined}
+              card={(item: IEntity) => ({
+                number: item.cpf || "CPF não informado",
+                title: item.name || "—",
+                status: { text: [item.company?.name, item.occupation].filter(Boolean).join(" · ") || item.class?.name || "" },
+                footer: item.createdAt ? <span className="font-normal text-muted-foreground">inscrita {shortDate(item.createdAt)}</span> : undefined,
+              })}
+            />
           </>
         )}
       </ListCard>

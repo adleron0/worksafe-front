@@ -6,7 +6,7 @@ import useVerify from "@/hooks/use-verify";
 import { Button } from "@/components/ui/button";
 import Icon from "@/components/general-components/Icon";
 import StatusBadge from "@/components/general-components/StatusBadge";
-import KanbanView, { KanbanColumn } from "@/components/general-components/KanbanView";
+import KanbanView, { KanbanColumn, shortDate } from "@/components/general-components/KanbanView";
 import PageHeader from "@/components/general-components/PageHeader";
 import ListCard from "@/components/general-components/ListCard";
 import ListToolbar from "@/components/general-components/ListToolbar";
@@ -64,8 +64,8 @@ function RentalsPage() {
   const empty = search || stage || entityId ? "Nenhuma ordem de locação com esses filtros." : "Nenhuma ordem de locação ainda. Ela nasce sozinha quando uma proposta de locação é aceita.";
   // cartão do kanban: a data que importa na etapa, sem o ano (a do período inteiro não cabe na coluna)
   const dueText = (row: RentalRow) => (row.stage === "a_entregar"
-    ? `entrega ${dateBr(row.startDate).slice(0, 5)}`
-    : row.expectedEnd ? `devolve ${dateBr(row.expectedEnd).slice(0, 5)}` : "até devolver");
+    ? `entrega ${shortDate(row.startDate)}`
+    : row.expectedEnd ? `devolve ${shortDate(row.expectedEnd)}` : "até devolver");
   const when = (row: RentalRow) => `${dateBr(row.startDate)}${row.expectedEnd ? ` a ${dateBr(row.expectedEnd)}` : " · até devolver"}`;
   const billBadge = (row: RentalRow) => (row.toBill
     ? <StatusBadge tone="warning">{row.fromContract ? `A faturar ${money(row.pendingValue)}` : "Faturar"}</StatusBadge>

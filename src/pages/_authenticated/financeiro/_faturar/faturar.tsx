@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
@@ -6,7 +6,7 @@ import useVerify from "@/hooks/use-verify";
 import { Button } from "@/components/ui/button";
 import ConfirmDialog from "@/components/general-components/ConfirmDialog";
 import Icon from "@/components/general-components/Icon";
-import KanbanView, { KanbanColumn } from "@/components/general-components/KanbanView";
+import KanbanView, { KanbanColumn, shortDate } from "@/components/general-components/KanbanView";
 import Select from "@/components/general-components/Select";
 import ViewToggle, { useStoredView } from "@/components/general-components/ViewToggle";
 import PageHeader from "@/components/general-components/PageHeader";
@@ -19,8 +19,8 @@ import { BillDialog, MeasurementBillDialog } from "../../comercial/-shared/billi
 import { WorkBillDialog } from "../../comercial/_contratos/-WorkMeasurements";
 import type { WorkLine } from "../../comercial/-shared/measurement";
 import { BILLING_KEY, BillingQueue, BillingRow, Contract } from "../../comercial/-shared/contracts";
-import { KIND_LABEL, KindBadge } from "../../comercial/-shared/proposals";
-import { CustomerOrderTag, STAGES, SaleLink, billingColumns, billingDetail, installmentLabel, isMeasurement, isWork } from "./-components/billingColumns";
+import { KIND_LABEL } from "../../comercial/-shared/proposals";
+import { STAGES, billingColumns, installmentLabel, isMeasurement, isWork } from "./-components/billingColumns";
 import BillingRowActions from "./-components/BillingRowActions";
 
 export const Route = createFileRoute("/_authenticated/financeiro/_faturar/faturar")({
@@ -36,13 +36,12 @@ const COLUMNS: KanbanColumn[] = STAGES.map(({ id, name, color }) => ({ id, name,
  */
 function BillingPage() {
   const { can } = useVerify();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("");
   const [stage, setStage] = useState("");
   const [billing, setBilling] = useState<BillingRow | null>(null);
-  // refaz o quadro quando um cartão é arrastado (a etapa muda pela nota e pela baixa, não por arrasto)
-  const [boardKey, setBoardKey] = useState(0);
   const [view, changeView] = useStoredView("worksafe.financeiro.faturar.view");
 
   const params = { ...(search.trim() ? { search: search.trim() } : {}), ...(kind ? { kind } : {}) };
@@ -88,9 +87,11 @@ function BillingPage() {
       )}
     </>
   );
-  const detail = billingDetail;
-  const sale = (row: BillingRow) => <SaleLink row={row} canOpenSale={canOpenSale} />;
-  const order = (row: BillingRow) => <CustomerOrderTag row={row} />;
+  const hasActions = (row: BillingRow) => (row.stage === "liberada" && canBill) || (row.stage === "aguardando" && canBill && !isMeasurement(row)) || (row.stage === "faturada" && canUnbill);
+  /** vencimento curto do cartão: o do título quando já tem nota; senão, o sugerido */
+  const dueText = (row: BillingRow) => (row.record
+    ? (row.record.paid ? ` · paga ${shortDate(row.record.paidAt)}` : row.record.dueDate ? ` · vence ${shortDate(row.record.dueDate)}` : "")
+    : row.suggestedDue ? ` · vence ${shortDate(row.suggestedDue)}` : "");
   const filtered = !!(search || kind || stage);
 
   return (
@@ -124,31 +125,24 @@ function BillingPage() {
         {view === "kanban" && error && <p className="text-sm text-destructive font-medium">Erro: {errorMessage(error)}</p>}
         {view === "kanban" && !error && (
           <div>
-            <KanbanView key={boardKey} data={rows} columns={COLUMNS} statusField="stage" isLoading={isLoading} storageKey="worksafe.financeiro.faturar.kanban.hidden" columnWidth={280}
+            <KanbanView variant="compacto" drag="confirm" data={rows} columns={COLUMNS} statusField="stage" isLoading={isLoading} storageKey="worksafe.financeiro.faturar.kanban.hidden"
               emptyMessage={search || kind ? "Nenhuma parcela com esses filtros." : "Nenhuma parcela por aqui. Elas aparecem quando uma proposta é aceita."}
               onStatusChange={() => {
+                // o cartão volta: a etapa muda pela nota e pela baixa, não por arrasto
                 toast({ title: "A etapa muda sozinha", description: "Registre a nota fiscal para faturar; a baixa em Contas a Receber marca como recebida." });
-                setBoardKey((value) => value + 1);
-              }}>
-              {(row: BillingRow) => (
-                <div className="p-3 space-y-2">
-                  <div className="min-w-0">
-                    <p className="font-medium text-sm truncate">{row.customer.name}</p>
-                    <p className="text-xs text-muted-foreground truncate">{sale(row)} · {row.title}</p>
-                  </div>
-                  <KindBadge kind={row.kind} />
-                  <div className="space-y-1 text-xs text-muted-foreground">
-                    <p className="truncate">{installmentLabel(row)}</p>
-                    <p>{detail(row)}</p>
-                    <p className="truncate">{order(row)}</p>
-                  </div>
-                  <div className="pt-2 border-t flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold tabular-nums">{money(row.value)}</p>
-                    <div className="flex gap-1">{actions(row)}</div>
-                  </div>
-                </div>
-              )}
-            </KanbanView>
+              }}
+              // clicar abre a venda (quem vê o comercial); sem a permissão, o cartão só mostra
+              onOpen={canOpenSale ? (row: BillingRow) => navigate({ to: "/comercial/contratos/$contractId", params: { contractId: String(row.contractId) } }) : undefined}
+              card={(row: BillingRow) => ({
+                number: row.contractNumber,
+                title: row.customer.name,
+                status: {
+                  text: [row.waitingFor ? `Espera ${row.waitingFor}` : "", installmentLabel(row), row.customerOrder.number ? `pedido ${row.customerOrder.number}` : "sem pedido do cliente"].filter(Boolean).join(" · "),
+                  tone: row.waitingFor ? "warning" : "neutral",
+                },
+                footer: <>{money(row.value)}<span className="font-normal text-muted-foreground">{dueText(row)}</span></>,
+                actions: hasActions(row) ? actions(row) : undefined,
+              })} />
           </div>
         )}
 

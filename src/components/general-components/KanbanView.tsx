@@ -22,7 +22,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import useWindowSize from '@/hooks/use-windowSize';
 import { cn } from '@/lib/utils';
 
-export type { KanbanCardData, KanbanTone } from '@/components/general-components/KanbanCard';
+export type { KanbanCardData, KanbanTone } from "@/components/general-components/KanbanCard";
+export { shortDate } from "@/components/general-components/KanbanCard";
 
 export interface KanbanColumn {
   id: string | number;

@@ -14,7 +14,7 @@ import ActionsMenu from "@/components/general-components/ActionsMenu";
 import ListFooter from "@/components/general-components/ListFooter";
 import MonthRangePicker from "@/components/general-components/MonthRangePicker";
 import DataTable, { DataColumn, EmptyState } from "@/components/general-components/DataTable";
-import KanbanView, { KanbanColumn } from "@/components/general-components/KanbanView";
+import KanbanView, { KanbanCardData, KanbanColumn, shortDate } from "@/components/general-components/KanbanView";
 import ViewToggle, { useStoredView } from "@/components/general-components/ViewToggle";
 import { Button } from "@/components/ui/button";
 import { errorMessage, money } from "../../comercial/-shared/commercial";
@@ -225,10 +225,8 @@ function InvoicesPage() {
         {kanban && !boardError && (
           <div className="p-2">
             {boardLoading || boardRows.length > 0
-              ? <KanbanView data={boardRows} columns={KANBAN_COLUMNS} statusField="status" draggable={false} counts={by} columnWidth={270}
-                  isLoading={boardLoading} storageKey="worksafe.fiscal.notas.kanban.hidden">
-                  {(row: Invoice) => <InvoiceCard row={row} multi={multi} onOpen={() => open(row)} />}
-                </KanbanView>
+              ? <KanbanView variant="compacto" drag="off" data={boardRows} columns={KANBAN_COLUMNS} statusField="status" counts={by}
+                  isLoading={boardLoading} storageKey="worksafe.fiscal.notas.kanban.hidden" onOpen={open} card={(row: Invoice) => invoiceCard(row, multi)} />
               : emptyState}
             {cut.length > 0 && (
               <p className="text-xs text-muted-foreground">
@@ -255,33 +253,24 @@ function InvoicesPage() {
 
 const competenceBr = (iso: string) => iso.slice(0, 7).split("-").reverse().join("/");
 
-/** Cartão da nota no kanban: o cartão inteiro abre a nota. */
-function InvoiceCard({ row, multi, onOpen }: { row: Invoice; multi: boolean; onOpen: () => void }) {
-  const title = row.number ? `Nº ${row.number}` : row.status === "rascunho" ? "Rascunho" : `DPS ${row.dpsSeries ?? ""}/${row.dpsNumber ?? "—"}`;
-  const problem = row.status === "rejeitada" ? row.messages?.[0]?.message : null;
-  return (
-    <button type="button" onClick={onOpen}
-      className={`-m-3 block w-[calc(100%+1.5rem)] rounded-xl p-3 text-left space-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${row.status === "cancelada" || row.status === "substituida" ? "opacity-70" : ""}`}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-semibold text-sm truncate">{title}</p>
-          <p className="text-xs text-muted-foreground truncate">{row.issuedAt ? `emitida ${dateBr(row.issuedAt)}` : `criada ${dateBr(row.createdAt)}`}</p>
-        </div>
-        <div className="flex flex-wrap justify-end gap-1 shrink-0">
-          {row.environment === "restrita" && row.provider === "sefin" && <TagBadge color="#d97706">Testes</TagBadge>}
-          {row.provider === "externa" && <TagBadge>emitida fora</TagBadge>}
-        </div>
-      </div>
-      <div className="min-w-0">
-        <p className="text-sm font-medium truncate">{row.taker?.name || "—"}</p>
-        <p className="text-xs text-muted-foreground truncate">{formatDoc(row.taker?.document)}</p>
-      </div>
-      {problem && <p className="text-xs text-red-600 dark:text-red-400 line-clamp-2">{problem}</p>}
-      {multi && <EntityBadge entity={row.entity ?? null} id={row.entityId} />}
-      <div className="flex items-center justify-between gap-2 pt-2 border-t text-xs text-muted-foreground">
-        <span className="flex items-center gap-1"><Icon name="calendar" className="w-3 h-3" /> {competenceBr(row.competence)}</span>
-        <span className="text-sm font-semibold text-foreground tabular-nums">{money(row.grossValue)}</span>
-      </div>
-    </button>
-  );
+/** Cartão da nota no kanban: a rejeição em vermelho; senão, ambiente, emitente e data. */
+function invoiceCard(row: Invoice, multi: boolean): KanbanCardData {
+  const problem = row.status === "rejeitada" ? row.messages?.[0]?.message || "Rejeitada" : null;
+  return {
+    number: row.number ? `Nº ${row.number}` : row.status === "rascunho" ? "Rascunho" : `DPS ${row.dpsSeries ?? ""}/${row.dpsNumber ?? "—"}`,
+    title: row.taker?.name || "—",
+    status: problem
+      ? { text: problem, tone: "danger" }
+      : {
+        text: [
+          row.environment === "restrita" && row.provider === "sefin" ? "Testes" : "",
+          row.provider === "externa" ? "emitida fora" : "",
+          multi ? row.entity?.tradeName : "",
+          row.issuedAt ? `emitida ${shortDate(row.issuedAt)}` : `criada ${shortDate(row.createdAt)}`,
+        ].filter(Boolean).join(" · "),
+      },
+    footer: <>{money(row.grossValue)}<span className="font-normal text-muted-foreground"> · comp. {competenceBr(row.competence)}</span></>,
+    stripe: problem ? "danger" : undefined,
+    dimmed: row.status === "cancelada" || row.status === "substituida",
+  };
 }

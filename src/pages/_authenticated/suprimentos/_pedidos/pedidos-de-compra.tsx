@@ -6,7 +6,7 @@ import useVerify from "@/hooks/use-verify";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import Icon from "@/components/general-components/Icon";
-import KanbanView, { KanbanColumn } from "@/components/general-components/KanbanView";
+import KanbanView, { KanbanColumn, shortDate } from "@/components/general-components/KanbanView";
 import PageHeader from "@/components/general-components/PageHeader";
 import ListCard from "@/components/general-components/ListCard";
 import ListToolbar from "@/components/general-components/ListToolbar";
@@ -47,7 +47,6 @@ function PurchasesPage() {
   const [limit, setLimit] = useState(20);
   const [moving, setMoving] = useState<{ purchase: PurchaseRow; target: PurchaseStatus } | null>(null);
   // refaz o quadro quando um arrasto não vira passagem (ou enquanto o formulário da passagem não é confirmado)
-  const [boardKey, setBoardKey] = useState(0);
   const kanban = view === "kanban";
 
   const params = kanban
@@ -67,9 +66,8 @@ function PurchasesPage() {
   const activeCount = PURCHASE_STAGES.reduce((sum, stage) => sum + (summary[stage.id]?.count ?? 0), 0);
   const offCount = OFF.reduce((sum, id) => sum + (summary[id]?.count ?? 0), 0);
 
-  /** Arrastar um cartão: só vira passagem se ela existir e a pessoa puder; a etapa só muda quando o formulário é confirmado. */
+  /** Arrastar um cartão (ele volta ao lugar): só vira passagem se ela existir e a pessoa puder; a etapa só muda quando o formulário é confirmado. */
   const drop = (target: string | number, _id: string | number, purchase: PurchaseRow) => {
-    setBoardKey((value) => value + 1);
     const to = String(target) as PurchaseStatus;
     if (to === purchase.status) return;
     if (!canUpdate) return toast({ title: "Sem permissão para mudar a etapa", variant: "destructive" });
@@ -154,26 +152,20 @@ function PurchasesPage() {
         {kanban && error && <p className="p-4 text-destructive font-medium">Erro: {errorMessage(error)}</p>}
         {kanban && !error && (
           <div className="p-2">
-            <KanbanView key={boardKey} data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.suprimentos.pc.kanban.hidden" columnWidth={270}
-              emptyMessage={empty} onStatusChange={drop}>
-              {(row: PurchaseRow) => (
-                <div className="p-3 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <button type="button" className="flex-1 min-w-0 overflow-hidden text-left" onClick={() => open(row.id)}>
-                      <p className="font-medium text-sm truncate">{row.title}</p>
-                      <p className="text-xs text-muted-foreground truncate tabular-nums">{row.number} · {GROUP_LABEL[row.group] ?? row.group}</p>
-                    </button>
-                    {rowMenu(row, true)}
-                  </div>
-                  <div className="space-y-1 text-xs text-muted-foreground">
-                    <p className="flex items-center gap-2 truncate"><Icon name="truck" className="w-3 h-3 shrink-0" /> {row.supplier?.name ?? "Sem fornecedor"}</p>
-                    {targetOf(row) && <p className="flex items-center gap-2 truncate"><Icon name={row.rental ? "package" : row.courseClass ? "graduation-cap" : "scroll-text"} className="w-3 h-3 shrink-0" /> {targetOf(row)}</p>}
-                    <p className="flex items-center gap-2"><Icon name="calendar" className="w-3 h-3 shrink-0" /> <span className={row.late ? "font-semibold text-red-600 dark:text-red-400" : ""}>{purchaseWhen(row)}{row.late ? " · atrasado" : ""}</span></p>
-                  </div>
-                  <p className="pt-2 border-t text-sm font-semibold tabular-nums">{money(row.total)}</p>
-                </div>
-              )}
-            </KanbanView>
+            <KanbanView variant="compacto" drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.suprimentos.pc.kanban.hidden"
+              emptyMessage={empty} onStatusChange={drop} onOpen={(row: PurchaseRow) => open(row.id)}
+              card={(row: PurchaseRow) => ({
+                number: row.number,
+                title: row.title,
+                // prazo curto (sem o ano) antes do fornecedor, que encurta se não couber
+                status: {
+                  text: [row.late ? "Atrasado" : "", row.status === "comprado" && row.deliveryDate ? `entrega ${shortDate(row.deliveryDate)}` : row.neededBy ? `até ${shortDate(row.neededBy)}` : "", row.supplier?.name ?? "Sem fornecedor"].filter(Boolean).join(" · "),
+                  tone: row.late ? "danger" : "neutral",
+                },
+                footer: money(row.total),
+                stripe: row.late ? "danger" : undefined,
+                menu: rowMenu(row, true),
+              })} />
           </div>
         )}
         {kanban && data && data.total > KANBAN_LIMIT && (

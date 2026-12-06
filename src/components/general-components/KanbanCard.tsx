@@ -83,3 +83,6 @@ export default function KanbanCard({ card, onOpen, selected = false }: KanbanCar
     </div>
   );
 }
+
+/** Data curta para o cartão ("20/12", sem o ano: a coluna é estreita). Aceita "2026-12-20" ou ISO completo. */
+export const shortDate = (value?: string | null) => (value ? `${value.slice(8, 10)}/${value.slice(5, 7)}` : "");

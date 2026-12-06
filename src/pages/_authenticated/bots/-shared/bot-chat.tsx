@@ -124,13 +124,13 @@ export function BotDock() {
 
   return (
     <div className="flex items-center gap-2 sm:gap-3" aria-label="Bots desta página">
-      <div className="group/dock flex items-center pl-1" data-bot-dock>
-        {shown.map((bot, index) => <DockFace key={bot.id} bot={bot} first={index === 0} pending={pendingOf(bot.id)} />)}
+      <div className="flex items-center gap-1" data-bot-dock>
+        {shown.map((bot) => <DockFace key={bot.id} bot={bot} pending={pendingOf(bot.id)} />)}
         {rest.length > 0 && (
           <DropdownMenu>
             <Tip text="Outros bots desta página">
               <DropdownMenuTrigger asChild>
-                <button type="button" className="relative -ml-2 grid h-8 w-8 cursor-pointer place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground ring-2 ring-background transition-transform hover:z-10 hover:-translate-y-0.5 max-sm:h-7 max-sm:w-7" aria-label={`Mais ${rest.length} bots`}>
+                <button type="button" className="relative grid h-8 w-8 cursor-pointer place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground ring-2 ring-background transition-transform hover:z-10 hover:-translate-y-0.5 max-sm:h-7 max-sm:w-7" aria-label={`Mais ${rest.length} bots`}>
                   +{rest.length}
                 </button>
               </DropdownMenuTrigger>
@@ -154,7 +154,7 @@ export function BotDock() {
   );
 }
 
-function DockFace({ bot, first, pending }: { bot: PageBot; first: boolean; pending: number }) {
+function DockFace({ bot, pending }: { bot: PageBot; pending: number }) {
   const chat = useBotChat()!;
   const working = !!chat.running[bot.id];
   const done = !!chat.unread[bot.id];
@@ -181,8 +181,8 @@ function DockFace({ bot, first, pending }: { bot: PageBot; first: boolean; pendi
           ack(bot.id, pending);
           if (active) chat.minimize(); else chat.open(bot.id);
         }}
-        className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-background ring-2 transition-transform max-sm:h-7 max-sm:w-7 ${first ? "" : "-ml-2"} ${
-          bot.allowed ? "cursor-pointer hover:z-10 hover:-translate-y-0.5 hover:scale-110 group-hover/dock:mx-0.5" : "cursor-not-allowed"
+        className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-background ring-2 transition-transform max-sm:h-7 max-sm:w-7 ${
+          bot.allowed ? "cursor-pointer hover:z-10 hover:-translate-y-0.5 hover:scale-110" : "cursor-not-allowed"
         } ${active ? "z-10 ring-primary" : working ? "ring-primary/60" : "ring-background"}`}
       >
         <span className={bot.allowed ? "" : "grayscale opacity-40"}>

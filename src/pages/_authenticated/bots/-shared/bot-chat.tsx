@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { toast } from "@/hooks/use-toast";
@@ -199,6 +199,120 @@ const LockGlyph = () => (
   <svg viewBox="0 0 24 24" width="8" height="8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
 );
 
+// ---------------------------------------------------------------- posição (arrastar)
+
+/**
+ * A janela e a bolinha podem ser arrastadas (só fora do celular). A posição fica no
+ * navegador; sem posição guardada, valem os cantos de sempre.
+ * - janela: canto de cima à esquerda, em px;
+ * - bolinha: encostada numa lateral (side) ou solta no meio da tela.
+ */
+interface WindowPos { x: number; y: number }
+interface BubblePos { side: "left" | "right" | null; x: number; y: number }
+interface SavedPos { janela?: WindowPos | null; bolinha?: BubblePos | null }
+
+const POS_KEY = "ws-bot-chat-posicao";
+const EDGE = 8; // folga mínima até a borda da tela
+const BUBBLE = 56; // h-14
+const SNAP = 32; // perto assim da lateral, a bolinha encosta
+const DRAG_START = 4; // px andados antes de virar arraste (abaixo disso é clique)
+
+const windowSize = () => ({ w: Math.min(400, window.innerWidth - EDGE * 2), h: Math.min(640, window.innerHeight - 96) });
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+function clampWindow(pos: WindowPos): WindowPos {
+  const { w, h } = windowSize();
+  return { x: clamp(pos.x, EDGE, window.innerWidth - w - EDGE), y: clamp(pos.y, EDGE, window.innerHeight - h - EDGE) };
+}
+
+function clampBubble(pos: BubblePos): BubblePos {
+  const y = clamp(pos.y, EDGE, window.innerHeight - BUBBLE - EDGE);
+  if (pos.side === "left") return { side: "left", x: 0, y };
+  if (pos.side === "right") return { side: "right", x: window.innerWidth - BUBBLE, y };
+  return { side: null, x: clamp(pos.x, EDGE, window.innerWidth - BUBBLE - EDGE), y };
+}
+
+function readSaved(): SavedPos {
+  try {
+    const raw = window.localStorage.getItem(POS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as SavedPos) : {};
+    const okWindow = parsed.janela && Number.isFinite(parsed.janela.x) && Number.isFinite(parsed.janela.y);
+    const okBubble = parsed.bolinha && Number.isFinite(parsed.bolinha.x) && Number.isFinite(parsed.bolinha.y);
+    return { janela: okWindow ? parsed.janela : null, bolinha: okBubble ? parsed.bolinha : null };
+  } catch {
+    return {};
+  }
+}
+
+function writeSaved(next: SavedPos) {
+  try { window.localStorage.setItem(POS_KEY, JSON.stringify(next)); } catch { /* sem armazenamento: só não lembra */ }
+}
+
+function useFloatingPositions() {
+  const [saved, setSaved] = useState<SavedPos>(() => readSaved());
+  const [, setTick] = useState(0);
+  // tela mudou de tamanho: redesenha (as posições são reajustadas à tela nova a cada desenho)
+  useEffect(() => {
+    const onResize = () => setTick((tick) => tick + 1);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const update = useCallback((patch: SavedPos) => setSaved((before) => { const next = { ...before, ...patch }; writeSaved(next); return next; }), []);
+  return {
+    janela: saved.janela ? clampWindow(saved.janela) : null,
+    bolinha: saved.bolinha ? clampBubble(saved.bolinha) : null,
+    setJanela: useCallback((pos: WindowPos | null) => update({ janela: pos }), [update]),
+    setBolinha: useCallback((pos: BubblePos | null) => update({ bolinha: pos }), [update]),
+    /** tudo de volta ao lugar de sempre (janela no canto, bolinha na lateral) */
+    reset: useCallback(() => update({ janela: null, bolinha: null }), [update]),
+  };
+}
+
+/**
+ * Arraste por ponteiro (mouse, toque, caneta). Só vira arraste depois de andar alguns px:
+ * um toque parado continua sendo clique (os botões do cabeçalho seguem funcionando).
+ * Depois de arrastar, o clique que o navegador dispara ao soltar é engolido.
+ */
+function startDrag(event: ReactPointerEvent, el: HTMLElement, handlers: { onMove: (dx: number, dy: number) => void; onEnd: (moved: boolean) => void }) {
+  if (event.button !== 0) return;
+  const startX = event.clientX;
+  const startY = event.clientY;
+  const pointerId = event.pointerId;
+  let moved = false;
+  const previousSelect = document.body.style.userSelect;
+
+  const move = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (!moved) {
+      if (Math.hypot(dx, dy) < DRAG_START) return;
+      moved = true;
+      document.body.style.userSelect = "none";
+      el.dataset.arrastando = "";
+    }
+    e.preventDefault();
+    handlers.onMove(dx, dy);
+  };
+  const end = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    document.body.style.userSelect = previousSelect;
+    delete el.dataset.arrastando;
+    if (moved) {
+      const swallow = (click: MouseEvent) => { click.stopPropagation(); click.preventDefault(); };
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+    }
+    handlers.onEnd(moved);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+}
+
 // ---------------------------------------------------------------- janela rápida
 
 export function BotQuickChat() {
@@ -207,6 +321,7 @@ export function BotQuickChat() {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const mobile = useMobile();
   const { data: bots } = useBots(can("usar_bots"));
+  const positions = useFloatingPositions();
   if (!chat || !bots) return null;
   // no escritório virtual a janela rápida é a conversa (clicar no bot abre)
   const hidden = inBotsArea(path) && !path.startsWith("/bots/escritorio");
@@ -218,27 +333,93 @@ export function BotQuickChat() {
     <>
       {mounted.map((bot) => {
         const visible = !hidden && chat.view === "open" && bot.id === chat.openBotId;
-        return <QuickWindow key={bot.id} bot={bot} visible={visible} mobile={mobile} path={path} />;
+        return (
+          <QuickWindow
+            key={bot.id}
+            bot={bot}
+            visible={visible}
+            mobile={mobile}
+            path={path}
+            position={mobile ? null : positions.janela}
+            onPosition={positions.setJanela}
+            onReset={positions.reset}
+          />
+        );
       })}
       {!hidden && chat.view === "min" && current && (
-        // aba encostada na lateral, na meia altura: não cobre os rodapés fixos (Salvar, Próximo) nem o conteúdo
-        <Tip text={`Voltar para ${current.persona}`}>
-          <button
-            type="button"
-            onClick={() => chat.open(current.id)}
-            aria-label={`Abrir conversa com ${current.persona}`}
-            className="fixed right-0 top-[55%] z-40 grid h-14 w-14 cursor-pointer place-items-center rounded-l-full border border-r-0 bg-background pl-1 shadow-lg transition-[width] hover:w-16 active:w-16"
-          >
-            <BotAvatar look={current.avatar} size={40} status={chat.running[current.id] ? "trabalhando" : undefined} lively />
-            {chat.unread[current.id] && <span className="absolute right-0.5 top-0.5 h-3.5 w-3.5 rounded-full bg-emerald-500 ring-2 ring-background" aria-label="Terminou" />}
-          </button>
-        </Tip>
+        <MinimizedBubble
+          bot={current}
+          running={!!chat.running[current.id]}
+          unread={!!chat.unread[current.id]}
+          position={mobile ? null : positions.bolinha}
+          draggable={!mobile}
+          onPosition={positions.setBolinha}
+          onOpen={() => chat.open(current.id)}
+        />
       )}
     </>
   );
 }
 
-function QuickWindow({ bot, visible, mobile, path }: { bot: Bot; visible: boolean; mobile: boolean; path: string }) {
+/** A bolinha da conversa minimizada. Arrasta; um clique sem arrastar abre de novo. */
+function MinimizedBubble({ bot, running, unread, position, draggable, onPosition, onOpen }: {
+  bot: Bot; running: boolean; unread: boolean; position: BubblePos | null; draggable: boolean;
+  onPosition: (pos: BubblePos | null) => void; onOpen: () => void;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [live, setLive] = useState<BubblePos | null>(null);
+  const shown = live ?? position;
+  // padrão: aba encostada na lateral direita, na meia altura (não cobre os rodapés fixos nem o conteúdo)
+  const side = shown ? shown.side : "right";
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const el = ref.current;
+    if (!draggable || !el) return;
+    const rect = el.getBoundingClientRect();
+    startDrag(event, el, {
+      onMove: (dx, dy) => setLive(clampBubble({ side: null, x: rect.left + dx, y: rect.top + dy })),
+      onEnd: (moved) => {
+        if (!moved) return;
+        setLive((last) => {
+          if (last) {
+            // perto da lateral: encosta (vira aba de novo)
+            const snapped: BubblePos = last.x <= SNAP ? { ...last, side: "left" } : last.x >= window.innerWidth - BUBBLE - SNAP ? { ...last, side: "right" } : last;
+            onPosition(clampBubble(snapped));
+          }
+          return null;
+        });
+      },
+    });
+  };
+
+  const shape = side === "right" ? "rounded-l-full border-r-0 pl-1" : side === "left" ? "rounded-r-full border-l-0 pr-1" : "rounded-full";
+  const grow = side ? "hover:w-16 active:w-16" : "hover:scale-105";
+
+  return (
+    <Tip text={`Voltar para ${bot.persona}`}>
+      <button
+        ref={ref}
+        type="button"
+        onClick={onOpen}
+        onPointerDown={onPointerDown}
+        aria-label={`Abrir conversa com ${bot.persona}`}
+        // encostada à direita, ancora pela direita: o "crescer" no hover vai para dentro da tela
+        style={shown ? (side === "right" ? { right: 0, top: shown.y } : { left: shown.x, top: shown.y }) : undefined}
+        className={`fixed z-40 md:z-50 grid h-14 w-14 cursor-pointer touch-none select-none place-items-center border bg-background shadow-lg transition-[width,transform] data-[arrastando]:cursor-grabbing data-[arrastando]:transition-none ${shape} ${grow} ${
+          shown ? "" : "right-0 top-[55%]"
+        }`}
+      >
+        <BotAvatar look={bot.avatar} size={40} status={running ? "trabalhando" : undefined} lively />
+        {unread && <span className={`absolute top-0.5 h-3.5 w-3.5 rounded-full bg-emerald-500 ring-2 ring-background ${side === "left" ? "left-0.5" : "right-0.5"}`} aria-label="Terminou" />}
+      </button>
+    </Tip>
+  );
+}
+
+function QuickWindow({ bot, visible, mobile, path, position, onPosition, onReset }: {
+  bot: Bot; visible: boolean; mobile: boolean; path: string;
+  position: WindowPos | null; onPosition: (pos: WindowPos | null) => void; onReset: () => void;
+}) {
   const chat = useBotChat()!;
   const chosen = chat.conversations[bot.id];
   // sem escolha: continua a conversa mais recente com o bot (a mesma da área Bots)
@@ -267,18 +448,63 @@ function QuickWindow({ bot, visible, mobile, path }: { bot: Bot; visible: boolea
     return () => window.removeEventListener("keydown", onKey);
   }, [visible, chat]);
 
+  // ---- arrastar pelo cabeçalho (fora do celular)
+  const box = useRef<HTMLDivElement>(null);
+  const [live, setLive] = useState<WindowPos | null>(null);
+  const shown = mobile ? null : live ?? position;
+  /** o cabeçalho desta janela (as gavetas abrem em portal e também têm cabeçalho: ficam de fora) */
+  const inHeader = (target: EventTarget) => {
+    const el = box.current;
+    if (!el || !(target instanceof Element) || !el.contains(target)) return false;
+    return !!target.closest("[data-bot-grip]") || target.closest("header") === el.querySelector("header");
+  };
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const el = box.current;
+    if (mobile || !el || !inHeader(event.target)) return;
+    const rect = el.getBoundingClientRect();
+    startDrag(event, el, {
+      onMove: (dx, dy) => setLive(clampWindow({ x: rect.left + dx, y: rect.top + dy })),
+      onEnd: (moved) => {
+        if (!moved) return;
+        setLive((last) => { if (last) onPosition(last); return null; });
+      },
+    });
+  };
+  // dois cliques no cabeçalho (fora dos botões) ou no puxador: volta ao canto de sempre (a bolinha também)
+  const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (mobile || !inHeader(event.target)) return;
+    const target = event.target as Element;
+    if (!target.closest("[data-bot-grip]") && target.closest("button, a")) return;
+    setLive(null);
+    onReset();
+  };
+
   return (
     <div
+      ref={box}
       role="dialog"
       data-bot-window
       aria-label={`Conversa com ${bot.persona}`}
       aria-hidden={!visible || undefined}
-      className={`fixed z-40 flex flex-col overflow-hidden border bg-background shadow-2xl ${visible ? "" : "hidden"} ${
+      onPointerDown={onPointerDown}
+      onDoubleClick={onDoubleClick}
+      style={shown ? { left: shown.x, top: shown.y } : undefined}
+      className={`group/janela fixed flex flex-col overflow-hidden border bg-background shadow-2xl ${visible ? "" : "hidden"} ${
         mobile
-          ? "inset-x-1.5 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.375rem,env(safe-area-inset-bottom))] rounded-2xl"
-          : "right-4 bottom-4 h-[min(640px,calc(100dvh-6rem))] w-[400px] rounded-xl"
+          ? "z-40 inset-x-1.5 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.375rem,env(safe-area-inset-bottom))] rounded-2xl"
+          : // com a sidebar fixa (md+), z-50 e depois dela no DOM: arrastada para a esquerda, fica por cima dela;
+            // abaixo de md a sidebar é gaveta e cobre a janela. Menus e gavetas em portal seguem por cima.
+            `z-40 md:z-50 h-[min(640px,calc(100dvh-6rem))] w-[min(400px,calc(100vw-1rem))] rounded-xl [&>section>header]:cursor-grab [&>section>header]:touch-none data-[arrastando]:[&>section>header]:cursor-grabbing ${shown ? "" : "right-4 bottom-4"}`
       }`}
     >
+      {!mobile && (
+        // puxador discreto no alto: mostra que dá para arrastar e, com dois cliques, volta ao canto
+        <Tip text={shown ? "Arraste para mover · dois cliques voltam ao canto" : "Arraste para mover"}>
+          <div data-bot-grip className="absolute left-1/2 top-0 z-10 grid h-2 w-14 -translate-x-1/2 cursor-grab touch-none place-items-center" aria-hidden>
+            <span className="h-1 w-8 rounded-full bg-muted-foreground/20 transition-colors group-hover/janela:bg-muted-foreground/40" />
+          </div>
+        </Tip>
+      )}
       {ready ? (
         <ConversationPane
           key={`${bot.id}-${conversationId ?? "nova"}`}

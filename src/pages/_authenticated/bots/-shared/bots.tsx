@@ -127,6 +127,12 @@ export const TOOL_LABEL: Record<string, string> = {
   fin_encerrar_recorrencia: "Encerrar recorrência", fin_definir_classificacao_padrao: "Classificação padrão", fin_dar_baixa: "Dar baixa",
   fin_estornar_baixa: "Estornar baixa", fin_transferir_entre_contas: "Transferir entre contas", fin_excluir_lancamentos: "Excluir lançamentos",
   agendar_tarefa: "Agendar tarefa", minhas_tarefas: "Agenda", pausar_tarefa: "Pausar tarefa",
+  notas_fiscais: "Notas fiscais", ver_nota_fiscal: "Detalhe da nota", notas_a_emitir: "Notas a emitir", saldo_notas_contrato: "Saldo a notar",
+  simular_nota_fiscal: "Simular nota", rascunho_nota_fiscal: "Rascunho de nota", emitir_nota_fiscal: "Emitir nota", cancelar_nota_fiscal: "Cancelar nota",
+  rascunho_substituicao_nota: "Nota substituta", reenviar_nota_fiscal: "Enviar nota por e-mail", situacao_fiscal: "Situação fiscal", servicos_fiscais: "Serviços fiscais",
+  conferir_nota_fiscal: "Conferir na Sefin", excluir_rascunho_nota: "Excluir rascunho de nota", registrar_nota_emitida_fora: "Nota emitida fora",
+  notas_recebidas: "Notas recebidas", buscar_notas_recebidas: "Buscar notas recebidas", lancar_nota_recebida: "Lançar nota recebida",
+  ignorar_nota_recebida: "Ignorar nota recebida", pacote_do_contador: "Pacote do contador",
 };
 export const STATUS_LABEL: Record<string, string> = { ok: "feito", refused: "recusado", denied: "sem permissão", error: "falhou", pending: "aguardando confirmação", running: "em andamento" };
 

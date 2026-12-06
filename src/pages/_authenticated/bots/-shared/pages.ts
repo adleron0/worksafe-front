@@ -21,6 +21,7 @@ export const PAGE_CATALOG: PageDef[] = [
   { key: "divulgacao", label: "Divulgação de turmas", group: "Treinamentos", paths: ["/treinamentos/divulgacao"] },
   { key: "financeiro", label: "Financeiro (todas as telas)", group: "Financeiro", paths: ["/financeiro"] },
   { key: "faturar", label: "A faturar", group: "Financeiro", paths: ["/financeiro/faturar"] },
+  { key: "fiscal", label: "Notas fiscais", group: "Fiscal", paths: ["/financeiro/notas", "/financeiro/fiscal"] },
   { key: "rh", label: "RH (todas as telas)", group: "RH", paths: ["/rh"] },
   { key: "estoque", label: "Estoque", group: "Suprimentos", paths: ["/suprimentos/estoque"] },
   { key: "compras", label: "Compras e fornecedores", group: "Suprimentos", paths: ["/suprimentos/pedidos-de-compra", "/suprimentos/compras", "/suprimentos/fornecedores"] },
@@ -78,6 +79,11 @@ const PAGE_SHORTCUTS: Record<string, Array<Shortcut & { bots?: string[] }>> = {
     { label: "Resumo do mês", prompt: "Me dá o resumo do financeiro deste mês: entradas, saídas e saldo." },
     { label: "Mandar extrato", prompt: "Vou anexar o extrato em PDF: lê e prepara o lançamento." },
     { label: "Contas da semana", prompt: "Quais contas vencem nesta semana (pagar e receber)?" },
+  ],
+  fiscal: [
+    { label: "O que falta notar", prompt: "O que já pode ter nota fiscal e ainda não tem?" },
+    { label: "Notas recebidas", prompt: "Busque as notas recebidas novas e me diga o que lançar." },
+    { label: "Fechar o mês", prompt: "Prepare o resumo do mês passado para o contador." },
   ],
   rh: [
     { label: "Documentos vencendo", prompt: "Quais documentos de funcionários vencem nos próximos 30 dias?" },

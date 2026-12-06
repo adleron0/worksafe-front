@@ -12,7 +12,7 @@ export const ROOM_NAME: Record<string, string> = {
 
 const PAGE_ROOM: Record<string, string> = {
   home: "dir", arquivos: "copa", comercial: "com", propostas: "com", negociacoes: "com", contratos: "com", clientes: "com",
-  servicos: "ope", alocacao: "rh", treinamentos: "tre", turmas: "tre", divulgacao: "tre", financeiro: "fin", faturar: "fin", rh: "rh",
+  servicos: "ope", alocacao: "rh", treinamentos: "tre", turmas: "tre", divulgacao: "tre", financeiro: "fin", faturar: "fin", fiscal: "fin", rh: "rh",
   estoque: "alm", compras: "alm", equipamentos: "alm", locacoes: "alm", blog: "est", site: "est",
 };
 const PREFIX_ROOM: Array<[string, string]> = [

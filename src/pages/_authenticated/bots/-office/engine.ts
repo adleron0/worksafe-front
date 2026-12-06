@@ -73,8 +73,11 @@ interface Room { k: string; n: string; x: [number, number]; z: [number, number];
 
 /** sala fixa de cada bot padrão; bots criados na tela sentam na sala de reunião */
 export const ROOM_OF: Record<string, string> = {
-  gestao: "dir", comercial: "com", financeiro: "fin", rh: "rh", operacao: "ope", suprimentos: "alm", treinamentos: "tre", marketing: "est",
+  gestao: "dir", comercial: "com", financeiro: "fin", fiscal: "fin", rh: "rh", operacao: "ope", suprimentos: "alm", treinamentos: "tre", marketing: "est",
 };
+/** sala com duas mesas lado a lado: deslocamento (x) de cada bot a partir do meio */
+const SEAT_DX: Record<string, number> = { financeiro: -0.95, fiscal: 0.95 };
+const TWO_DESKS: Record<string, string[]> = { fin: ["financeiro", "fiscal"] };
 const DESK_ROOMS = ["dir", "com", "fin", "rh", "ope", "alm", "tre", "est"];
 
 const ROOMS: Room[] = ([
@@ -317,14 +320,16 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
 
   // ------------------------------------------------ móveis e decoração
   const desk = (x: number, z: number, w = 1.7) => {
+    // monitor e vaso acompanham a largura (mesa estreita: duas por sala)
+    const mx = x + w * 0.26, px = x - w * 0.32;
     box(w, 0.07, 0.85, WOOD, x, 0.76, z);
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => box(0.05, 0.72, 0.05, 0xffffff, x + a * (w / 2 - 0.08), 0.36, z + b * 0.36));
-    box(0.62, 0.4, 0.04, 0x2b2d31, x + 0.45, 1.12, z - 0.25);
-    box(0.56, 0.34, 0.01, M(0x7ec3f0, { emissive: 0x3b7fb0, emissiveIntensity: 0.35 }), x + 0.45, 1.12, z - 0.227);
-    box(0.08, 0.18, 0.08, 0x2b2d31, x + 0.45, 0.88, z - 0.25);
-    box(0.42, 0.02, 0.15, 0xf2f2f2, x + 0.45, 0.8, z + 0.05);
-    cyl(0.05, 0.045, 0.1, 0xffffff, x - 0.55, 0.85, z - 0.1, 10);
-    sph(0.09, 0x4caf50, x - 0.55, 0.98, z - 0.1);
+    box(0.62, 0.4, 0.04, 0x2b2d31, mx, 1.12, z - 0.25);
+    box(0.56, 0.34, 0.01, M(0x7ec3f0, { emissive: 0x3b7fb0, emissiveIntensity: 0.35 }), mx, 1.12, z - 0.227);
+    box(0.08, 0.18, 0.08, 0x2b2d31, mx, 0.88, z - 0.25);
+    box(0.42, 0.02, 0.15, 0xf2f2f2, mx, 0.8, z + 0.05);
+    cyl(0.05, 0.045, 0.1, 0xffffff, px, 0.85, z - 0.1, 10);
+    sph(0.09, 0x4caf50, px, 0.98, z - 0.1);
   };
   const chair = (x: number, z: number, c = 0x555555) => {
     cyl(0.3, 0.3, 0.09, c, x, 0.74, z); box(0.5, 0.4, 0.07, c, x, 0.98, z - 0.24);
@@ -399,10 +404,16 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
   };
 
   // mesas das salas dos bots (a cadeira na cor da área)
-  DESK_ROOMS.forEach((k) => { const r = RM[k]; desk(r.cx, r.cz - 1.0); chair(r.cx, r.cz + 0.5, new THREE.Color(ZONE[k]).getHex()); });
+  DESK_ROOMS.forEach((k) => {
+    const r = RM[k], c = new THREE.Color(ZONE[k]).getHex();
+    const pair = TWO_DESKS[k];
+    if (!pair) { desk(r.cx, r.cz - 1.0); chair(r.cx, r.cz + 0.5, c); return; }
+    pair.forEach((key) => { desk(r.cx + SEAT_DX[key], r.cz - 1.0, 1.3); chair(r.cx + SEAT_DX[key], r.cz + 0.5, c); });
+  });
   { const r = RM.dir; shelf(X0(r) + 0.22, r.cz - 0.2, 1.6, Math.PI / 2); rug(r.cx, r.cz + 0.45, 2.3, 1.5, "#b5493a", "#e7b98a"); plant(X1(r) - 0.4, Z0(r) + 0.4, 1.1); lamp(X0(r) + 0.4, Z1(r) - 0.95); }
   { const r = RM.com; plant(X0(r) + 0.4, Z0(r) + 0.4); table(X1(r) - 0.7, r.cz + 0.5, 0.36); stool(X1(r) - 0.7, r.cz + 1.0, 0x149e5e); stool(X1(r) - 1.15, r.cz + 0.3, 0x149e5e); box(0.05, 0.7, 1.0, 0xffffff, X1(r) - 0.04, 1.05, r.cz - 0.6); fern(X0(r) + 0.4, r.cz + 0.7); }
-  { const r = RM.fin; box(0.9, 0.75, 0.8, 0x55595e, X1(r) - 0.6, 0.38, Z0(r) + 0.55); cyl(0.1, 0.1, 0.05, 0xc8a24a, X1(r) - 0.6, 0.45, Z0(r) + 0.97); box(0.5, 1.1, 0.55, 0xcfd5db, X0(r) + 0.35, 0.55, r.cz - 0.4); box(0.5, 1.1, 0.55, 0xcfd5db, X0(r) + 0.35, 0.55, r.cz + 0.2); plant(X0(r) + 0.4, Z1(r) - 0.95, 0.9); }
+  // cofre no canto da frente (o fundo tem as duas mesas: financeiro e fiscal)
+  { const r = RM.fin; box(0.9, 0.75, 0.8, 0x55595e, X1(r) - 0.55, 0.38, Z1(r) - 0.55); cyl(0.1, 0.1, 0.05, 0xc8a24a, X1(r) - 0.55, 0.45, Z1(r) - 0.13); box(0.5, 1.1, 0.55, 0xcfd5db, X0(r) + 0.35, 0.55, r.cz - 0.4); box(0.5, 1.1, 0.55, 0xcfd5db, X0(r) + 0.35, 0.55, r.cz + 0.2); plant(X0(r) + 0.4, Z1(r) - 0.95, 0.9); }
   { const r = RM.rh; armchair(X1(r) - 0.55, r.cz + 0.4, 0xe58aa8, -Math.PI / 2); rug(r.cx + 0.6, r.cz + 0.5, 1.8, 1.4, "#f6d7e1", "#d94f8a"); plant(X0(r) + 0.4, Z0(r) + 0.4); table(X1(r) - 0.6, r.cz - 0.5, 0.25); }
   {
     const r = RM.copa;
@@ -743,7 +754,7 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
 
   const homeOf = (spec: OfficeBot): { room: string; pos: THREE.Vector3 } | null => {
     const fixed = ROOM_OF[spec.key];
-    if (fixed) { const r = RM[fixed]; return { room: fixed, pos: new THREE.Vector3(r.cx, 0.8, r.cz + 0.5) }; }
+    if (fixed) { const r = RM[fixed]; return { room: fixed, pos: new THREE.Vector3(r.cx + (SEAT_DX[spec.key] ?? 0), 0.8, r.cz + 0.5) }; }
     let seat = meetSeats.get(spec.id);
     if (seat == null) {
       const used = new Set(meetSeats.values());
@@ -924,7 +935,8 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     if (!a.spec.allowed || a.spec.queue != null || a.where === "post") return;
     const target = roomOfTool(tool) ?? a.homeRoom;
     const r = RM[target];
-    const dest = target === a.homeRoom ? { x: r.x[0] + 0.75, z: r.cz - 0.2 } : { x: r.cx + 1.05, z: r.cz + 0.95 };
+    // no financeiro e fiscal o canto da frente tem o cofre: o arquivo é sempre o da parede
+    const dest = target === a.homeRoom || target === "fin" ? { x: r.x[0] + 0.75, z: r.cz - 0.2 } : { x: r.cx + 1.05, z: r.cz + 0.95 };
     a.where = "errand";
     a.spot = -1;
     a.errandAt = -1;
@@ -1150,7 +1162,9 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
       const ids = new Set(bots.map((b) => b.id));
       [...actors.values()].forEach((a) => { if (!ids.has(a.spec.id)) removeActor(a); });
       // salas fixas sem acesso ficam foscas; com acesso (ou sem bot ligado), limpas
-      const lockedRooms = new Set(bots.filter((b) => !b.allowed && ROOM_OF[b.key]).map((b) => ROOM_OF[b.key]));
+      // sala de duas mesas: só fica fosca se nenhum dos dois estiver liberado
+      const openRooms = new Set(bots.filter((b) => b.allowed && ROOM_OF[b.key]).map((b) => ROOM_OF[b.key]));
+      const lockedRooms = new Set(bots.filter((b) => !b.allowed && ROOM_OF[b.key] && !openRooms.has(ROOM_OF[b.key])).map((b) => ROOM_OF[b.key]));
       Object.entries(frosts).forEach(([k, objs]) => objs.forEach((o) => { o.visible = lockedRooms.has(k); }));
       bots.forEach((spec) => {
         let a = actors.get(spec.id);

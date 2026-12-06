@@ -54,10 +54,10 @@ function AuditPage() {
   if (!enabled) return null;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
       <PageHeader className="mb-0" title="Auditoria e gasto" description="Cada consulta e cada ação feita por um bot, por um app de IA conectado ou por um agendamento, com quem pediu. E quanto a IA custou neste mês." />
       {usage.data && (
-        <div className="rounded-card border bg-card p-4">
+        <div className="rounded-card border bg-card p-3 sm:p-4">
           <div className="flex flex-wrap items-end gap-4">
             <div>
               <p className="text-xs text-muted-foreground">Gasto em {usage.data.month}</p>
@@ -71,14 +71,56 @@ function AuditPage() {
             </div>
           </div>
           {usage.data.rows.length > 0 && (
-            <table className="mt-4 w-full text-xs">
+            <>
+            {/* celular: um cartão por modelo, sem tabela larga */}
+            <ul className="mt-4 grid gap-2 text-xs sm:hidden">
+              {usage.data.rows.map((row) => (
+                <li key={`${row.provider}-${row.model}`} className="rounded-lg border p-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 break-words font-medium">{row.provider} · {row.model}</p>
+                    <p className="shrink-0 font-semibold tabular-nums">{brl(row.costUsd, usage.data.fx)}</p>
+                  </div>
+                  <p className="mt-1 text-muted-foreground">{row.calls} {row.calls === 1 ? "chamada" : "chamadas"} · tokens {row.inputTokens.toLocaleString("pt-BR")} / {row.outputTokens.toLocaleString("pt-BR")}</p>
+                </li>
+              ))}
+            </ul>
+            <table className="mt-4 hidden w-full text-xs sm:table">
               <thead><tr className="text-left text-muted-foreground"><th className="py-1">Modelo</th><th>Chamadas</th><th>Tokens (entrada / saída)</th><th className="text-right">Custo</th></tr></thead>
               <tbody>{usage.data.rows.map((row) => <tr key={`${row.provider}-${row.model}`} className="border-t"><td className="py-1">{row.provider} · {row.model}</td><td>{row.calls}</td><td>{row.inputTokens.toLocaleString("pt-BR")} / {row.outputTokens.toLocaleString("pt-BR")}</td><td className="text-right">{brl(row.costUsd, usage.data.fx)}</td></tr>)}</tbody>
             </table>
+            </>
           )}
           {byBot.data && byBot.data.rows.length > 0 && (
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4">
               <p className="text-xs font-medium">Por bot</p>
+              {/* celular: um cartão por bot */}
+              <ul className="mt-1 grid gap-2 text-xs sm:hidden">
+                {byBot.data.rows.map((row) => {
+                  const steps = row.kind === "bot" || row.kind === "schedule";
+                  return (
+                    <li key={`${row.kind}-${row.botId ?? row.label}`} className="rounded-lg border p-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="min-w-0 break-words font-medium">{row.label}</p>
+                        <p className="shrink-0 font-semibold tabular-nums">{brl(row.costUsd, byBot.data.fx)}</p>
+                      </div>
+                      {(row.kind === "bot" && row.economyMode) || row.budgetUsd ? (
+                        <p className="mt-0.5 break-words text-muted-foreground">
+                          {row.kind === "bot" && row.economyMode ? `econômico: ${row.economyModel}` : null}
+                          {row.kind === "bot" && row.economyMode && row.budgetUsd ? " · " : null}
+                          {row.budgetUsd ? `teto ${brl(row.budgetUsd, byBot.data.fx)}` : null}
+                        </p>
+                      ) : null}
+                      <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
+                        <div><dt className="text-muted-foreground">Respostas</dt><dd className="tabular-nums">{row.kind === "mcp" ? `${row.runs} ações` : row.kind === "other" ? "—" : row.runs}</dd></div>
+                        <div><dt className="text-muted-foreground">Idas (principal / econ.)</dt><dd className="tabular-nums">{steps ? `${row.primarySteps} / ${row.economySteps}` : "—"}</dd></div>
+                        <div><dt className="text-muted-foreground">Escaladas</dt><dd className="tabular-nums">{steps ? row.escalations : "—"}</dd></div>
+                        <div><dt className="text-muted-foreground">No econômico</dt><dd className="tabular-nums">{row.economyCostUsd ? brl(row.economyCostUsd, byBot.data.fx) : "—"}</dd></div>
+                      </dl>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="hidden overflow-x-auto sm:block">
               <table className="mt-1 w-full min-w-[640px] text-xs">
                 <thead><tr className="text-left text-muted-foreground"><th className="py-1">Bot</th><th>Respostas</th><th>Idas ao modelo (principal / econômico)</th><th>Escaladas</th><th className="text-right">No econômico</th><th className="text-right">Custo</th></tr></thead>
                 <tbody>{byBot.data.rows.map((row) => (
@@ -92,15 +134,16 @@ function AuditPage() {
                   </tr>
                 ))}</tbody>
               </table>
+              </div>
             </div>
           )}
-          <p className="mt-2 text-[11px] text-muted-foreground">Estimativa pela tabela de preços do sistema (em dólar), convertida para reais: {fxNote(usage.data.fx)}; dá para fixar outra cotação em Configurar bots → Economia. O teto, o aviso e o que acontece ao estourar (parar ou passar para o econômico) ficam em Configurar bots → Economia; a variável AI_MONTHLY_BUDGET_USD do servidor, se existir, é o limite superior. "Escaladas" são passos que o econômico quis gravar e o principal refez.</p>
+          <p className="mt-3 break-words text-[11px] text-muted-foreground">Estimativa pela tabela de preços do sistema (em dólar), convertida para reais: {fxNote(usage.data.fx)}; dá para fixar outra cotação em Configurar bots → Economia. O teto, o aviso e o que acontece ao estourar (parar ou passar para o econômico) ficam em Configurar bots → Economia; a variável AI_MONTHLY_BUDGET_USD do servidor, se existir, é o limite superior. "Escaladas" são passos que o econômico quis gravar e o principal refez.</p>
         </div>
       )}
       <ListCard>
-        <div className="flex flex-wrap gap-2">
-          <div className="w-56"><Select name="auditOrigin" clearable options={Object.entries(ORIGIN).map(([id, name]) => ({ id, name }))} state={origin} onChange={(_, value) => { setOrigin(String(value ?? "")); setPage(0); }} placeholder="Todas as origens" /></div>
-          <div className="w-56"><Select name="auditStatus" clearable options={Object.entries(STATUS_LABEL).filter(([id]) => id !== "running").map(([id, name]) => ({ id, name }))} state={status} onChange={(_, value) => { setStatus(String(value ?? "")); setPage(0); }} placeholder="Todos os resultados" /></div>
+        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+          <div className="w-full sm:w-56"><Select name="auditOrigin" clearable options={Object.entries(ORIGIN).map(([id, name]) => ({ id, name }))} state={origin} onChange={(_, value) => { setOrigin(String(value ?? "")); setPage(0); }} placeholder="Todas as origens" /></div>
+          <div className="w-full sm:w-56"><Select name="auditStatus" clearable options={Object.entries(STATUS_LABEL).filter(([id]) => id !== "running").map(([id, name]) => ({ id, name }))} state={status} onChange={(_, value) => { setStatus(String(value ?? "")); setPage(0); }} placeholder="Todos os resultados" /></div>
         </div>
         <DataTable rows={audit.data?.rows} columns={COLUMNS} getRowId={(row) => row.id} ariaLabel="Auditoria" minWidth={820}
           loading={audit.isLoading} error={audit.error ? errorMessage(audit.error) : null} onRetry={() => audit.refetch()}

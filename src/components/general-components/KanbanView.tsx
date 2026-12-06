@@ -587,15 +587,18 @@ function useFillHeight(ref: { current: HTMLElement | null }, enabled: boolean, m
       const el = ref.current;
       if (!el) return;
       const scroller = el.closest('main') as HTMLElement | null;
-      const top = el.getBoundingClientRect().top;
+      const rect = el.getBoundingClientRect();
       let next: number;
       if (scroller) {
         const box = scroller.getBoundingClientRect();
         const padBottom = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+        // o que fica abaixo do quadro (enchimento do cartão da lista, avisos): não depende da altura dele
+        const contentBottom = Math.max(...Array.from(scroller.children).map(child => child.getBoundingClientRect().bottom));
+        const below = Math.max(0, contentBottom - rect.bottom);
         // posição do quadro dentro do conteúdo rolável, como se a página estivesse no topo
-        next = scroller.clientHeight - padBottom - (top - box.top + scroller.scrollTop);
+        next = scroller.clientHeight - padBottom - (rect.top - box.top + scroller.scrollTop) - below;
       } else {
-        next = window.innerHeight - top - 16;
+        next = window.innerHeight - rect.top - 16;
       }
       next = Math.max(min, Math.floor(next));
       setHeight(prev => (prev !== undefined && Math.abs(prev - next) < 2 ? prev : next));
@@ -603,8 +606,8 @@ function useFillHeight(ref: { current: HTMLElement | null }, enabled: boolean, m
     measure();
     window.addEventListener('resize', measure);
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    const parent = ref.current?.closest('main')?.firstElementChild;
-    if (observer && parent) observer.observe(parent);
+    const scroller = ref.current?.closest('main');
+    if (observer && scroller) Array.from(scroller.children).forEach(child => observer.observe(child));
     return () => {
       window.removeEventListener('resize', measure);
       observer?.disconnect();

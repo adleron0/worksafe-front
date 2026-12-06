@@ -36,7 +36,6 @@ function RentalsPage() {
   const [search, setSearch] = useState("");
   // CNPJ do grupo (só aparece com mais de um)
   const [entityId, setEntityId] = useState<number | null>(null);
-  const [boardKey, setBoardKey] = useState(0);
   const kanban = view === "kanban";
 
   const params = { ...(!kanban && stage ? (stage === "cancelada" ? { status: "cancelada" } : { stage }) : {}), ...(entityId ? { entityId } : {}), ...(search.trim() ? { search: search.trim() } : {}) };
@@ -52,9 +51,8 @@ function RentalsPage() {
   const rows = data?.rows ?? [];
   const toBill = rows.filter((row) => row.toBill).length;
 
-  /** Arrastar não muda a etapa: entregar, receber e encerrar pedem dados; abre a ficha. */
+  /** Arrastar não muda a etapa (o cartão volta): entregar, receber e encerrar pedem dados; abre a ficha. */
   const drop = (target: string | number, _id: string | number, rental: RentalRow) => {
-    setBoardKey((value) => value + 1);
     if (String(target) === rental.stage) return;
     const to = RENTAL_STAGE_LABEL[String(target) as RentalStage] ?? String(target);
     toast({
@@ -64,6 +62,10 @@ function RentalsPage() {
     open(rental.id);
   };
   const empty = search || stage || entityId ? "Nenhuma ordem de locação com esses filtros." : "Nenhuma ordem de locação ainda. Ela nasce sozinha quando uma proposta de locação é aceita.";
+  // cartão do kanban: a data que importa na etapa, sem o ano (a do período inteiro não cabe na coluna)
+  const dueText = (row: RentalRow) => (row.stage === "a_entregar"
+    ? `entrega ${dateBr(row.startDate).slice(0, 5)}`
+    : row.expectedEnd ? `devolve ${dateBr(row.expectedEnd).slice(0, 5)}` : "até devolver");
   const when = (row: RentalRow) => `${dateBr(row.startDate)}${row.expectedEnd ? ` a ${dateBr(row.expectedEnd)}` : " · até devolver"}`;
   const billBadge = (row: RentalRow) => (row.toBill
     ? <StatusBadge tone="warning">{row.fromContract ? `A faturar ${money(row.pendingValue)}` : "Faturar"}</StatusBadge>
@@ -122,23 +124,19 @@ function RentalsPage() {
         {kanban && error && <p className="p-4 text-destructive font-medium">Erro: {errorMessage(error)}</p>}
         {kanban && !error && (
           <div className="p-2">
-            <KanbanView key={boardKey} data={rows.filter((row) => row.stage !== "cancelada")} columns={COLUMNS} statusField="stage" isLoading={isLoading} storageKey="worksafe.suprimentos.locacoes.kanban.hidden" columnWidth={260}
-              emptyMessage={empty} onStatusChange={drop}>
-              {(row: RentalRow) => (
-                <button type="button" className="w-full p-3 space-y-2 text-left" onClick={() => open(row.id)}>
-                  <div>
-                    <p className="font-medium text-sm truncate">{row.customer}</p>
-                    <p className="text-xs text-muted-foreground truncate tabular-nums">{row.number}{row.contract ? ` · ${row.contract.number}` : " · sem venda"}</p>
-                  </div>
-                  <div className="space-y-1 text-xs text-muted-foreground">
-                    <p className="truncate">{row.summary}</p>
-                    <p className="flex items-center gap-2"><Icon name="calendar" className="w-3 h-3 shrink-0" /> <span className={row.stage === "atrasada" ? "font-semibold text-red-600 dark:text-red-400" : ""}>{when(row)}</span></p>
-                    {billBadge(row)}
-                  </div>
-                  <p className="pt-2 border-t text-sm font-semibold tabular-nums">{money(row.ratePerPeriod)} <span className="text-xs font-normal text-muted-foreground">por {PERIOD_LABEL[row.period]}{row.billing === "unico" ? " · pagamento único" : ""}</span></p>
-                </button>
-              )}
-            </KanbanView>
+            <KanbanView variant="compacto" drag="confirm" data={rows.filter((row) => row.stage !== "cancelada")} columns={COLUMNS} statusField="stage" isLoading={isLoading}
+              storageKey="worksafe.suprimentos.locacoes.kanban.hidden" emptyMessage={empty} onStatusChange={drop} onOpen={(row: RentalRow) => open(row.id)}
+              card={(row: RentalRow) => ({
+                number: row.number,
+                title: row.customer,
+                // a data que importa na etapa vem antes dos equipamentos (estes encurtam se não couber)
+                status: {
+                  text: [row.stage === "atrasada" ? "Atrasada" : row.toBill ? (row.fromContract ? `A faturar ${money(row.pendingValue)}` : "Faturar") : "", dueText(row), row.summary].filter(Boolean).join(" · "),
+                  tone: row.stage === "atrasada" ? "danger" : row.toBill ? "warning" : "neutral",
+                },
+                footer: <>{money(row.ratePerPeriod)}<span className="font-normal text-muted-foreground">/{PERIOD_LABEL[row.period]}{row.billing === "unico" ? " · pagamento único" : ""}</span></>,
+                stripe: row.stage === "atrasada" ? "danger" : undefined,
+              })} />
           </div>
         )}
 

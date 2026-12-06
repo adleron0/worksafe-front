@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/services/api";
 import { toast } from "@/hooks/use-toast";
 import useVerify from "@/hooks/use-verify";
@@ -49,6 +49,13 @@ export default function InvoiceView({ invoice }: { invoice: Invoice }) {
     mutationFn: async () => (await api.post<Invoice>(`fiscal/invoices/${invoice.id}/send`, { to: sendTo })).data,
     onSuccess: (data) => { refresh(data); setSendOpen(false); toast({ title: "Nota enviada por e-mail", description: data.emailSentTo ?? undefined, variant: "success" }); },
     onError: (err) => toast({ title: "Não foi possível enviar", description: errorMessage(err), variant: "destructive" }),
+  });
+  // prévia do e-mail, como o cliente vai receber (só busca com a janela aberta)
+  const emailPreview = useQuery({
+    queryKey: [FISCAL_KEYS.invoice, invoice.id, "email-preview"],
+    queryFn: async () => (await api.get<{ subject: string; to: string | null; html: string }>(`fiscal/invoices/${invoice.id}/email-preview`)).data,
+    enabled: sendOpen,
+    staleTime: 60_000,
   });
   const cancel = useMutation({
     mutationFn: async () => (await api.post<Invoice>(`fiscal/invoices/${invoice.id}/cancel`, { reasonCode: Number(reasonCode), reason, cancelReceivables })).data,
@@ -189,15 +196,24 @@ export default function InvoiceView({ invoice }: { invoice: Invoice }) {
       </FormPageGrid>
 
       <Dialog open={sendOpen} onOpenChange={setSendOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Enviar a nota por e-mail</DialogTitle>
-            <DialogDescription>Vão o PDF (DANFSe) e o XML. Separe vários e-mails com vírgula.</DialogDescription>
+            <DialogDescription>Vão o PDF (DANFSe) e o XML anexos. Separe vários e-mails com vírgula.</DialogDescription>
           </DialogHeader>
           <div><Label>Para</Label><Input name="sendTo" value={sendTo} onValueChange={(_, v) => setSendTo(String(v))} className="mt-1" /></div>
+          <div className="flex flex-col gap-1 min-w-0">
+            <Label>Como o cliente vai receber</Label>
+            {emailPreview.data && <p className="text-xs text-muted-foreground truncate">Assunto: {emailPreview.data.subject}</p>}
+            <div className="rounded-md border bg-muted/40 overflow-hidden h-[min(52vh,460px)]">
+              {emailPreview.isLoading ? <div className="h-full grid place-items-center text-xs text-muted-foreground">Montando a prévia...</div>
+                : emailPreview.data ? <iframe title="Prévia do e-mail" srcDoc={emailPreview.data.html} sandbox="" className="w-full h-full bg-white" />
+                : <div className="h-full grid place-items-center text-xs text-muted-foreground px-4 text-center">Não foi possível montar a prévia. O envio funciona do mesmo jeito.</div>}
+            </div>
+          </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setSendOpen(false)}>Cancelar</Button>
-            <Button type="button" disabled={send.isPending || !sendTo} onClick={() => send.mutate()}>Enviar</Button>
+            <Button type="button" disabled={send.isPending || !sendTo} onClick={() => send.mutate()}><Icon name="send" className="w-4 h-4" /> {send.isPending ? "Enviando..." : "Enviar"}</Button>
           </div>
         </DialogContent>
       </Dialog>

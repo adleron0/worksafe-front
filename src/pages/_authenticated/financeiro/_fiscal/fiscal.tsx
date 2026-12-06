@@ -24,9 +24,9 @@ export const Route = createFileRoute("/_authenticated/financeiro/_fiscal/fiscal"
   component: FiscalPage,
 });
 
-interface Prefs { autoSendEmail: boolean; autoEmitTraining: boolean; ibsCbsEnabled: boolean; rentalNfseFrom: string; defaultNotes: string }
+interface Prefs { autoEmitTraining: boolean; ibsCbsEnabled: boolean; rentalNfseFrom: string; defaultNotes: string }
 const prefsOf = (s: FiscalSettings): Prefs => ({
-  autoSendEmail: s.autoSendEmail, autoEmitTraining: s.autoEmitTraining, ibsCbsEnabled: s.ibsCbsEnabled,
+  autoEmitTraining: s.autoEmitTraining, ibsCbsEnabled: s.ibsCbsEnabled,
   rentalNfseFrom: s.rentalNfseFrom ? s.rentalNfseFrom.slice(0, 10) : "", defaultNotes: s.defaultNotes ?? "",
 });
 
@@ -141,8 +141,8 @@ function FiscalPage() {
 
         {prefs && (
           <FormSection title="Preferências" description={multi ? "Valem para todos os CNPJs do grupo." : "O que acontece depois que a nota é autorizada."}>
-            <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={prefs.autoSendEmail} disabled={!canConfig} onCheckedChange={(v) => set("autoSendEmail", v === true)} />
-              <span>Enviar o PDF e o XML ao contato fiscal do cliente quando a nota for autorizada<span className="block text-xs text-muted-foreground">Nota de testes nunca é enviada ao cliente.</span></span></label>
+            <p className="text-xs text-muted-foreground flex items-start gap-1.5"><Icon name="mail" className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              <span>A nota nunca vai por e-mail sozinha: para mandar ao cliente, abra a nota e clique em <b>Enviar por e-mail</b>. O e-mail leva a logo da empresa, o PDF e o XML.</span></p>
             <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={prefs.autoEmitTraining} disabled={!canConfig} onCheckedChange={(v) => set("autoEmitTraining", v === true)} />
               <span>Emitir sozinho a nota da inscrição paga em turma aberta<span className="block text-xs text-muted-foreground">Só para os pagamentos de depois de ligar. Inscrição com dado faltando fica como rascunho em Notas a emitir. Vaga paga por contrato tem a nota pelo contrato.</span></span></label>
             <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={prefs.ibsCbsEnabled} disabled={!canConfig} onCheckedChange={(v) => set("ibsCbsEnabled", v === true)} />

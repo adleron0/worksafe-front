@@ -178,7 +178,6 @@ export interface FiscalSettings {
   dpsSeries: string;
   nextDpsNumber: number;
   nextDpsNumberTest: number;
-  autoSendEmail: boolean;
   autoEmitTraining: boolean;
   ibsCbsEnabled: boolean;
   rentalNfseFrom: string | null;

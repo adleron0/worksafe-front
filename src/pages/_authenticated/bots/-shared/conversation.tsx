@@ -282,23 +282,30 @@ export function ConversationPane({ bot, wide, conversationId, onPick, onBack, on
       <AboutSheet bot={bot} wide={wide} open={sheet === "sobre"} onOpenChange={(value) => setSheet(value ? "sobre" : null)} />
     </section>
     {float && wide && (
-      // controles da janela: pílula pequena presa na borda de cima, fora do cabeçalho
-      <div className="absolute -top-[22px] right-3 z-20 flex items-center rounded-full border bg-background p-0.5 shadow-sm">
-        <Tip text="Abrir na área de Bots">
-          <Link to="/bots/conversas" search={{ bot: bot.id, conversa: conversationId }} onClick={onClose} aria-label="Abrir na área de Bots" className="grid h-6 w-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-            <Icon name="maximize-2" className="h-3 w-3" />
-          </Link>
-        </Tip>
-        <Tip text="Minimizar (continua trabalhando)">
-          <button type="button" aria-label="Minimizar" onClick={onMinimize} className="grid h-6 w-6 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-            <Icon name="minus" className="h-3.5 w-3.5" />
-          </button>
-        </Tip>
-        <Tip text="Fechar">
-          <button type="button" aria-label="Fechar" onClick={onClose} className="grid h-6 w-6 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-            <Icon name="x" className="h-3.5 w-3.5" />
-          </button>
-        </Tip>
+      // controles da janela: bolinhas soltas sobre a borda de cima (estilo Mac, nas cores da marca);
+      // contorno parado, cor e ícone ao passar o mouse. O botão é maior que a bolinha para ser fácil de acertar.
+      <div className="group/bolinhas absolute -top-2.5 right-3 z-20 flex items-center">
+        {([
+          { label: "Abrir na área de Bots", icon: "maximize-2", tone: "border-primary group-hover/bolinhas:bg-primary text-primary-foreground", link: true },
+          { label: "Minimizar (continua trabalhando)", icon: "minus", tone: "border-primary group-hover/bolinhas:bg-primary text-primary-foreground", onClick: onMinimize },
+          { label: "Fechar", icon: "x", tone: "border-destructive group-hover/bolinhas:bg-destructive text-white", onClick: onClose },
+        ] as const).map((item) => {
+          const dot = (
+            <span className={`grid h-3.5 w-3.5 place-items-center rounded-full border-[1.5px] bg-background transition-colors ${item.tone}`}>
+              <Icon name={item.icon} className="h-2.5 w-2.5 opacity-0 transition-opacity group-hover/bolinhas:opacity-100" strokeWidth={3} />
+            </span>
+          );
+          const cls = "grid h-5 w-5 cursor-pointer place-items-center rounded-full";
+          return (
+            <Tip key={item.icon} text={item.label}>
+              {"link" in item ? (
+                <Link to="/bots/conversas" search={{ bot: bot.id, conversa: conversationId }} onClick={onClose} aria-label={item.label} className={cls}>{dot}</Link>
+              ) : (
+                <button type="button" aria-label={item.label.split(" (")[0]} onClick={item.onClick} className={cls}>{dot}</button>
+              )}
+            </Tip>
+          );
+        })}
       </div>
     )}
     </>

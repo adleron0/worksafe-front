@@ -455,7 +455,6 @@ Deseja continuar?`,
               </div>
             )}
             <KanbanView
-              variant="compacto"
               drag="move"
               data={data?.rows || []}
               columns={kanbanColumns}

@@ -225,7 +225,7 @@ function InvoicesPage() {
         {kanban && !boardError && (
           <div className="p-2">
             {boardLoading || boardRows.length > 0
-              ? <KanbanView variant="compacto" drag="off" data={boardRows} columns={KANBAN_COLUMNS} statusField="status" counts={by}
+              ? <KanbanView drag="off" data={boardRows} columns={KANBAN_COLUMNS} statusField="status" counts={by}
                   isLoading={boardLoading} storageKey="worksafe.fiscal.notas.kanban.hidden" onOpen={open} card={(row: Invoice) => invoiceCard(row, multi)} />
               : emptyState}
             {cut.length > 0 && (

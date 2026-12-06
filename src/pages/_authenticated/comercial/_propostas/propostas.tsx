@@ -216,7 +216,7 @@ function ProposalsPage() {
 
       {kanban && !error && (
         <div className="p-2">
-          <KanbanView variant="compacto" drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.comercial.propostas.kanban.hidden"
+          <KanbanView drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.comercial.propostas.kanban.hidden"
             emptyMessage={search || kind || entityId ? "Nenhuma proposta com esses filtros." : "Nenhuma proposta ainda. Crie a primeira em \"Nova proposta\"."}
             onStatusChange={() => {
               // a situação de uma proposta muda dentro dela (enviar congela o documento, aceitar gera contrato); o cartão volta

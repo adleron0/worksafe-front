@@ -125,7 +125,7 @@ function BillingPage() {
         {view === "kanban" && error && <p className="text-sm text-destructive font-medium">Erro: {errorMessage(error)}</p>}
         {view === "kanban" && !error && (
           <div>
-            <KanbanView variant="compacto" drag="confirm" data={rows} columns={COLUMNS} statusField="stage" isLoading={isLoading} storageKey="worksafe.financeiro.faturar.kanban.hidden"
+            <KanbanView drag="confirm" data={rows} columns={COLUMNS} statusField="stage" isLoading={isLoading} storageKey="worksafe.financeiro.faturar.kanban.hidden"
               emptyMessage={search || kind ? "Nenhuma parcela com esses filtros." : "Nenhuma parcela por aqui. Elas aparecem quando uma proposta é aceita."}
               onStatusChange={() => {
                 // o cartão volta: a etapa muda pela nota e pela baixa, não por arrasto

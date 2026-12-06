@@ -183,7 +183,7 @@ function ModelForAllCard({ config }: { config: BotsConfig }) {
     <div className="rounded-card border bg-card p-4 text-sm">
       <Label>Modelo de todos os bots</Label>
       <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-64">
           <ModelPicker name="allModel" config={config} provider={choice.provider} model={choice.model} onChange={(provider, model) => setChoice({ provider, model })} />
         </div>
         <ConfirmDialog
@@ -191,7 +191,7 @@ function ModelForAllCard({ config }: { config: BotsConfig }) {
           description="Cada bot passa a responder com esse modelo na próxima mensagem e ganha uma versão nova, então dá para voltar pelo histórico. A reserva de cada bot não muda."
           onConfirm={() => apply.mutate()}
         >
-          <Button type="button" disabled={!choice.provider || choice.model.length < 3 || apply.isPending} className="mt-1">{apply.isPending ? "Trocando..." : "Usar em todos"}</Button>
+          <Button type="button" disabled={!choice.provider || choice.model.length < 3 || apply.isPending} className="mt-1 w-full sm:w-auto">{apply.isPending ? "Trocando..." : "Usar em todos"}</Button>
         </ConfirmDialog>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">Hoje: {today || "nenhum bot"}. Para um bot só, troque no cadastro dele abaixo. O custo por mil perguntas é estimativa com o tamanho médio das conversas dos bots.</p>
@@ -668,9 +668,10 @@ function BotEditor({ bot, config, isNew, onCreated, onCancel, onArchived }: { bo
         <Label>Atalhos na conversa</Label>
         <div className="mt-2 grid gap-2">
           {draft.shortcuts.map((shortcut, index) => (
-            <div key={index} className="flex gap-2">
-              <Input name={`label${index}`} className="w-48" value={shortcut.label} maxLength={40} onValueChange={(_, value) => set("shortcuts", draft.shortcuts.map((item, n) => (n === index ? { ...item, label: String(value) } : item)))} placeholder="Rótulo" />
-              <Input name={`prompt${index}`} className="flex-1" value={shortcut.prompt} maxLength={500} onValueChange={(_, value) => set("shortcuts", draft.shortcuts.map((item, n) => (n === index ? { ...item, prompt: String(value) } : item)))} placeholder="O que o atalho escreve" />
+            // celular: rótulo + lixeira numa linha e o texto do atalho embaixo
+            <div key={index} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex">
+              <Input name={`label${index}`} className="sm:w-48" value={shortcut.label} maxLength={40} onValueChange={(_, value) => set("shortcuts", draft.shortcuts.map((item, n) => (n === index ? { ...item, label: String(value) } : item)))} placeholder="Rótulo" />
+              <Input name={`prompt${index}`} className="order-last col-span-2 sm:order-none sm:flex-1" value={shortcut.prompt} maxLength={500} onValueChange={(_, value) => set("shortcuts", draft.shortcuts.map((item, n) => (n === index ? { ...item, prompt: String(value) } : item)))} placeholder="O que o atalho escreve" />
               <Button type="button" variant="ghost" size="sm" className="h-9 w-9 p-0" aria-label="Tirar atalho" onClick={() => set("shortcuts", draft.shortcuts.filter((_, n) => n !== index))}><Icon name="trash-2" className="h-4 w-4" /></Button>
             </div>
           ))}

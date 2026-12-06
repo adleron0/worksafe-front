@@ -39,7 +39,7 @@ function ConnectionsPage() {
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
       <div>
         <h1 className="text-xl font-bold">Conexões MCP</h1>
         <p className="text-sm text-muted-foreground">Use o sistema de dentro do Claude, do ChatGPT ou de outro app compatível com MCP, com a assinatura que você já tem. O app usa as mesmas ferramentas dos bots, com as suas permissões. O que sai para fora espera a sua confirmação em Bots → Ações pendentes.</p>
@@ -49,7 +49,7 @@ function ConnectionsPage() {
           {!info.data.enabled && <p className="mb-2 font-medium text-destructive">A conexão de apps de IA está desligada no servidor (MCP_ENABLED).</p>}
           <p className="font-medium">Endereço do conector</p>
           <div className="mt-1 flex items-center gap-2">
-            <code className="flex-1 truncate rounded bg-muted px-2 py-1.5 text-xs">{info.data.url}</code>
+            <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1.5 text-xs">{info.data.url}</code>
             <Button type="button" variant="outline" size="sm" onClick={() => copy(info.data!.url)}><Icon name="copy" className="mr-1 h-4 w-4" /> Copiar</Button>
           </div>
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
@@ -59,7 +59,7 @@ function ConnectionsPage() {
           </ol>
         </div>
       )}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{admin ? "Conexões da empresa" : "Suas conexões"}</h2>
         {admin && (
           <ConfirmDialog title="Revogar todas as conexões?" description="Todos os apps de IA conectados perdem o acesso na hora. Cada pessoa precisará conectar de novo." slideLabel="Deslize para revogar todas" onConfirm={() => revokeAll.mutate()}>

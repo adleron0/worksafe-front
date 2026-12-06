@@ -66,7 +66,7 @@ function ConnectorsPage() {
   const instagram = data.data?.instagram;
 
   return (
-    <div className="grid gap-5">
+    <div className="grid min-w-0 gap-5 [&>*]:min-w-0">
       <div>
         <h1 className="text-xl font-bold">Conectores</h1>
         <p className="text-sm text-muted-foreground">Contas da empresa que os bots usam para trabalhar. Cada uma se conecta uma vez, pela tela oficial do serviço, e pode ser desconectada quando quiser.</p>
@@ -110,15 +110,16 @@ function InstagramCard({ info }: { info: Connectors["instagram"] }) {
   };
 
   return (
-    <div className="rounded-2xl border p-5">
+    <div className="rounded-2xl border p-4 sm:p-5">
       <div className="flex flex-wrap items-start gap-4">
         <InstagramLogo />
-        <div className="min-w-0 flex-1">
+        {/* no celular o texto ocupa a linha e o botão desce */}
+        <div className="min-w-0 flex-1 basis-56">
           <p className="font-semibold">Instagram</p>
           <p className="text-sm text-muted-foreground">A Nina cria e agenda posts, carrosséis e stories na conta da empresa, lê e responde o Direct e os comentários. Você escolhe abaixo o que pede confirmação e o que sai sozinho.</p>
         </div>
         {!account && manage && (
-          <Button type="button" onClick={() => setGuide(true)}><Icon name="plug" className="mr-1 h-4 w-4" /> Conectar</Button>
+          <Button type="button" className="w-full sm:w-auto" onClick={() => setGuide(true)}><Icon name="plug" className="mr-1 h-4 w-4" /> Conectar</Button>
         )}
       </div>
 
@@ -165,7 +166,7 @@ function InstagramCard({ info }: { info: Connectors["instagram"] }) {
                 <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
                   <li>Em developers.facebook.com, crie um app do tipo "Empresa" e adicione o produto <b>Instagram</b> (API com login do Instagram).</li>
                   <li>Em "Configurar login comercial", cole este endereço de retorno:
-                    <span className="mt-1 flex items-center gap-1"><code className="flex-1 truncate rounded bg-muted px-1.5 py-1">{info.redirectUri}</code><Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => copy(info.redirectUri)}>Copiar</Button></span>
+                    <span className="mt-1 flex items-center gap-1"><code className="min-w-0 flex-1 truncate rounded bg-muted px-1.5 py-1">{info.redirectUri}</code><Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => copy(info.redirectUri)}>Copiar</Button></span>
                   </li>
                   <li>Copie o "ID do app do Instagram" e a "Chave secreta do app do Instagram" para as variáveis INSTAGRAM_APP_ID e INSTAGRAM_APP_SECRET do servidor da API.</li>
                   <li>Enquanto o app não passa pela revisão da Meta, adicione a conta do Instagram da empresa como testadora (Funções do app → Testadores do Instagram).</li>

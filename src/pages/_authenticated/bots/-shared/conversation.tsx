@@ -152,8 +152,9 @@ export function ConversationPane({ bot, wide, conversationId, onPick, onBack, on
   const subtitle = running ? `${bot.persona} está trabalhando...` : conversationId && data?.title ? data.title : bot.role;
 
   return (
-    <section className={`flex h-full min-h-0 min-w-0 flex-col bg-background ${wide && !float ? "rounded-lg border" : ""}`}>
-      <header className={`flex items-center gap-1 border-b px-1.5 py-1.5 sm:px-3 ${float ? "sm:px-2" : "pt-[max(0.375rem,env(safe-area-inset-top))]"}`}>
+    <>
+    <section className={`flex h-full min-h-0 min-w-0 flex-col bg-background ${wide && !float ? "rounded-lg border" : ""} ${float ? "overflow-hidden rounded-[inherit]" : ""}`}>
+      <header className={`flex items-center gap-1 border-b px-1.5 py-1.5 sm:px-3 ${float ? `sm:px-2 ${wide ? "pt-2.5" : ""}` : "pt-[max(0.375rem,env(safe-area-inset-top))]"}`}>
         {!wide && !float && (
           <Button type="button" variant="ghost" size="sm" className="h-10 w-10 shrink-0 p-0" aria-label="Voltar para a lista de bots" onClick={onBack}>
             <Icon name="arrow-left" className="h-5 w-5" />
@@ -168,30 +169,28 @@ export function ConversationPane({ bot, wide, conversationId, onPick, onBack, on
         </button>
         {(!wide || float) && (
           <Tip text="Conversas anteriores">
-            <Button type="button" variant="ghost" size="sm" className={`${float ? "h-9 w-9" : "h-10 w-10"} shrink-0 p-0`} aria-label="Conversas anteriores" onClick={() => setSheet("conversas")}>
-              <Icon name="history" className="h-5 w-5" />
+            <Button type="button" variant="ghost" size="sm" className={`${float ? "h-8 w-8 text-muted-foreground hover:text-foreground" : "h-10 w-10"} shrink-0 p-0`} aria-label="Conversas anteriores" onClick={() => setSheet("conversas")}>
+              <Icon name="history" className={float ? "h-[18px] w-[18px]" : "h-5 w-5"} />
             </Button>
           </Tip>
         )}
         <Tip text="Nova conversa">
-          <Button type="button" variant="ghost" size="sm" className={`${float ? "h-9 w-9" : "h-10 w-10"} shrink-0 p-0`} aria-label="Nova conversa" disabled={!conversationId} onClick={() => onPick(undefined)}>
-            <Icon name="square-pen" className="h-5 w-5" />
+          <Button type="button" variant="ghost" size="sm" className={`${float ? "h-8 w-8 text-muted-foreground hover:text-foreground" : "h-10 w-10"} shrink-0 p-0`} aria-label="Nova conversa" disabled={!conversationId} onClick={() => onPick(undefined)}>
+            <Icon name="message-square-plus" className={float ? "h-[18px] w-[18px]" : "h-5 w-5"} />
           </Button>
         </Tip>
         {float ? (
-          <>
-            <Tip text="Abrir na área de Bots">
-              <Button asChild type="button" variant="ghost" size="sm" className="h-9 w-9 shrink-0 p-0 max-sm:hidden" aria-label="Abrir na área de Bots">
-                <Link to="/bots/conversas" search={{ bot: bot.id, conversa: conversationId }} onClick={onClose}><Icon name="maximize-2" className="h-4 w-4" /></Link>
-              </Button>
-            </Tip>
-            <Tip text="Minimizar (continua trabalhando)">
-              <Button type="button" variant="ghost" size="sm" className="h-9 w-9 shrink-0 p-0" aria-label="Minimizar" onClick={onMinimize}><Icon name="minus" className="h-5 w-5" /></Button>
-            </Tip>
-            <Tip text="Fechar">
-              <Button type="button" variant="ghost" size="sm" className="h-9 w-9 shrink-0 p-0" aria-label="Fechar" onClick={onClose}><Icon name="x" className="h-5 w-5" /></Button>
-            </Tip>
-          </>
+          // no celular (tela cheia) minimizar e fechar ficam no cabeçalho; no desktop vão para a pílula na borda de cima
+          !wide && (
+            <>
+              <Tip text="Minimizar (continua trabalhando)">
+                <Button type="button" variant="ghost" size="sm" className="h-9 w-9 shrink-0 p-0" aria-label="Minimizar" onClick={onMinimize}><Icon name="minus" className="h-5 w-5" /></Button>
+              </Tip>
+              <Tip text="Fechar">
+                <Button type="button" variant="ghost" size="sm" className="h-9 w-9 shrink-0 p-0" aria-label="Fechar" onClick={onClose}><Icon name="x" className="h-5 w-5" /></Button>
+              </Tip>
+            </>
+          )
         ) : (
         <Tip text={`Sobre ${bot.persona}`}>
           <Button type="button" variant="ghost" size="sm" className="h-10 w-10 shrink-0 p-0" aria-label={`Sobre ${bot.persona}`} onClick={() => setSheet("sobre")}>
@@ -262,9 +261,13 @@ export function ConversationPane({ bot, wide, conversationId, onPick, onBack, on
             disabled={send.isPending}
           />
           {running ? (
-            <Button type="button" variant="outline" className="h-10 shrink-0 rounded-full px-3" onClick={() => stop.mutate()} disabled={stop.isPending} aria-label="Parar"><Icon name="square" className="h-4 w-4 sm:mr-1" /><span className="hidden sm:inline">Parar</span></Button>
+            <Tip text="Parar">
+              <Button type="button" variant="outline" className="h-10 w-10 shrink-0 rounded-full p-0" onClick={() => stop.mutate()} disabled={stop.isPending} aria-label="Parar"><Icon name="square" className="h-4 w-4" /></Button>
+            </Tip>
           ) : (
-            <Button type="button" className="h-10 shrink-0 rounded-full px-3" onClick={() => submit()} disabled={send.isPending || (!text.trim() && !files.length)} aria-label="Enviar"><Icon name="send-horizontal" className="h-4 w-4 sm:mr-1" /><span className="hidden sm:inline">Enviar</span></Button>
+            <Tip text="Enviar">
+              <Button type="button" className="h-10 w-10 shrink-0 rounded-full p-0" onClick={() => submit()} disabled={send.isPending || (!text.trim() && !files.length)} aria-label="Enviar"><Icon name="send-horizontal" className="h-[18px] w-[18px]" /></Button>
+            </Tip>
           )}
         </div>
       </footer>
@@ -278,6 +281,27 @@ export function ConversationPane({ bot, wide, conversationId, onPick, onBack, on
       </Sheet>
       <AboutSheet bot={bot} wide={wide} open={sheet === "sobre"} onOpenChange={(value) => setSheet(value ? "sobre" : null)} />
     </section>
+    {float && wide && (
+      // controles da janela: pílula pequena presa na borda de cima, fora do cabeçalho
+      <div className="absolute -top-[22px] right-3 z-20 flex items-center rounded-full border bg-background p-0.5 shadow-sm">
+        <Tip text="Abrir na área de Bots">
+          <Link to="/bots/conversas" search={{ bot: bot.id, conversa: conversationId }} onClick={onClose} aria-label="Abrir na área de Bots" className="grid h-6 w-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+            <Icon name="maximize-2" className="h-3 w-3" />
+          </Link>
+        </Tip>
+        <Tip text="Minimizar (continua trabalhando)">
+          <button type="button" aria-label="Minimizar" onClick={onMinimize} className="grid h-6 w-6 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+            <Icon name="minus" className="h-3.5 w-3.5" />
+          </button>
+        </Tip>
+        <Tip text="Fechar">
+          <button type="button" aria-label="Fechar" onClick={onClose} className="grid h-6 w-6 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+            <Icon name="x" className="h-3.5 w-3.5" />
+          </button>
+        </Tip>
+      </div>
+    )}
+    </>
   );
 }
 

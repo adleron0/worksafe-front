@@ -217,12 +217,13 @@ const BUBBLE = 56; // h-14
 const SNAP = 32; // perto assim da lateral, a bolinha encosta
 const DRAG_START = 4; // px andados antes de virar arraste (abaixo disso é clique)
 
+const TOP_EDGE = EDGE + 22; // no alto, espaço para a pílula de controles que sai da borda
 const windowSize = () => ({ w: Math.min(400, window.innerWidth - EDGE * 2), h: Math.min(640, window.innerHeight - 96) });
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 function clampWindow(pos: WindowPos): WindowPos {
   const { w, h } = windowSize();
-  return { x: clamp(pos.x, EDGE, window.innerWidth - w - EDGE), y: clamp(pos.y, EDGE, window.innerHeight - h - EDGE) };
+  return { x: clamp(pos.x, EDGE, window.innerWidth - w - EDGE), y: clamp(pos.y, TOP_EDGE, window.innerHeight - h - EDGE) };
 }
 
 function clampBubble(pos: BubblePos): BubblePos {
@@ -489,7 +490,7 @@ function QuickWindow({ bot, visible, mobile, path, position, onPosition, onReset
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}
       style={shown ? { left: shown.x, top: shown.y } : undefined}
-      className={`group/janela fixed flex flex-col overflow-hidden border bg-background shadow-2xl ${visible ? "" : "hidden"} ${
+      className={`group/janela fixed flex flex-col border bg-background shadow-2xl ${visible ? "" : "hidden"} ${
         mobile
           ? "z-40 inset-x-1.5 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.375rem,env(safe-area-inset-bottom))] rounded-2xl"
           : // com a sidebar fixa (md+), z-50 e depois dela no DOM: arrastada para a esquerda, fica por cima dela;

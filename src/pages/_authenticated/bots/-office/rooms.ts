@@ -10,6 +10,14 @@ export const ROOM_NAME: Record<string, string> = {
   reu: "Sala de reunião", tre: "Sala de treinamento", est: "Estúdio", rec: "Recepção", sua: "Sua sala", age: "Agenda",
 };
 
+/** sala fixa de cada bot padrão (os criados na tela vão para o anexo ou para a reunião) */
+export const BOT_ROOM: Record<string, string> = {
+  gestao: "dir", comercial: "com", financeiro: "fin", fiscal: "fin", rh: "rh", operacao: "ope", suprimentos: "alm", treinamentos: "tre", marketing: "est",
+};
+
+/** salas próprias que cabem no anexo do escritório (passando disso, o bot senta na reunião) */
+export const ANNEX_MAX = 6;
+
 const PAGE_ROOM: Record<string, string> = {
   home: "dir", arquivos: "copa", comercial: "com", propostas: "com", negociacoes: "com", contratos: "com", clientes: "com",
   servicos: "ope", alocacao: "rh", treinamentos: "tre", turmas: "tre", divulgacao: "tre", financeiro: "fin", faturar: "fin", fiscal: "fin", rh: "rh",

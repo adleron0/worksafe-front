@@ -6,11 +6,14 @@ import api from "@/services/api";
 /** Área de Bots: tipos (espelham a API), chamadas e o leitor de markdown das respostas. */
 
 export interface BotCapability { name: string; title: string; risk: "read" | "draft" | "sensitive" }
+export interface BotOffice { room: "propria" | "reuniao"; name: string | null }
 export interface Bot {
   id: number; key: string; name: string; persona: string; role: string; avatar: string; description: string; icon: string; active: boolean;
   shortcuts: Array<{ label: string; prompt: string }>;
   /** páginas do sistema onde o bot aparece no topo (chaves de -shared/pages.ts) */
   pages: string[];
+  /** escritório virtual (só para os criados na tela): sala própria no anexo ou na sala de reunião */
+  office?: BotOffice;
   provider: string; providerLabel: string; model: string; providerReady: boolean;
   capabilities: BotCapability[]; hiddenCount: number;
 }

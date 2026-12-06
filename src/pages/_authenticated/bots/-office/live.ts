@@ -9,7 +9,7 @@ import { aiApi } from "../-shared/bots";
  */
 
 export type AiLiveEvent =
-  | { type: "run"; botId: number; runId: number; phase: "started" | "step" | "finished"; mine: boolean; tool: string | null; label?: string | null; status?: string | null }
+  | { type: "run"; botId: number; runId: number; phase: "started" | "step" | "finished"; mine: boolean; tool: string | null; colleague?: string | null; label?: string | null; status?: string | null }
   | { type: "action"; botId: number | null; id: number | null; phase: "created" | "decided" | "auto"; decision: "confirmed" | "cancelled" | "failed" | null; summary: string | null }
   | { type: "presence"; userId: number };
 

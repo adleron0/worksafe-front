@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import type { BotStatus } from "../-shared/avatar";
 import { faceLayers } from "../-shared/avatar";
+import { ANNEX_MAX, BOT_ROOM } from "./rooms";
 
 /**
  * Motor do escritório virtual: prédio, salas, cidade e os bots andando.
  * Não sabe nada da API: recebe o estado de cada bot (sync) e devolve cliques.
- * Os enfeites (café na copa) só acontecem com o bot parado e nunca simulam trabalho.
+ * Ninguém anda à toa: o bot só sai da mesa com um motivo de verdade (falar com
+ * um colega, reunião com vários, atender no balcão ou levar algo para a Sua sala).
  */
 
 export type ActKind = "idle" | "read" | "draft" | "wait" | "error" | "lock";
@@ -23,7 +25,11 @@ export interface OfficeBot {
   queue: number | null;
   /** atendendo um cliente das Conversas agora: fica no balcão da recepção */
   post?: "reception" | null;
+  /** criados na tela: sala própria no anexo ou lugar na reunião */
+  office?: { room: "propria" | "reuniao"; name: string | null } | null;
 }
+/** sala própria no anexo de um bot criado na tela (até ANNEX_MAX; os demais sentam na reunião) */
+export interface AnnexRoom { id: number; name: string; look: string }
 /** colega online (boneco com iniciais) na sala da área que está usando */
 export interface OfficePerson { id: number; initials: string; name: string; color: string; room: string }
 /** cliente esperando resposta nas Conversas (recepção) */
@@ -37,13 +43,13 @@ export interface OfficeHandlers {
 }
 export interface Office {
   sync: (bots: OfficeBot[], pending: number) => void;
-  /** passo de verdade da execução: o bot vai até o arquivo da área da ferramenta e volta */
-  step: (botId: number, tool: string | null) => void;
+  /** passo de verdade da execução: só a conversa com um colega tira o bot da mesa */
+  step: (botId: number, tool: string | null, colleague?: string | null) => void;
   /** balão em cima do bot por alguns segundos */
   say: (botId: number, text: string, tone?: BubbleTone, ms?: number) => void;
   /** pulinho (ação confirmada) */
   cheer: (botId: number) => void;
-  /** pedido novo: larga o café e volta para a mesa */
+  /** pedido novo: volta para a mesa se estiver parado fora dela */
   summon: (botId: number) => void;
   setPeople: (people: OfficePerson[]) => void;
   setVisitors: (visitors: OfficeVisitor[], extra: number) => void;
@@ -52,35 +58,17 @@ export interface Office {
   dispose: () => void;
 }
 
-/** de que área é a ferramenta (o bot anda até o arquivo daquela sala) */
-export function roomOfTool(tool: string | null | undefined): string | null {
-  if (!tool) return null;
-  const t = tool.toLowerCase();
-  if (/^fin_|nota|nfse|receber|pagar|faturar|extrato/.test(t)) return "fin";
-  if (/proposta|cliente|acompanhamento|negocia|contrato|conversa/.test(t)) return "com";
-  if (/funcionario|ausencia|documento|epi|alocacao|livre/.test(t)) return "rh";
-  if (/(^|_)os(_|$)|rdo|obra|medicao|esteira|diario/.test(t)) return "ope";
-  if (/estoque|compra|item|inspecao|locacao|equipamento|repor|movimentacao/.test(t)) return "alm";
-  if (/turma|aluno|inscri|certificado|curso|presenca|instrutor|prova/.test(t)) return "tre";
-  if (/post|blog|instagram|imagem|divulga/.test(t)) return "est";
-  if (/agendar|tarefa|agenda/.test(t)) return "age";
-  if (/colega|passar|equipe/.test(t)) return "reu";
-  return null;
-}
-
 interface P2 { x: number; z: number }
 interface Room { k: string; n: string; x: [number, number]; z: [number, number]; row: 1 | 2 | 3; cx: number; cz: number }
 
-/** sala fixa de cada bot padrão; bots criados na tela sentam na sala de reunião */
-export const ROOM_OF: Record<string, string> = {
-  gestao: "dir", comercial: "com", financeiro: "fin", fiscal: "fin", rh: "rh", operacao: "ope", suprimentos: "alm", treinamentos: "tre", marketing: "est",
-};
+/** sala fixa de cada bot padrão; os criados na tela ganham sala no anexo (ou sentam na reunião) */
+export const ROOM_OF = BOT_ROOM;
 /** sala com duas mesas lado a lado: deslocamento (x) de cada bot a partir do meio */
 const SEAT_DX: Record<string, number> = { financeiro: -0.95, fiscal: 0.95 };
 const TWO_DESKS: Record<string, string[]> = { fin: ["financeiro", "fiscal"] };
 const DESK_ROOMS = ["dir", "com", "fin", "rh", "ope", "alm", "tre", "est"];
 
-const ROOMS: Room[] = ([
+const BASE_ROOMS: Room[] = ([
   { k: "dir", n: "Diretoria", x: [-10, -6], z: [-6, -2.4], row: 1 },
   { k: "com", n: "Comercial", x: [-6, -2], z: [-6, -2.4], row: 1 },
   { k: "fin", n: "Financeiro e fiscal", x: [-2, 2], z: [-6, -2.4], row: 1 },
@@ -95,7 +83,16 @@ const ROOMS: Room[] = ([
   { k: "sua", n: "Sua sala", x: [-2, 6], z: [3.6, 6.6], row: 3 },
   { k: "age", n: "Agenda", x: [6, 10], z: [3.6, 6.6], row: 3 },
 ] as Omit<Room, "cx" | "cz">[]).map((r) => ({ ...r, cx: (r.x[0] + r.x[1]) / 2, cz: (r.z[0] + r.z[1]) / 2 }));
-const RM: Record<string, Room> = Object.fromEntries(ROOMS.map((r) => [r.k, r]));
+/** anexo à direita do prédio: colunas de 4 de largura, duas salas por coluna (fileiras 1 e 2) */
+const ANNEX_W = 4;
+const annexKey = (id: number) => `bot:${id}`;
+const annexCols = (n: number) => Math.ceil(Math.min(n, ANNEX_MAX) / 2);
+const annexRoom = (i: number, name: string, id: number): Room => {
+  const col = Math.floor(i / 2), row = (i % 2) + 1 as 1 | 2;
+  const x: [number, number] = [10 + col * ANNEX_W, 10 + (col + 1) * ANNEX_W];
+  const z: [number, number] = row === 1 ? [-6, -2.4] : [-1.2, 2.4];
+  return { k: annexKey(id), n: name, x, z, row, cx: (x[0] + x[1]) / 2, cz: (z[0] + z[1]) / 2 };
+};
 const ZONE: Record<string, string> = {
   dir: "#c0563f", com: "#149E5E", fin: "#3A84EE", rh: "#d94f8a", copa: "#e0a01c", ope: "#F0861A", alm: "#7f8a94",
   reu: "#3A84EE", tre: "#149E5E", est: "#8a5cf6", rec: "#e0a01c", sua: "#149E5E", age: "#149E5E",
@@ -112,7 +109,15 @@ const EYES_OF: Record<ActKind, BotStatus> = { idle: "disponivel", read: "trabalh
 
 const wrapA = (a: number) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 
-export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Office | null {
+export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers, annex: AnnexRoom[] = []): Office | null {
+  // salas do anexo (bots criados na tela com sala própria) e o quanto o prédio cresce para a direita
+  const ANNEX = annex.slice(0, ANNEX_MAX);
+  const XR = annexCols(ANNEX.length) * ANNEX_W;
+  const ANNEX_ROOMS = ANNEX.map((item, i) => annexRoom(i, item.name, item.id));
+  const ROOMS: Room[] = [...BASE_ROOMS, ...ANNEX_ROOMS];
+  const RM: Record<string, Room> = Object.fromEntries(ROOMS.map((r) => [r.k, r]));
+  const annexColor = new Map(ANNEX.map((item) => [annexKey(item.id), faceLayers(item.look).color]));
+  const zone = (k: string) => ZONE[k] ?? annexColor.get(k) ?? "#149E5E";
   let R: THREE.WebGLRenderer;
   try {
     R = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -148,7 +153,7 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     asp = WW() / HH();
     cam.updateMatrixWorld();
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const x of [-10.5, 10.5]) for (const y of [0, 2.7]) for (const z of [-6.3, 6.9]) {
+    for (const x of [-10.5, 10.5 + XR]) for (const y of [0, 2.7]) for (const z of [-6.3, 6.9]) {
       corner.set(x, y, z).applyMatrix4(cam.matrixWorldInverse);
       minX = Math.min(minX, corner.x); maxX = Math.max(maxX, corner.x);
       minY = Math.min(minY, corner.y); maxY = Math.max(maxY, corner.y);
@@ -239,15 +244,15 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
   const X0 = (r: Room) => r.x[0], X1 = (r: Room) => r.x[1], Z0 = (r: Room) => r.z[0], Z1 = (r: Room) => r.z[1];
 
   // ------------------------------------------------ chão, salas e paredes
-  const floorTex = (text: string) => {
+  const floorTex = (text: string, gold = false) => {
     const c = document.createElement("canvas");
     c.width = 512; c.height = 96;
     const x = c.getContext("2d")!;
     x.font = "700 40px system-ui,sans-serif";
-    const w = x.measureText(text).width + 44;
-    x.fillStyle = "rgba(255,255,255,.92)"; x.strokeStyle = "#e2d9c8"; x.lineWidth = 3;
+    const w = Math.min(500, x.measureText(text).width + 44);
+    x.fillStyle = gold ? "rgba(43,30,18,.94)" : "rgba(255,255,255,.92)"; x.strokeStyle = gold ? "#d4af37" : "#e2d9c8"; x.lineWidth = gold ? 5 : 3;
     x.beginPath(); x.roundRect(4, 10, w, 72, 18); x.fill(); x.stroke();
-    x.fillStyle = "#4a4740"; x.fillText(text, 26, 61);
+    x.fillStyle = gold ? "#f3d27a" : "#4a4740"; x.fillText(text, 26, 61, 460);
     const t = new THREE.CanvasTexture(c);
     t.anisotropy = 8;
     return t;
@@ -256,32 +261,41 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     x.fillStyle = "#6d727a"; x.fillRect(0, 0, w, h);
     for (let i = 0; i < 3000; i++) { x.fillStyle = ["#666b73", "#757a82", "#61666d"][i % 3]; x.fillRect((i * 97) % 256, (i * 57 + (i >> 4)) % 256, 2, 2); }
   }, 24, 18);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), TM(asphT));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.26; ground.receiveShadow = true;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80 + XR * 2, 60), TM(asphT));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(XR / 2, -0.26, 0); ground.receiveShadow = true;
   S.add(ground);
-  box(21.2, 0.3, 13.6, 0xffffff, 0, -0.25, 0.3);
-  box(20.6, 0.2, 13, TM(tileT("#eceae4", "#dedad1", 4, 10, 6)), 0, -0.1, 0.3);
+  box(21.2 + XR, 0.3, 13.6, 0xffffff, XR / 2, -0.25, 0.3);
+  box(20.6 + XR, 0.2, 13, TM(tileT("#eceae4", "#dedad1", 4, 10 + XR / 2, 6)), XR / 2, -0.1, 0.3);
   const FLO: Record<string, THREE.Material> = {
-    dir: TM(woodT("#c99a6b", 2, 2)), com: TM(woodT("#dfb98c", 2, 2)), fin: TM(tileT("#f2f4f6", "#dfe3e8", 4, 2, 2)), rh: TM(woodT("#d9b088", 2, 2)),
+    dir: TM(woodT("#7a4a2e", 2, 2)), com: TM(woodT("#dfb98c", 2, 2)), fin: TM(tileT("#f2f4f6", "#dfe3e8", 4, 2, 2)), rh: TM(woodT("#d9b088", 2, 2)),
     copa: TM(checkT("#f5ecdc", "#e6d7bd", 4, 4)), ope: TM(woodT("#cfa274", 2, 2)), alm: TM(tileT("#dfe1e3", "#c9cdd1", 3, 2, 2)), reu: TM(carpetT("#4f78b5", "#5b85c2", 3, 3)),
     tre: TM(woodT("#e2c095", 2, 2)), est: TM(carpetT("#7a64b8", "#8670c4", 3, 3)), rec: TM(tileT("#f6efe2", "#e7dcc7", 4, 4, 3)), sua: TM(woodT("#d3a676", 4, 3)),
     age: TM(carpetT("#5aa37a", "#66b086", 3, 3)),
   };
+  // piso das salas do anexo: carpete no tom do rosto do bot
+  ANNEX_ROOMS.forEach((r) => {
+    const c = new THREE.Color(zone(r.k));
+    FLO[r.k] = TM(carpetT(`#${c.clone().lerp(new THREE.Color(0xffffff), 0.55).getHexString()}`, `#${c.clone().lerp(new THREE.Color(0xffffff), 0.42).getHexString()}`, 3, 3));
+  });
   ROOMS.forEach((r) => {
     const w = r.x[1] - r.x[0], d = r.z[1] - r.z[0];
     box(w - 0.06, 0.02, d - 0.06, FLO[r.k], r.cx, 0.01, r.cz);
-    const zm = M(new THREE.Color(ZONE[r.k]).getHex(), { roughness: 0.6 });
-    ([[w - 0.5, 0.05, r.cx, r.z[0] + 0.25], [w - 0.5, 0.05, r.cx, r.z[1] - 0.25], [0.05, d - 0.5, r.x[0] + 0.25, r.cz], [0.05, d - 0.5, r.x[1] - 0.25, r.cz]] as const)
+    // diretoria: friso dourado mais largo (a sala do diretor se destaca)
+    const gold = r.k === "dir";
+    const zm = gold ? M(0xd4af37, { roughness: 0.3, metalness: 0.6 }) : M(new THREE.Color(zone(r.k)).getHex(), { roughness: 0.6 });
+    const t = gold ? 0.1 : 0.05;
+    ([[w - 0.5, t, r.cx, r.z[0] + 0.25], [w - 0.5, t, r.cx, r.z[1] - 0.25], [t, d - 0.5, r.x[0] + 0.25, r.cz], [t, d - 0.5, r.x[1] - 0.25, r.cz]] as const)
       .forEach(([a, b, x, z]) => box(a, 0.012, b, zm, x, 0.03, z));
-    const lab = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.49), new THREE.MeshBasicMaterial({ map: floorTex(r.n), transparent: true, depthWrite: false }));
+    const lab = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.49), new THREE.MeshBasicMaterial({ map: floorTex(r.n, gold), transparent: true, depthWrite: false }));
     lab.rotation.x = -Math.PI / 2;
     lab.position.set(r.x[0] + 1.6, 0.04, r.z[1] - 0.52);
     S.add(lab);
   });
-  box(20.6, 2.6, 0.2, WALL, 0, 1.3, -6.1); box(0.2, 2.6, 13, WALL, -10.3, 1.3, 0.3);
-  box(20.6, 0.18, 0.24, 0xc9a27a, 0, 0.09, -6.0); box(0.24, 0.18, 13, 0xc9a27a, -10.2, 0.09, 0.3);
+  box(20.6 + XR, 2.6, 0.2, WALL, XR / 2, 1.3, -6.1); box(0.2, 2.6, 13, WALL, -10.3, 1.3, 0.3);
+  box(20.6 + XR, 0.18, 0.24, 0xc9a27a, XR / 2, 0.09, -6.0); box(0.24, 0.18, 13, 0xc9a27a, -10.2, 0.09, 0.3);
   const SKY = M(0xbfe6f7, { roughness: 0.1, metalness: 0.1, emissive: 0x5a8fa8, emissiveIntensity: 0.25 });
-  [-8, -4, 4, 8].forEach((x) => { box(1.9, 1.1, 0.05, 0xffffff, x, 1.75, -5.99); box(1.75, 0.95, 0.05, SKY, x, 1.75, -5.96); box(0.05, 0.95, 0.06, 0xffffff, x, 1.75, -5.94); });
+  // janelas do fundo (na diretoria, no lugar da janela, a placa dourada e um quadro grande); o anexo também ganha
+  [-4, 4, 8, ...ANNEX_ROOMS.filter((r) => r.row === 1).map((r) => r.cx)].forEach((x) => { box(1.9, 1.1, 0.05, 0xffffff, x, 1.75, -5.99); box(1.75, 0.95, 0.05, SKY, x, 1.75, -5.96); box(0.05, 0.95, 0.06, 0xffffff, x, 1.75, -5.94); });
   [-4, -0.3, 3.5].forEach((z) => { box(0.05, 1.1, 1.9, 0xffffff, -10.19, 1.75, z); box(0.05, 0.95, 1.75, SKY, -10.16, 1.75, z); });
   const art = (x: number, y: number, z: number, c1: string, c2: string) => {
     const g = new THREE.Group(); g.position.set(x, y, z); S.add(g);
@@ -314,8 +328,10 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     const [a, b] = r.x, [c, d] = r.z;
     if (r.row !== 1) edge(a, c, b, c, r.k === "reu" ? 2 : r.row === 3 ? r.cx - a : null);
     edge(a, d, b, d, r.row === 3 ? (r.k === "rec" ? 0.7 : null) : r.cx - a);
-    if (a > -10) edge(a, c, a, d);
-    if (b < 10) edge(b, c, b, d);
+    // a parede da esquerda de uma sala do anexo é a da direita da vizinha (já desenhada)
+    if (a > -10 && !r.k.startsWith("bot:")) edge(a, c, a, d);
+    // a borda da direita fica aberta (de onde a câmera olha); com anexo, as salas da ponta ganham vidro
+    if (b < 10 + XR && (b !== 10 || ANNEX_ROOMS.some((o) => o.row === r.row))) edge(b, c, b, d);
   });
 
   // ------------------------------------------------ móveis e decoração
@@ -405,12 +421,47 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
 
   // mesas das salas dos bots (a cadeira na cor da área)
   DESK_ROOMS.forEach((k) => {
+    if (k === "dir") return; // a diretoria tem mesa própria (abaixo)
     const r = RM[k], c = new THREE.Color(ZONE[k]).getHex();
     const pair = TWO_DESKS[k];
     if (!pair) { desk(r.cx, r.cz - 1.0); chair(r.cx, r.cz + 0.5, c); return; }
     pair.forEach((key) => { desk(r.cx + SEAT_DX[key], r.cz - 1.0, 1.3); chair(r.cx + SEAT_DX[key], r.cz + 0.5, c); });
   });
-  { const r = RM.dir; shelf(X0(r) + 0.22, r.cz - 0.2, 1.6, Math.PI / 2); rug(r.cx, r.cz + 0.45, 2.3, 1.5, "#b5493a", "#e7b98a"); plant(X1(r) - 0.4, Z0(r) + 0.4, 1.1); lamp(X0(r) + 0.4, Z1(r) - 0.95); }
+  // diretoria (Geraldo): mesa executiva escura, poltrona de couro de encosto alto, placa dourada,
+  // estante, troféu, poltronas de visita e tapete vinho com borda dourada
+  {
+    const r = RM.dir, x = r.cx, z = r.cz - 1.0;
+    const DARK = M(0x5a3520, { roughness: 0.5 }), GOLD = M(0xd4af37, { roughness: 0.3, metalness: 0.7 }), LEATHER = M(0x2b1d16, { roughness: 0.55 });
+    rug(x, r.cz + 0.35, 3.0, 1.9, "#6e1f2a", "#d4af37");
+    box(2.2, 0.08, 0.95, DARK, x, 0.78, z);
+    box(2.1, 0.66, 0.06, DARK, x, 0.4, z + 0.42);
+    box(0.08, 0.72, 0.9, DARK, x - 1.04, 0.37, z); box(0.08, 0.72, 0.9, DARK, x + 1.04, 0.37, z);
+    box(1.9, 0.02, 0.06, GOLD, x, 0.6, z + 0.46);
+    box(0.7, 0.42, 0.04, 0x2b2d31, x + 0.45, 1.14, z - 0.28);
+    box(0.64, 0.36, 0.01, M(0x7ec3f0, { emissive: 0x3b7fb0, emissiveIntensity: 0.35 }), x + 0.45, 1.14, z - 0.257);
+    box(0.08, 0.18, 0.08, 0x2b2d31, x + 0.45, 0.9, z - 0.28);
+    box(0.36, 0.06, 0.08, GOLD, x - 0.55, 0.85, z + 0.3); // plaquinha na mesa
+    cyl(0.07, 0.09, 0.05, GOLD, x - 0.8, 0.85, z - 0.15, 12); sph(0.09, GOLD, x - 0.8, 1.02, z - 0.15, 1, 1.3, 1); // troféu
+    cyl(0.32, 0.32, 0.1, LEATHER, x, 0.76, r.cz + 0.5); box(0.58, 0.75, 0.1, LEATHER, x, 1.15, r.cz + 0.24);
+    cyl(0.04, 0.04, 0.66, 0x666666, x, 0.37, r.cz + 0.5, 8); cyl(0.26, 0.26, 0.03, GOLD, x, 0.03, r.cz + 0.5, 10);
+    shelf(X0(r) + 0.22, r.cz - 0.2, 1.6, Math.PI / 2);
+    armchair(X1(r) - 0.6, r.cz + 0.75, 0x6e1f2a, -Math.PI / 2);
+    plant(X1(r) - 0.4, Z0(r) + 0.4, 1.2); lamp(X0(r) + 0.4, Z1(r) - 0.95);
+    // placa dourada na parede do fundo
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: floorTex("Diretoria", true), transparent: true }));
+    plaque.position.set(x, 2.25, Z0(r) + 0.03);
+    S.add(plaque);
+    box(1.95, 0.04, 0.04, GOLD, x, 2.04, Z0(r) + 0.03);
+    // quadro grande de moldura dourada
+    box(1.25, 0.72, 0.05, GOLD, x - 0.2, 1.55, Z0(r) + 0.04);
+    box(1.13, 0.6, 0.02, TM(ctex(128, 72, (c) => { const g = c.createLinearGradient(0, 0, 128, 72); g.addColorStop(0, "#1f4e5f"); g.addColorStop(1, "#c98b3a"); c.fillStyle = g; c.fillRect(0, 0, 128, 72); c.fillStyle = "#f3d27a"; c.beginPath(); c.arc(92, 24, 10, 0, 7); c.fill(); c.fillStyle = "#123"; c.beginPath(); c.moveTo(0, 72); c.lineTo(40, 34); c.lineTo(70, 56); c.lineTo(96, 40); c.lineTo(128, 72); c.fill(); })), x - 0.2, 1.55, Z0(r) + 0.075);
+  }
+  // salas do anexo: mesa, cadeira na cor do bot, planta e estante
+  ANNEX_ROOMS.forEach((r) => {
+    const c = new THREE.Color(zone(r.k)).getHex();
+    desk(r.cx, r.cz - 1.0); chair(r.cx, r.cz + 0.5, c);
+    plant(X1(r) - 0.4, Z0(r) + 0.4, 1); shelf(X1(r) - 0.22, r.cz + 0.3, 1.2, -Math.PI / 2, 1.2); fern(X0(r) + 0.45, Z1(r) - 0.5);
+  });
   { const r = RM.com; plant(X0(r) + 0.4, Z0(r) + 0.4); table(X1(r) - 0.7, r.cz + 0.5, 0.36); stool(X1(r) - 0.7, r.cz + 1.0, 0x149e5e); stool(X1(r) - 1.15, r.cz + 0.3, 0x149e5e); box(0.05, 0.7, 1.0, 0xffffff, X1(r) - 0.04, 1.05, r.cz - 0.6); fern(X0(r) + 0.4, r.cz + 0.7); }
   // cofre no canto da frente (o fundo tem as duas mesas: financeiro e fiscal)
   { const r = RM.fin; box(0.9, 0.75, 0.8, 0x55595e, X1(r) - 0.55, 0.38, Z1(r) - 0.55); cyl(0.1, 0.1, 0.05, 0xc8a24a, X1(r) - 0.55, 0.45, Z1(r) - 0.13); box(0.5, 1.1, 0.55, 0xcfd5db, X0(r) + 0.35, 0.55, r.cz - 0.4); box(0.5, 1.1, 0.55, 0xcfd5db, X0(r) + 0.35, 0.55, r.cz + 0.2); plant(X0(r) + 0.4, Z1(r) - 0.95, 0.9); }
@@ -476,12 +527,13 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
 
   // ------------------------------------------------ cidade em volta (discreta)
   const walk = (x0: number, x1: number, z0: number, z1: number) => box(x1 - x0, 0.14, z1 - z0, TM(tileT("#dcd8d0", "#c8c3b9", 4, Math.max(1, (x1 - x0) / 2), Math.max(1, (z1 - z0) / 2))), (x0 + x1) / 2, -0.19, (z0 + z1) / 2);
-  walk(-12.2, 12.2, -8.3, 8.9);
-  walk(-34, 34, -34, -12.3); walk(-34, 34, 12.9, 34); walk(-34, -16.2, -12.3, 12.9); walk(16.2, 34, -12.3, 12.9);
+  // com anexo, tudo que fica à direita do prédio (calçada, rua, prédios) anda XR para a direita
+  walk(-12.2, 12.2 + XR, -8.3, 8.9);
+  walk(-34, 34 + XR, -34, -12.3); walk(-34, 34 + XR, 12.9, 34); walk(-34, -16.2, -12.3, 12.9); walk(16.2 + XR, 34 + XR, -12.3, 12.9);
   const WH = M(0xf4f4f4, { roughness: 0.6 });
-  for (let x = -16; x <= 16; x += 1.5) { box(0.75, 0.02, 0.12, WH, x, -0.25, -10.3); box(0.75, 0.02, 0.12, WH, x, -0.25, 10.9); }
-  for (let z = -12; z <= 12.6; z += 1.5) { box(0.12, 0.02, 0.75, WH, -14.2, -0.25, z); box(0.12, 0.02, 0.75, WH, 14.2, -0.25, z); }
-  for (let k = 0; k < 6; k++) { box(1.8, 0.02, 0.36, WH, -9.3, -0.245, 9.3 + k * 0.66); box(1.8, 0.02, 0.36, WH, 4, -0.245, -8.7 - k * 0.66); box(0.36, 0.02, 1.8, WH, 12.6 + k * 0.66, -0.245, -2); }
+  for (let x = -16; x <= 16 + XR; x += 1.5) { box(0.75, 0.02, 0.12, WH, x, -0.25, -10.3); box(0.75, 0.02, 0.12, WH, x, -0.25, 10.9); }
+  for (let z = -12; z <= 12.6; z += 1.5) { box(0.12, 0.02, 0.75, WH, -14.2, -0.25, z); box(0.12, 0.02, 0.75, WH, 14.2 + XR, -0.25, z); }
+  for (let k = 0; k < 6; k++) { box(1.8, 0.02, 0.36, WH, -9.3, -0.245, 9.3 + k * 0.66); box(1.8, 0.02, 0.36, WH, 4, -0.245, -8.7 - k * 0.66); box(0.36, 0.02, 1.8, WH, 12.6 + XR + k * 0.66, -0.245, -2); }
   const bTex = (wall: string, rx: number, ry: number, seed: number) => {
     const c = document.createElement("canvas");
     const W = Math.max(1, Math.round(rx)), Hh = Math.max(1, Math.round(ry));
@@ -518,19 +570,22 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
   // celular: sem prédios, árvores e postes em volta (mais leve)
   const lite = wrap.clientWidth > 0 && wrap.clientWidth < 640;
   const PAL = ["#efe2c8", "#cfdceb", "#f2cdb0", "#d9e8d2", "#e5d6ea", "#f5e6b8", "#d3dfe9", "#efcac3", "#e0d9cc", "#c9e3e0"];
-  if (!lite) ([[-21, 4, 6.5], [-16.6, 4.2, 4.6], [-12.2, 4.2, 7.5], [-7.8, 4.2, 3.8], [-3.3, 4.4, 5.8], [1.3, 4.4, 4.2], [5.8, 4.2, 6.8], [10.2, 4.2, 3.9], [14.6, 4.2, 5.2], [19, 4.2, 4.4], [23.4, 4.2, 6]] as const)
-    .forEach(([x, w, h], i) => bldg(x, -15.5, w, 4.4, h, PAL[i % 10], "z"));
+  const backRow: Array<readonly [number, number, number]> = [[-21, 4, 6.5], [-16.6, 4.2, 4.6], [-12.2, 4.2, 7.5], [-7.8, 4.2, 3.8], [-3.3, 4.4, 5.8], [1.3, 4.4, 4.2], [5.8, 4.2, 6.8], [10.2, 4.2, 3.9], [14.6, 4.2, 5.2], [19, 4.2, 4.4], [23.4, 4.2, 6]];
+  for (let x = 27.8; x < 23.4 + XR + 1; x += 4.4) backRow.push([x, 4.2, 4 + ((x * 7) % 3)]);
+  if (!lite) backRow.forEach(([x, w, h], i) => bldg(x, -15.5, w, 4.4, h, PAL[i % 10], "z"));
   if (!lite) ([[-9.6, 5], [-5.4, 3.6], [-1.2, 6], [3, 4], [7.2, 5.2], [11.2, 3.2]] as const).forEach(([z, h], i) => bldg(-19.4, z, 4.2, 3.9, h, PAL[(i + 3) % 10], "x"));
-  if (!lite) ([[-9.6, 4.4], [-5.4, 5.6], [-1.2, 3.4], [3, 4.8], [7.2, 3.6], [11.2, 5]] as const).forEach(([z, h], i) => bldg(19.4, z, 4.2, 3.9, h, PAL[(i + 6) % 10], "-x"));
+  if (!lite) ([[-9.6, 4.4], [-5.4, 5.6], [-1.2, 3.4], [3, 4.8], [7.2, 3.6], [11.2, 5]] as const).forEach(([z, h], i) => bldg(19.4 + XR, z, 4.2, 3.9, h, PAL[(i + 6) % 10], "-x"));
   const sTree = (x: number, z: number) => { box(0.7, 0.28, 0.7, 0xbdb6a9, x, -0.0, z); box(0.6, 0.05, 0.6, 0x6a4a33, x, 0.14, z); tree(x, z, 0.62); };
-  if (!lite) ([[-6, 8.2], [-1.5, 8.2], [8, 8.2], [10.8, 8.2], [-11.5, -5], [-11.5, 0], [-11.5, 5], [11.5, -5], [11.5, 0], [11.5, 4.6], [-8, -7.6], [-1, -7.6], [6, -7.6], [10.5, -7.6]] as const).forEach(([x, z]) => sTree(x, z));
-  if (!lite) ([[-15.5, -11.5], [15.5, -11.5], [-15.5, 13.2], [15.5, 13.2], [-17, -6], [17, 6], [-17, 6], [17, -6], [0, -13], [8, 14], [-6, 14], [-9, -13], [9, -13]] as const).forEach(([x, z]) => sTree(x, z));
+  if (!lite) ([[-6, 8.2], [-1.5, 8.2], [8, 8.2], [10.8, 8.2], [-11.5, -5], [-11.5, 0], [-11.5, 5], [11.5 + XR, -5], [11.5 + XR, 0], [11.5 + XR, 4.6], [-8, -7.6], [-1, -7.6], [6, -7.6], [10.5, -7.6]] as const).forEach(([x, z]) => sTree(x, z));
+  if (!lite) ([[-15.5, -11.5], [15.5 + XR, -11.5], [-15.5, 13.2], [15.5 + XR, 13.2], [-17, -6], [17 + XR, 6], [-17, 6], [17 + XR, -6], [0, -13], [8, 14], [-6, 14], [-9, -13], [9, -13]] as const).forEach(([x, z]) => sTree(x, z));
+  // anexo: a fileira da frente (sem sala) vira um jardinzinho
+  if (XR) for (let c = 0; c < XR / ANNEX_W; c++) { const x = 12 + c * ANNEX_W; bush(x - 0.9, 5.4, 0.9); bush(x + 0.9, 5.6, 0.8, 0xf5c518); bench(x, 4.6, 0); }
   const sLamp = (x: number, z: number, dx: number, dz: number) => {
     cyl(0.05, 0.07, 2.3, 0x3a3f45, x, 1.0, z, 8);
     box(Math.abs(dx) * 0.6 + 0.06, 0.05, Math.abs(dz) * 0.6 + 0.06, 0x3a3f45, x + dx * 0.3, 2.15, z + dz * 0.3);
     sph(0.1, M(0xfff3d6, { emissive: 0xffe0a0, emissiveIntensity: 0.9 }), x + dx * 0.6, 2.08, z + dz * 0.6, 1.2, 0.6, 1.2);
   };
-  if (!lite) ([[-11.8, 8.5, 0, 1], [11.8, 8.5, 0, 1], [-11.8, -8, 0, -1], [0, -8, 0, -1], [11.8, -8, 0, -1], [-11.9, -2.5, -1, 0], [11.9, 2.5, 1, 0]] as const).forEach(([x, z, dx, dz]) => sLamp(x, z, dx, dz));
+  if (!lite) ([[-11.8, 8.5, 0, 1], [11.8 + XR, 8.5, 0, 1], [-11.8, -8, 0, -1], [0, -8, 0, -1], [11.8 + XR, -8, 0, -1], [-11.9, -2.5, -1, 0], [11.9 + XR, 2.5, 1, 0]] as const).forEach(([x, z, dx, dz]) => sLamp(x, z, dx, dz));
   {
     const x = -4.5, z = -7.9;
     box(2, 0.06, 0.7, 0x2f3337, x, 2, z); box(2, 1.6, 0.04, M(0xcdeefa, { transparent: true, opacity: 0.45 }), x, 1.1, z + 0.3);
@@ -550,11 +605,11 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     S.add(g);
     return g;
   };
-  ([[0, 9.55, 0], [-3.2, 9.55, 0], [12.9, -4.5, Math.PI / 2], [12.9, 4, Math.PI / 2], [-12.9, 2, Math.PI / 2], [6, -9.05, 0]] as const).forEach(([x, z, r], i) => {
+  ([[0, 9.55, 0], [-3.2, 9.55, 0], [12.9 + XR, -4.5, Math.PI / 2], [12.9 + XR, 4, Math.PI / 2], [-12.9, 2, Math.PI / 2], [6, -9.05, 0]] as const).forEach(([x, z, r], i) => {
     const g = car([0xe5473a, 0xf4f4f4, 0x3a84ee, 0xf5c518, 0x2f3337, 0x149e5e][i], true);
     g.position.x = x; g.position.z = z; g.rotation.y = r;
   });
-  const LOOP = { x0: -13.5, x1: 13.5, z0: -10.9, z1: 11.5 };
+  const LOOP = { x0: -13.5, x1: 13.5 + XR, z0: -10.9, z1: 11.5 };
   const PER = 2 * (LOOP.x1 - LOOP.x0 + (LOOP.z1 - LOOP.z0));
   const loopPos = (s0: number): [number, number, number] => {
     let s = ((s0 % PER) + PER) % PER;
@@ -589,7 +644,7 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
   };
   /** vidro fosco + cadeado nas salas fixas de bots que a pessoa não pode usar */
   const frosts: Record<string, THREE.Object3D[]> = {};
-  DESK_ROOMS.forEach((k) => {
+  [...DESK_ROOMS, ...ANNEX_ROOMS.map((r) => r.k)].forEach((k) => {
     const r = RM[k];
     const frost = new THREE.Mesh(new THREE.BoxGeometry(r.x[1] - r.x[0] - 0.04, 1.9, r.z[1] - r.z[0] - 0.04), new THREE.MeshStandardMaterial({ color: 0xf2f4f5, transparent: true, opacity: 0.86, roughness: 1 }));
     frost.position.set(r.cx, 0.95, r.cz);
@@ -737,12 +792,10 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     hit: THREE.Mesh;
     bubble: THREE.Sprite;
     bubbleUntil: number;
-    /** missão: -1 = indo; >0 = hora de voltar (depois de chegar e "pegar" o arquivo) */
-    errandAt: number;
     path: P2[];
     seated: boolean;
     seatAtEnd: boolean;
-    where: "home" | "queue" | "break" | "errand" | "post";
+    where: "home" | "queue" | "post" | "visit" | "meeting";
     spot: number;
     t0: number;
     jump: number;
@@ -752,8 +805,10 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
   const actors = new Map<number, Actor>();
   const meetSeats = new Map<number, number>(); // botId → índice do lugar na reunião
 
+  /** sala do bot: a fixa dos padrão ou a do anexo dos criados na tela (nula = senta na reunião) */
+  const roomOfBot = (spec: Pick<OfficeBot, "id" | "key">) => ROOM_OF[spec.key] ?? (RM[annexKey(spec.id)] ? annexKey(spec.id) : null);
   const homeOf = (spec: OfficeBot): { room: string; pos: THREE.Vector3 } | null => {
-    const fixed = ROOM_OF[spec.key];
+    const fixed = roomOfBot(spec);
     if (fixed) { const r = RM[fixed]; return { room: fixed, pos: new THREE.Vector3(r.cx + (SEAT_DX[spec.key] ?? 0), 0.8, r.cz + 0.5) }; }
     let seat = meetSeats.get(spec.id);
     if (seat == null) {
@@ -834,7 +889,7 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     bubble.renderOrder = 3;
     g.add(bubble);
     return {
-      spec, homeRoom: home.room, home: home.pos, room: home.room, g, fig, eyes, eyeMat, eyeKey: null, layers, blob, lab, tag, prop, mats, silMats, color, hit, bubble, bubbleUntil: 0, errandAt: 0,
+      spec, homeRoom: home.room, home: home.pos, room: home.room, g, fig, eyes, eyeMat, eyeKey: null, layers, blob, lab, tag, prop, mats, silMats, color, hit, bubble, bubbleUntil: 0,
       path: [], seated: true, seatAtEnd: true, where: "home", spot: -1, t0: Math.random() * 9, jump: 0, labKey: "", eyeY: eyes.position.y,
     };
   };
@@ -903,7 +958,39 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
   };
   const goHome = (a: Actor) => { a.where = "home"; goTo(a, a.homeRoom, { x: a.home.x, z: a.home.z }, true); };
 
-  /** onde o bot deve estar: na fila da Sua sala, no café (enfeite, só parado) ou na mesa */
+  /**
+   * Conversas entre bots (pedir_ao_colega / passar_para_colega). Com um colega,
+   * quem pede vai até a mesa dele; com dois ou mais na mesma hora, todos vão
+   * para a sala de reunião. Acaba quando quem pediu termina (fica parado).
+   */
+  interface Talk { peers: Set<number>; minUntil: number; maxUntil: number; handoff: boolean }
+  const talks = new Map<number, Talk>(); // quem pediu → conversa
+  const nowS = () => performance.now() / 1000;
+  const meetingOf = (id: number) => {
+    for (const [owner, talk] of talks) if (talk.peers.size >= 2 && (owner === id || talk.peers.has(id))) return owner;
+    return null;
+  };
+  /** lugares na reunião: as cadeiras livres (as dos bots que moram lá ficam com eles); faltando, em pé em volta */
+  const meetSpot = (id: number): P2 => {
+    const r = RM.reu;
+    const owner = meetingOf(id);
+    const talk = owner != null ? talks.get(owner) : null;
+    const members = talk ? [owner!, ...[...talk.peers].sort((a, b) => a - b)] : [id];
+    const used = new Set(meetSeats.values());
+    const free = MEET_ANGLES.map((_, i) => i).filter((i) => !used.has(i));
+    const n = members.indexOf(id);
+    if (n >= 0 && n < free.length) { const a = MEET_ANGLES[free[n]]; return { x: r.cx + Math.cos(a) * 1.35, z: r.cz + Math.sin(a) * 1.25 }; }
+    const a = 0.9 + Math.max(0, n) * 0.85;
+    return { x: r.cx + Math.cos(a) * 1.7, z: r.cz + Math.sin(a) * 1.45 };
+  };
+  /** em pé ao lado da cadeira do colega (à direita: a câmera olha da direita, assim ninguém tapa o rosto de ninguém) */
+  const besideDesk = (peer: Actor, n: number): P2 => {
+    const r = RM[peer.homeRoom];
+    const x = peer.home.x + 0.92 + n * 0.6;
+    return { x: Math.min(x, r.x[1] - 0.35), z: Math.min(peer.home.z + 0.3 + n * 0.25, r.z[1] - 0.3) };
+  };
+
+  /** onde o bot deve estar: na fila da Sua sala, no balcão, numa conversa com colega ou na mesa */
   const settle = (a: Actor) => {
     const s = a.spec;
     if (s.allowed && s.queue != null) {
@@ -913,8 +1000,6 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
       goTo(a, "sua", { x: sp[0], z: sp[1] }, false);
       return;
     }
-    // missão em andamento (passo real): termina sozinha no laço, quando volta do arquivo
-    if (a.where === "errand" && s.allowed) return;
     if (s.allowed && s.post === "reception") {
       const used = new Set([...actors.values()].filter((o) => o !== a && o.where === "post").map((o) => o.spot));
       const seat = a.where === "post" && a.spot >= 0 ? a.spot : POSTS.findIndex((_, i) => !used.has(i));
@@ -925,40 +1010,56 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
         return;
       }
     }
-    if (a.where === "break" && s.allowed && s.kind === "idle") return;
+    // reunião (quem pediu ou colega chamado): na mesa redonda
+    if (meetingOf(s.id) != null) {
+      a.where = "meeting";
+      a.spot = -1;
+      goTo(a, "reu", meetSpot(s.id), false);
+      return;
+    }
+    // um colega só: quem pediu vai até a mesa dele
+    const talk = talks.get(s.id);
+    if (talk && talk.peers.size === 1) {
+      const peer = actors.get([...talk.peers][0]);
+      if (peer) {
+        const visitors = [...talks.entries()].filter(([, t]) => t.peers.size === 1 && t.peers.has(peer.spec.id)).map(([id]) => id).sort((x, y) => x - y);
+        a.where = "visit";
+        a.spot = -1;
+        goTo(a, peer.homeRoom, besideDesk(peer, Math.max(0, visitors.indexOf(s.id))), false);
+        return;
+      }
+    }
     a.spot = -1;
     goHome(a);
   };
+  const settleAll = () => actors.forEach((a) => settle(a));
 
-  /** passo real: vai até o arquivo da área da ferramenta (ou ao da própria sala) e volta */
-  const errand = (a: Actor, tool: string | null) => {
-    if (!a.spec.allowed || a.spec.queue != null || a.where === "post") return;
-    const target = roomOfTool(tool) ?? a.homeRoom;
-    const r = RM[target];
-    // no financeiro e fiscal o canto da frente tem o cofre: o arquivo é sempre o da parede
-    const dest = target === a.homeRoom || target === "fin" ? { x: r.x[0] + 0.75, z: r.cz - 0.2 } : { x: r.cx + 1.05, z: r.cz + 0.95 };
-    a.where = "errand";
-    a.spot = -1;
-    a.errandAt = -1;
-    goTo(a, target, dest, false);
+  /** conversa acabou (quem pediu terminou ou passou do tempo): todos voltam para a mesa */
+  const endTalk = (owner: number) => {
+    const talk = talks.get(owner);
+    if (!talk) return;
+    talks.delete(owner);
+    settleAll();
   };
 
-  // enfeite: de vez em quando um bot parado vai tomar café na copa e volta
+  /** passo real: só a conversa com um colega tira o bot da mesa (o resto ele faz sentado) */
+  const talkStep = (a: Actor, tool: string | null, colleague: string | null | undefined) => {
+    if (!a.spec.allowed || !colleague || (tool !== "pedir_ao_colega" && tool !== "passar_para_colega")) return;
+    const peer = [...actors.values()].find((o) => o !== a && o.spec.key === colleague);
+    if (!peer) return;
+    const now = nowS();
+    const talk = talks.get(a.spec.id) ?? { peers: new Set<number>(), minUntil: 0, maxUntil: 0, handoff: false };
+    talk.peers.add(peer.spec.id);
+    talk.handoff = tool === "passar_para_colega" && talk.peers.size === 1;
+    // tempo mínimo para a cena fazer sentido (chegar, falar) e um teto, caso o fim não chegue
+    talk.minUntil = Math.max(talk.minUntil, now + (talk.handoff ? 7 : 5));
+    talk.maxUntil = now + 120;
+    talks.set(a.spec.id, talk);
+    settleAll();
+  };
+
   /** atrás do balcão da recepção (bot atendendo cliente das Conversas) */
   const POSTS: P2[] = [{ x: -5.3, z: 3.98 }, { x: -4.4, z: 3.98 }, { x: -3.5, z: 3.98 }];
-  const COFFEE: P2[] = [-0.8, -0.2, 0.4].map((dx) => ({ x: RM.copa.cx + dx, z: RM.copa.cz + 1.25 }));
-  const breakTimer = window.setInterval(() => {
-    if (Math.random() > 0.45) return;
-    const free = [...actors.values()].filter((a) => a.spec.allowed && a.spec.kind === "idle" && a.spec.queue == null && a.where === "home" && !a.path.length);
-    const taken = new Set([...actors.values()].filter((a) => a.where === "break").map((a) => a.spot));
-    const spot = COFFEE.findIndex((_, i) => !taken.has(i));
-    if (!free.length || spot < 0) return;
-    const a = free[Math.floor(Math.random() * free.length)];
-    a.where = "break";
-    a.spot = spot;
-    goTo(a, "copa", COFFEE[spot], false);
-    window.setTimeout(() => { if (a.where === "break" && actors.get(a.spec.id) === a) { a.spot = -1; goHome(a); } }, 9000 + Math.random() * 7000);
-  }, 15000);
 
   // ------------------------------------------------ colegas e visitantes (bonequinhos)
   interface Fig { id: number; kind: "person" | "visitor"; g: THREE.Group; blob: THREE.Mesh; hit: THREE.Mesh; tag: THREE.Sprite; path: P2[]; room: string; spot: number; leaving: boolean; t0: number; key: string }
@@ -1133,13 +1234,17 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
       b.eyes.scale.y = (ts + b.t0 * 3) % 4.2 < 0.12 ? 0.12 : 1;
       b.blob.position.set(p.x, 0.025, p.z);
       b.prop.rotation.y = ANG;
-      // missão: chegou ao arquivo, "pega" e volta para a mesa
-      if (b.where === "errand" && !b.path.length) {
-        if (b.errandAt < 0) b.errandAt = ts + 2.2;
-        else if (ts > b.errandAt) { b.errandAt = 0; goHome(b); }
-      }
       if (b.bubble.visible && ts > b.bubbleUntil) b.bubble.visible = false;
     });
+    // conversa entre bots: termina quando quem pediu fica parado (passado o mínimo) ou no teto
+    if (talks.size) {
+      const now = nowS();
+      for (const [owner, talk] of [...talks]) {
+        const a = actors.get(owner);
+        const idle = !a || !a.spec.allowed || a.spec.kind === "idle" || a.spec.queue != null;
+        if (now > talk.maxUntil || (now > talk.minUntil && (idle || talk.handoff))) endTalk(owner);
+      }
+    }
     figs.forEach((f) => {
       const p = f.g.position;
       let moving = false;
@@ -1163,8 +1268,10 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
       [...actors.values()].forEach((a) => { if (!ids.has(a.spec.id)) removeActor(a); });
       // salas fixas sem acesso ficam foscas; com acesso (ou sem bot ligado), limpas
       // sala de duas mesas: só fica fosca se nenhum dos dois estiver liberado
-      const openRooms = new Set(bots.filter((b) => b.allowed && ROOM_OF[b.key]).map((b) => ROOM_OF[b.key]));
-      const lockedRooms = new Set(bots.filter((b) => !b.allowed && ROOM_OF[b.key] && !openRooms.has(ROOM_OF[b.key])).map((b) => ROOM_OF[b.key]));
+      const openRooms = new Set(bots.filter((b) => b.allowed && roomOfBot(b)).map((b) => roomOfBot(b)!));
+      const lockedRooms = new Set(bots.filter((b) => !b.allowed && roomOfBot(b) && !openRooms.has(roomOfBot(b)!)).map((b) => roomOfBot(b)!));
+      // conversa de quem saiu da lista não segura ninguém
+      for (const [owner, talk] of [...talks]) { [...talk.peers].forEach((id) => { if (!ids.has(id)) talk.peers.delete(id); }); if (!ids.has(owner) || !talk.peers.size) talks.delete(owner); }
       Object.entries(frosts).forEach(([k, objs]) => objs.forEach((o) => { o.visible = lockedRooms.has(k); }));
       bots.forEach((spec) => {
         let a = actors.get(spec.id);
@@ -1181,9 +1288,9 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
       });
       drawPile(pending);
     },
-    step(botId, tool) {
+    step(botId, tool, colleague) {
       const a = actors.get(botId);
-      if (a) errand(a, tool);
+      if (a) talkStep(a, tool, colleague);
     },
     say(botId, text, tone = "info", ms = 5000) {
       const a = actors.get(botId);
@@ -1199,8 +1306,9 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
       if (a) a.jump = 1;
     },
     summon(botId) {
+      // pedido novo: se estava numa conversa já encerrada, volta; nunca interrompe fila, balcão ou reunião
       const a = actors.get(botId);
-      if (a && a.where === "break") { a.spot = -1; goHome(a); }
+      if (a) settle(a);
     },
     setPeople(people) {
       const want = new Map(people.map((person) => [`person:${person.id}`, person]));
@@ -1244,7 +1352,6 @@ export function createOffice(wrap: HTMLElement, handlers: OfficeHandlers): Offic
     },
     dispose() {
       cancelAnimationFrame(frame);
-      window.clearInterval(breakTimer);
       resize.disconnect();
       R.domElement.removeEventListener("click", onClick);
       R.domElement.removeEventListener("mousemove", onMove);

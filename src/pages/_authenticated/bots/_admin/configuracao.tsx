@@ -22,6 +22,7 @@ import { FaceEditor } from "../-shared/face-editor";
 import { PersonalityPicker } from "../-shared/personality-picker";
 import { BOTS_KEY, BUDGET_KEY, BotFull, BotsConfig, BudgetView, CatalogModel, CatalogTool, RISK_COLOR, RISK_ICON, RISK_LABEL, STATUS_KEY, TEAM_KEY, aiApi, brl, dateTimeBr, fxNote } from "../-shared/bots";
 import { PAGE_CATALOG } from "../-shared/pages";
+import { ANNEX_MAX } from "../-office/rooms";
 import api from "@/services/api";
 
 const PAGE_GROUPS = [...new Set(PAGE_CATALOG.map((page) => page.group))];
@@ -470,6 +471,7 @@ function BotEditor({ bot, config, isNew, onCreated, onCancel, onArchived }: { bo
     name: bot.name, persona: bot.persona, role: bot.role, avatar: bot.avatar, description: bot.description, active: bot.active, instructions: bot.instructions, tools: bot.tools,
     provider: bot.provider, model: bot.model, fallbackProvider: bot.fallbackProvider ?? "", fallbackModel: bot.fallbackModel ?? "", shortcuts: bot.shortcuts, pages: bot.pages ?? [],
     economyProvider: bot.economyProvider ?? "", economyModel: bot.economyModel ?? "", economyMode: !!bot.economyMode,
+    office: bot.office ?? { room: "propria" as const, name: null },
   }));
   const budget = useQuery({ queryKey: [BUDGET_KEY], queryFn: () => aiApi.get<BudgetView>("budget") });
   const [versionsOpen, setVersionsOpen] = useState(false);
@@ -478,7 +480,9 @@ function BotEditor({ bot, config, isNew, onCreated, onCancel, onArchived }: { bo
   const done = (title: string) => { queryClient.invalidateQueries({ queryKey: [CONFIG_KEY] }); queryClient.invalidateQueries({ queryKey: [BOTS_KEY] }); queryClient.invalidateQueries({ queryKey: ["aiPageBots"] }); toast({ title, variant: "success" }); };
   const save = useMutation({
     mutationFn: async () => {
-      const body = { ...draft, fallbackProvider: draft.fallbackProvider || null, fallbackModel: draft.fallbackModel || null, economyProvider: draft.economyProvider || null, economyModel: draft.economyModel || null, economyMode: draft.economyMode && !!draft.economyModel };
+      // a sala do escritório só vale para os criados na tela (os padrão têm sala fixa)
+      const { office, ...rest } = draft;
+      const body = { ...rest, ...(bot.custom || isNew ? { office: { room: office.room, name: office.name?.trim() || null } } : {}), fallbackProvider: draft.fallbackProvider || null, fallbackModel: draft.fallbackModel || null, economyProvider: draft.economyProvider || null, economyModel: draft.economyModel || null, economyMode: draft.economyMode && !!draft.economyModel };
       if (!isNew) return aiApi.put<BotFull>(`bots/${bot.id}`, body);
       const created = await aiApi.post<BotFull>("bots", body);
       // a reserva e o "desligado" vão no cadastro normal, depois de criado
@@ -631,6 +635,35 @@ function BotEditor({ bot, config, isNew, onCreated, onCancel, onArchived }: { bo
         </div>
         {draft.pages.length === 0 && <p className="mt-1 text-xs text-muted-foreground">Sem página: o bot só aparece na área de Bots.</p>}
       </div>
+      {(isNew || bot.custom) && (
+        <div>
+          <Label>Sala no escritório</Label>
+          <p className="mt-0.5 text-xs text-muted-foreground">Onde o bot trabalha no escritório virtual. A sala própria surge num anexo do prédio (cabem {ANNEX_MAX}); passando disso, ele senta na sala de reunião.</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {([
+              { room: "propria", title: "Sala própria", text: "Uma sala nova só dele, com a mesa na cor do rosto." },
+              { room: "reuniao", title: "Sala de reunião", text: "Senta na mesa redonda, junto com os outros sem sala." },
+            ] as const).map((option) => (
+              <button
+                key={option.room}
+                type="button"
+                onClick={() => set("office", { ...draft.office, room: option.room })}
+                className={`cursor-pointer rounded-md border p-2 text-left transition-colors ${draft.office.room === option.room ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}
+                aria-pressed={draft.office.room === option.room}
+              >
+                <span className="block text-sm font-medium">{option.title}</span>
+                <span className="block text-xs text-muted-foreground">{option.text}</span>
+              </button>
+            ))}
+          </div>
+          {draft.office.room === "propria" && (
+            <div className="mt-2 max-w-sm">
+              <Label htmlFor="officeName">Nome da sala</Label>
+              <Input name="officeName" value={draft.office.name ?? ""} maxLength={40} onValueChange={(_, value) => set("office", { ...draft.office, name: String(value) })} placeholder={draft.role || draft.name || "Ex.: Qualidade"} />
+            </div>
+          )}
+        </div>
+      )}
       <div>
         <Label>Atalhos na conversa</Label>
         <div className="mt-2 grid gap-2">

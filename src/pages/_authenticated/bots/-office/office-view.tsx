@@ -10,12 +10,12 @@ import { CHAT_KEY, PAGES, chatApi } from "../../conversas/-shared/chat";
 import { ActionCard } from "../-shared/action-card";
 import { BotAvatar } from "../-shared/avatar";
 import { useBotChat, usePageBots, type PageBot } from "../-shared/bot-chat";
-import { ACTIONS_KEY, ConversationView, PendingAction, TEAM_KEY, TeamMember, aiApi, dateTimeBr, useBots, usePendingActions, useTeam } from "../-shared/bots";
-import type { ActKind, Office, OfficeBot, OfficePerson, OfficeVisitor } from "./engine";
+import { ACTIONS_KEY, BotOffice, ConversationView, PendingAction, TEAM_KEY, TeamMember, aiApi, dateTimeBr, useBots, usePendingActions, useTeam } from "../-shared/bots";
+import type { ActKind, AnnexRoom, Office, OfficeBot, OfficePerson, OfficeVisitor } from "./engine";
 import { AiLiveEvent, useAiLive } from "./live";
 import { useOfficeSize } from "./office-size";
 import { OrderBar, ReplyBubble, SentOrder } from "./order-bar";
-import { areaLabel, roomOfPath } from "./rooms";
+import { BOT_ROOM, areaLabel, roomOfPath } from "./rooms";
 import { TeamViewToggle } from "./view-toggle";
 
 interface LiveRun { botId: number; mine: boolean; label: string | null }
@@ -100,7 +100,7 @@ export function OfficeView() {
       if (event.phase === "started") setRuns((all) => ({ ...all, [event.runId]: { botId: event.botId, mine: event.mine, label: null } }));
       if (event.phase === "step") {
         setRuns((all) => ({ ...all, [event.runId]: { botId: event.botId, mine: event.mine, label: event.label ?? all[event.runId]?.label ?? null } }));
-        engine?.step(event.botId, event.tool);
+        engine?.step(event.botId, event.tool, event.colleague);
         if (event.mine && event.label) engine?.say(event.botId, event.label, "info", 3800);
       }
       if (event.phase === "finished") {
@@ -144,9 +144,9 @@ export function OfficeView() {
   // todos os bots ligados: os da equipe (com o estado) e os que a pessoa não pode usar (foscos)
   const bots = useMemo<OfficeBot[]>(() => {
     const members = new Map((team?.members ?? []).map((member) => [member.id, member]));
-    const list = new Map<number, { id: number; key: string; persona: string; role: string; avatar: string; allowed: boolean }>();
+    const list = new Map<number, { id: number; key: string; persona: string; role: string; avatar: string; allowed: boolean; office?: BotOffice }>();
     (pageBots ?? []).forEach((bot) => list.set(bot.id, { ...bot, allowed: canBots && bot.allowed && (members.size === 0 || members.has(bot.id)) }));
-    members.forEach((member) => list.set(member.id, { id: member.id, key: member.key, persona: member.persona, role: member.role, avatar: member.avatar, allowed: true }));
+    members.forEach((member) => list.set(member.id, { id: member.id, key: member.key, persona: member.persona, role: member.role, avatar: member.avatar, allowed: true, office: member.office }));
     const queue = queueOf(pending, new Set(members.keys()));
     const liveOf = new Map<number, LiveRun[]>();
     Object.values(runs).forEach((run) => liveOf.set(run.botId, [...(liveOf.get(run.botId) ?? []), run]));
@@ -159,9 +159,18 @@ export function OfficeView() {
       const state = stateOf(member, position, queue.count.get(bot.id) ?? 0, runsOf);
       const busyForOthers = runsOf.some((run) => !run.mine) || (!runsOf.length && member?.status === "trabalhando" && !member.working.mine);
       const post = attending.has(bot.id) && busyForOthers && position == null ? "reception" as const : null;
-      return { id: bot.id, key: bot.key, name: bot.persona, role: bot.role, look: bot.avatar, allowed: bot.allowed, kind: state.kind, text: state.text, queue: position, post };
+      return { id: bot.id, key: bot.key, name: bot.persona, role: bot.role, look: bot.avatar, allowed: bot.allowed, kind: state.kind, text: state.text, queue: position, post, office: bot.office };
     });
   }, [team, pageBots, pending, canBots, runs, visitors.data]);
+
+  // salas do anexo: bots criados na tela com sala própria (na ordem de criação). Mudou a lista, o prédio é refeito
+  const annex = useMemo<AnnexRoom[]>(() => bots
+    .filter((bot) => !BOT_ROOM[bot.key] && bot.office?.room !== "reuniao")
+    .sort((a, b) => a.id - b.id)
+    .map((bot) => ({ id: bot.id, name: bot.office?.name || bot.role || bot.name, look: bot.look })), [bots]);
+  const annexKey = annex.map((room) => `${room.id}:${room.name}:${room.look}`).join("|");
+  const annexRef = useRef(annex);
+  annexRef.current = annex;
 
   const people = useMemo<OfficePerson[]>(() => (presence.data?.people ?? []).map((person) => ({ id: person.userId, initials: person.initials, name: person.name, color: person.color, room: roomOfPath(person.path) })), [presence.data]);
   const visitorList = useMemo<OfficeVisitor[]>(() => (visitors.data?.visitors ?? []).map((visitor) => ({ id: visitor.conversationId, name: visitor.name })), [visitors.data]);
@@ -174,6 +183,7 @@ export function OfficeView() {
   useEffect(() => {
     let alive = true;
     let created: Office | null = null;
+    setReady(false);
     // o three.js só é baixado quando o escritório abre
     import("./engine").then(({ createOffice }) => {
       if (!alive || !wrap.current) return;
@@ -197,7 +207,7 @@ export function OfficeView() {
           if (person) setPanel({ type: "person", person });
         },
         onVisitor: (id) => { void navigate({ to: PAGES.inbox, search: { conversa: id } as never }); },
-      });
+      }, annexRef.current);
       if (!created) { setFailed(true); return; }
       office.current = created;
       // já nasce com o estado atual (não espera a próxima mudança dos dados)
@@ -212,7 +222,7 @@ export function OfficeView() {
       office.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [annexKey]);
 
   useEffect(() => { if (ready) office.current?.sync(bots, pending.length); }, [ready, bots, pending.length]);
   useEffect(() => { if (ready) office.current?.setPeople(people); }, [ready, people]);

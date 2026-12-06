@@ -358,7 +358,7 @@ function EconomyCard({ config }: { config: BotsConfig }) {
   );
 }
 
-interface ProviderKeyRow { provider: string; label: string; envName: string; source: "tela" | "servidor" | null; hint: string | null; updatedAt: string | null; unavailableReason: string | null }
+interface ProviderKeyRow { provider: string; label: string; envName: string; source: "tela" | "servidor" | null; hint: string | null; updatedAt: string | null; unavailableReason: string | null; kind?: "ia" | "busca"; note?: string | null }
 const KEYS_KEY = "aiProviderKeys";
 
 /** Cadastrar, trocar ou remover a chave de cada fornecedor. A chave é testada no fornecedor antes de salvar. */
@@ -374,8 +374,17 @@ function ProviderKeysDialog({ onClose }: { onClose: () => void }) {
         {error && <p className="text-sm text-destructive">Erro: {errorMessage(error)}</p>}
         {isLoading && <Skeleton className="h-40 w-full" />}
         <div className="grid gap-3">
-          {data?.map((row) => <ProviderKeyItem key={row.provider} row={row} />)}
+          {data?.filter((row) => row.kind !== "busca").map((row) => <ProviderKeyItem key={row.provider} row={row} />)}
         </div>
+        {!!data?.some((row) => row.kind === "busca") && (
+          <div className="grid gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">Busca na internet</h3>
+              <p className="text-xs text-muted-foreground">Não é IA: é o buscador que os bots usam para pesquisar produtos e cotar preços (ferramenta buscar_na_internet).</p>
+            </div>
+            {data.filter((row) => row.kind === "busca").map((row) => <ProviderKeyItem key={row.provider} row={row} />)}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -425,6 +434,7 @@ function ProviderKeyItem({ row }: { row: ProviderKeyRow }) {
         </div>
       </div>
       {row.unavailableReason && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{row.unavailableReason}</p>}
+      {row.note && <p className="mt-1 text-xs text-muted-foreground">{row.note}</p>}
       {editing && (
         <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => { event.preventDefault(); if (value.trim()) save.mutate(); }}>
           <Input id={`key-${row.provider}`} name={`key-${row.provider}`} type="password" autoComplete="off" className="flex-1" value={value} onValueChange={(_, next) => setValue(String(next))} placeholder={`Cole aqui a chave do ${row.label}`} autoFocus />
@@ -459,7 +469,7 @@ const TOOL_AREAS = [
   { id: "treinamentos", label: "Treinamentos", test: (name: string, perms: string) => /_classes\b|list_treinamentos|instrutores/.test(perms) || /turma|aluno|inscri|curso|instrutor|certificad|presenca|prova/.test(name) },
   { id: "compras", label: "Suprimentos (compras e estoque)", test: (name: string, perms: string) => /pedidos_de_compra|estoque|entregas_epi|equipamentos|locacoes/.test(perms) || /compra|estoque|epi|equipamento|locac|inspec/.test(name) },
 ] as const;
-const GENERAL = { id: "geral", label: "Gerais (agenda, colegas, memória)" };
+const GENERAL = { id: "geral", label: "Gerais (agenda, colegas, memória, internet)" };
 const toolArea = (tool: CatalogTool) => {
   const perms = tool.permissions.join(" ");
   return TOOL_AREAS.find((area) => area.test(tool.name, perms))?.id ?? GENERAL.id;

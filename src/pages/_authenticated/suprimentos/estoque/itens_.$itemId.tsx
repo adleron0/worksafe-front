@@ -24,6 +24,7 @@ import {
   DueBadge, HOLDER_LABEL, ITEM_KINDS, ItemDetail, ItemKind, ItemPurchase, KIND_FLAGS, KardexRow, LOT_STATUS_LABEL, PERM_ADJUST, PERM_MOVE, Pill, RentalPreset, STOCK_ABILITY, STOCK_KEYS, TRACKING_LABEL, TRACKING_OPTIONS, Tracking, kindOf, qty, stockApi, toOptions, useStockOptions,
 } from "../-shared/stock";
 import { MovementDetailDialog, NewMovementDialog } from "../-shared/stock-movements";
+import { ItemPriceQuotes } from "../-shared/price-quotes";
 import { ItemRentalSection, RentalDraft, presetPatch, rentalDraftOf, rentalPayload } from "../-shared/item-rental";
 import { RecordFilesPanel } from "../../arquivos/-shared/record-files";
 import { DueStateBadge, EQUIP_KEYS, PrintLabelsDialog, UnitRow, UnitStatusBadge } from "../-shared/equipment";
@@ -262,7 +263,7 @@ function ItemPage() {
         {item && item.tracking === "unidade" && can("view_equipamentos") && <TabsContent value="pecas" className="mt-4"><ItemUnits itemId={item.id} onEnter={canEnter ? () => setEntering(true) : undefined} /></TabsContent>}
         {item && <TabsContent value="arquivos" className="mt-4"><RecordFilesPanel entity="stock_item" entityId={item.id} title="Arquivos do item" hint="Manual, ficha técnica, certificado de aprovação (CA) e o que mais valer para todas as peças deste item." /></TabsContent>}
         {item && <TabsContent value="movimentacoes" className="mt-4"><ItemKardex itemId={item.id} unit={item.unit} /></TabsContent>}
-        {item && <TabsContent value="compras" className="mt-4"><ItemPurchases itemId={item.id} /></TabsContent>}
+        {item && <TabsContent value="compras" className="mt-4 grid gap-4"><ItemPurchases itemId={item.id} /><ItemPriceQuotes itemId={item.id} /></TabsContent>}
         <TabsContent value="dados" className="mt-4">
           <form onSubmit={submit} className="grid gap-4 max-w-5xl">
             {isNew && (

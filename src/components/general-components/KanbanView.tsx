@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, ReactNode, MouseEvent as ReactMouseEvent } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, ReactNode, MouseEvent as ReactMouseEvent } from 'react';
 import {
   KanbanBoard,
   KanbanCard,
@@ -17,6 +17,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import Icon from '@/components/general-components/Icon';
+import CompactCard, { KanbanCardData } from '@/components/general-components/KanbanCard';
+import { Skeleton } from '@/components/ui/skeleton';
+import useWindowSize from '@/hooks/use-windowSize';
+import { cn } from '@/lib/utils';
+
+export type { KanbanCardData, KanbanTone } from '@/components/general-components/KanbanCard';
 
 export interface KanbanColumn {
   id: string | number;
@@ -30,7 +36,8 @@ export interface KanbanViewProps<T = any> {
   columns: KanbanColumn[];
   statusField: keyof T;
   onStatusChange?: (newStatus: string | number, itemId: string | number, item: T) => void;
-  children: (item: T, column: KanbanColumn) => ReactNode;
+  /** Conteúdo livre do cartão (modo clássico). No compacto, prefira `card`. */
+  children?: (item: T, column: KanbanColumn) => ReactNode;
   isLoading?: boolean;
   emptyMessage?: string;
   className?: string;
@@ -48,6 +55,27 @@ export interface KanbanViewProps<T = any> {
    * Sem isso, conta os cartões carregados.
    */
   counts?: Partial<Record<string, number>>;
+  /**
+   * `classico` (padrão): colunas de largura fixa e cartões em caixa.
+   * `compacto`: colunas coladas que dividem a tela (com largura mínima), cabeçalho em seta,
+   * cartões como linhas de lista e coluna até o pé da tela.
+   */
+  variant?: 'classico' | 'compacto';
+  /** Compacto: os dados de cada cartão; o quadro desenha. */
+  card?: (item: T, column: KanbanColumn) => KanbanCardData;
+  /** Compacto: clicar no cartão abre o item (painel lateral, se a tela tiver; senão, a página). */
+  onOpen?: (item: T) => void;
+  /** Compacto: o item aberto no painel fica marcado. */
+  selectedId?: string | number | null;
+  /** Compacto: largura mínima de cada coluna, em px (padrão 180). Abaixo disso, o quadro rola para o lado. */
+  minColumnWidth?: number;
+  /**
+   * Arrastar entre colunas:
+   * `move` — o cartão fica onde foi solto e `onStatusChange` grava;
+   * `confirm` — o cartão volta ao lugar e `onStatusChange` pergunta; ele só muda quando os dados mudarem;
+   * `off` — cartões fixos (o mesmo que `draggable={false}`).
+   */
+  drag?: 'move' | 'confirm' | 'off';
 }
 
 interface KanbanItem {
@@ -68,9 +96,17 @@ export default function KanbanView<T extends Record<string, any>>({
   className = '',
   storageKey,
   columnWidth,
-  draggable = true,
+  draggable: draggableProp = true,
   counts,
+  variant = 'classico',
+  card,
+  onOpen,
+  selectedId,
+  minColumnWidth = 180,
+  drag = 'move',
 }: KanbanViewProps<T>) {
+  const draggable = draggableProp && drag !== 'off';
+  const compact = variant === 'compacto';
   // Colunas ocultas: qualquer kanban do sistema ganha o botão "Colunas".
   const [hidden, setHidden] = useState<string[]>(() => {
     if (!storageKey) return [];
@@ -95,6 +131,7 @@ export default function KanbanView<T extends Record<string, any>>({
     changeHidden(show ? hidden.filter(item => item !== key) : [...hidden, key]);
   };
   const [kanbanData, setKanbanData] = useState<KanbanItem[]>([]);
+  const [boardKey, setBoardKey] = useState(0);
   const previousDataRef = useRef<KanbanItem[]>([]);
   const isDraggingRef = useRef<boolean>(false);
 
@@ -124,18 +161,20 @@ export default function KanbanView<T extends Record<string, any>>({
   };
 
   // Converter dados para formato Kanban
+  const formatData = (): KanbanItem[] => data.map(item => {
+    const statusValue = String(item[statusField] || columns[0]?.value || '');
+    return {
+      id: item.id?.toString() || Math.random().toString(),
+      name: item.name || item.title || 'Item',
+      column: statusValue,
+      originalData: item
+    };
+  });
   useEffect(() => {
-    const formattedData: KanbanItem[] = data.map(item => {
-      const statusValue = String(item[statusField] || columns[0]?.value || '');
-      return {
-        id: item.id?.toString() || Math.random().toString(),
-        name: item.name || item.title || 'Item',
-        column: statusValue,
-        originalData: item
-      };
-    });
+    const formattedData = formatData();
     setKanbanData(formattedData);
     previousDataRef.current = formattedData;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, statusField, columns]);
 
   // Handler para mudança de dados no Kanban
@@ -186,6 +225,15 @@ export default function KanbanView<T extends Record<string, any>>({
         }
       });
     }
+
+    // `confirm`: o cartão volta ao lugar; só muda de coluna quando a tela gravar e os dados mudarem
+    if (drag === 'confirm' && changedItems.length > 0) {
+      const restored = formatData();
+      setKanbanData(restored);
+      previousDataRef.current = restored;
+      // remonta o quadro: o dnd-kit guardava o deslocamento dos cartões e eles ficavam sobrepostos
+      setBoardKey(key => key + 1);
+    }
   };
   
   // Handlers para controlar o estado de drag
@@ -218,69 +266,68 @@ export default function KanbanView<T extends Record<string, any>>({
     count: col.count
   }));
 
-  if (isLoading) {
+  // O kibo muda a coluna do item no lugar durante o arrasto: cada item vai copiado (raso) para
+  // não mexer no estado. A cópia profunda de antes duplicava também os dados de cada cartão.
+  const providerData = useMemo(() => kanbanData.map(item => ({ ...item })), [kanbanData]);
+
+  // Compacto: coluna até o pé da tela e abas no celular
+  const { width } = useWindowSize();
+  const isPhone = compact && width !== undefined && width < 768;
+  const boardRef = useRef<HTMLDivElement>(null);
+  const boardHeight = useFillHeight(boardRef, compact);
+  const visibleColumns = providerColumns;
+  const [activeTab, setActiveTab] = useState<string | null>(null);
+  const currentTab = visibleColumns.find(col => col.id === activeTab)?.id ?? visibleColumns[0]?.id;
+
+  // Botão "Colunas" (e o aviso das ocultas): igual nos dois modos
+  const columnsMenu = (hiddenColumns: typeof columnsWithCount) => {
+    const hiddenItems = hiddenColumns.reduce((sum, col) => sum + col.count, 0);
     return (
-      <div className="flex items-center justify-center h-64">
-        <p className="text-muted-foreground">Carregando...</p>
-      </div>
+      <>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="gap-2">
+                <Icon name="columns" className="w-4 h-4" />
+                Colunas
+                {hiddenColumns.length > 0 && <span className="text-muted-foreground">({visibleCount} de {columns.length})</span>}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-[220px]">
+              <DropdownMenuLabel>Colunas à vista</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {columnsWithCount.map(col => (
+                <DropdownMenuCheckboxItem
+                  key={String(col.value)}
+                  checked={!isHidden(col.value)}
+                  disabled={!isHidden(col.value) && visibleCount <= 1}
+                  onCheckedChange={(checked) => toggleColumn(col.value, checked === true)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  <span className="flex items-center gap-2 w-full">
+                    {col.color && <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: col.color }} />}
+                    <span className="flex-1">{col.name}</span>
+                    <span className="text-xs text-muted-foreground">{col.count}</span>
+                  </span>
+                </DropdownMenuCheckboxItem>
+              ))}
+              {hiddenColumns.length > 0 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => changeHidden([])}>Mostrar todas</DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {hiddenColumns.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {hiddenColumns.length === 1 ? '1 coluna oculta' : `${hiddenColumns.length} colunas ocultas`}
+              {hiddenItems > 0 ? `, com ${hiddenItems} ${hiddenItems === 1 ? 'item' : 'itens'}` : ''}: {hiddenColumns.map(col => col.name).join(', ')}.
+            </p>
+          )}
+      </>
     );
-  }
-
-  if (data.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <p className="text-muted-foreground">{emptyMessage}</p>
-      </div>
-    );
-  }
-
-  const hiddenColumns = columnsWithCount.filter(col => isHidden(col.value));
-  const hiddenItems = hiddenColumns.reduce((sum, col) => sum + col.count, 0);
-
-  return (
-    <div className={`w-full ${className}`}>
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="sm" className="gap-2">
-              <Icon name="columns" className="w-4 h-4" />
-              Colunas
-              {hiddenColumns.length > 0 && <span className="text-muted-foreground">({visibleCount} de {columns.length})</span>}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-[220px]">
-            <DropdownMenuLabel>Colunas à vista</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {columnsWithCount.map(col => (
-              <DropdownMenuCheckboxItem
-                key={String(col.value)}
-                checked={!isHidden(col.value)}
-                disabled={!isHidden(col.value) && visibleCount <= 1}
-                onCheckedChange={(checked) => toggleColumn(col.value, checked === true)}
-                onSelect={(event) => event.preventDefault()}
-              >
-                <span className="flex items-center gap-2 w-full">
-                  {col.color && <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: col.color }} />}
-                  <span className="flex-1">{col.name}</span>
-                  <span className="text-xs text-muted-foreground">{col.count}</span>
-                </span>
-              </DropdownMenuCheckboxItem>
-            ))}
-            {hiddenColumns.length > 0 && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => changeHidden([])}>Mostrar todas</DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {hiddenColumns.length > 0 && (
-          <p className="text-xs text-muted-foreground">
-            {hiddenColumns.length === 1 ? '1 coluna oculta' : `${hiddenColumns.length} colunas ocultas`}
-            {hiddenItems > 0 ? `, com ${hiddenItems} ${hiddenItems === 1 ? 'item' : 'itens'}` : ''}: {hiddenColumns.map(col => col.name).join(', ')}.
-          </p>
-        )}
-      </div>
+  };
+  const scrollStyles = (
       <style>{`
         /* A área de rolagem da coluna embrulha os cartões num bloco que cresce com o conteúdo:
            um texto comprido empurrava o cartão para fora da coluna, que o cortava. Como bloco
@@ -300,6 +347,153 @@ export default function KanbanView<T extends Record<string, any>>({
           background-color: rgba(156, 163, 175, 0.7);
         }
       `}</style>
+  );
+
+  if (compact) {
+    const shownColumns = isPhone ? visibleColumns.filter(col => col.id === currentTab) : visibleColumns;
+    const hiddenCols = columnsWithCount.filter(col => isHidden(col.value));
+    return (
+      <div className={cn('w-full', className)}>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {columnsMenu(hiddenCols)}
+          {!isLoading && data.length === 0 && <p className="text-xs text-muted-foreground">{emptyMessage}</p>}
+        </div>
+        {isPhone && (
+          <div className="kanban-scroll-container -mx-4 mb-2 flex gap-1 overflow-x-auto px-4 pb-1" role="tablist" aria-label="Colunas">
+            {visibleColumns.map(col => (
+              <button
+                key={col.id}
+                type="button"
+                role="tab"
+                aria-selected={col.id === currentTab}
+                onClick={() => setActiveTab(col.id)}
+                className={cn(
+                  'flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
+                  col.id === currentTab ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {col.name}
+                <span className={cn('tabular-nums', col.id === currentTab ? 'opacity-80' : 'opacity-70')}>{col.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {scrollStyles}
+        <div ref={boardRef} className="overflow-hidden rounded-2xl border bg-card" style={{ height: boardHeight }}>
+          <div
+            ref={scrollRef}
+            onMouseDown={startPan}
+            className={cn('kanban-scroll-container h-full overflow-x-auto overflow-y-hidden', panning && 'cursor-grabbing select-none')}
+            style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(156, 163, 175, 0.5) transparent' }}
+          >
+            <div className="h-full" style={{ minWidth: isPhone ? undefined : shownColumns.length * minColumnWidth }}>
+              <KanbanProvider
+                key={boardKey}
+                columns={shownColumns}
+                data={providerData as any}
+                onDataChange={handleDataChange}
+                onDragStart={handleDragStart}
+                onDragEnd={handleDragEnd}
+                className="gap-0"
+              >
+                {(column: any) => {
+                  const originalColumn = columnsWithCount.find(col => String(col.value) === column.id);
+                  if (!originalColumn) return null;
+                  const index = shownColumns.findIndex(col => col.id === column.id);
+                  const first = index === 0;
+                  const last = index === shownColumns.length - 1;
+                  return (
+                    <KanbanBoard
+                      id={column.id}
+                      key={column.id}
+                      className="min-h-0 min-w-0 divide-y-0 rounded-none border-0 bg-transparent ring-inset"
+                    >
+                      <KanbanHeader
+                        className={cn('flex h-10 shrink-0 items-center gap-2 bg-muted py-0 pr-5', first ? 'pl-3' : 'pl-5')}
+                        style={{ clipPath: first ? CHEVRON_FIRST : CHEVRON }}
+                      >
+                        {originalColumn.color && <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: originalColumn.color }} aria-hidden="true" />}
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{originalColumn.name}</span>
+                        <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{column.count}</span>
+                      </KanbanHeader>
+                      {isLoading ? (
+                        <div className={cn('flex-1 space-y-px', !last && 'border-r border-border/70')}>
+                          {[0, 1, 2].map(n => (
+                            <div key={n} className="space-y-1.5 border-b border-border/70 px-3 py-2.5">
+                              <Skeleton className="h-2.5 w-16" />
+                              <Skeleton className="h-3.5 w-4/5" />
+                              <Skeleton className="h-2.5 w-1/2" />
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <KanbanCards
+                          id={column.id}
+                          className="gap-0 p-0"
+                          areaClassName={cn('min-h-0 flex-1', !last && 'border-r border-border/70')}
+                          empty={<p className="px-3 py-3 text-xs text-muted-foreground">Nada aqui</p>}
+                        >
+                          {(item: any) => {
+                            const { originalData } = item as KanbanItem;
+                            const selected = selectedId != null && String(originalData?.id ?? item.id) === String(selectedId);
+                            return (
+                              <KanbanCard
+                                column={column.id}
+                                id={item.id}
+                                key={item.id}
+                                name={item.name}
+                                disabled={!draggable}
+                                bare
+                              >
+                                {card ? (
+                                  <CompactCard
+                                    card={card(originalData, originalColumn)}
+                                    onOpen={onOpen ? () => onOpen(originalData) : undefined}
+                                    selected={selected}
+                                  />
+                                ) : (
+                                  <div className="border-b border-border/70 px-3 py-2">{children?.(originalData, originalColumn)}</div>
+                                )}
+                              </KanbanCard>
+                            );
+                          }}
+                        </KanbanCards>
+                      )}
+                    </KanbanBoard>
+                  );
+                }}
+              </KanbanProvider>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <p className="text-muted-foreground">Carregando...</p>
+      </div>
+    );
+  }
+
+  if (data.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <p className="text-muted-foreground">{emptyMessage}</p>
+      </div>
+    );
+  }
+
+  const hiddenColumns = columnsWithCount.filter(col => isHidden(col.value));
+
+  return (
+    <div className={`w-full ${className}`}>
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        {columnsMenu(hiddenColumns)}
+      </div>
+      {scrollStyles}
       <div 
         ref={scrollRef}
         onMouseDown={startPan}
@@ -311,8 +505,9 @@ export default function KanbanView<T extends Record<string, any>>({
       >
         <div className="flex gap-3 min-w-max" style={{ width: 'max-content', ['--kanban-column' as string]: columnWidth ? `${columnWidth}px` : undefined }}>
           <KanbanProvider
+            key={boardKey}
             columns={providerColumns}
-            data={JSON.parse(JSON.stringify(kanbanData)) as any}
+            data={providerData as any}
             onDataChange={handleDataChange}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
@@ -325,7 +520,7 @@ export default function KanbanView<T extends Record<string, any>>({
                 <KanbanBoard 
                   id={column.id} 
                   key={column.id}
-                  className={columnWidth ? "w-[var(--kanban-column)] flex-shrink-0" : "w-[calc(100vw+40rem)] sm:w-[280px] md:w-[320px] flex-shrink-0 max-w-[320px]"}
+                  className={columnWidth ? "w-[var(--kanban-column)] flex-shrink-0" : "w-[calc(100vw-4rem)] sm:w-[280px] md:w-[320px] flex-shrink-0 max-w-[320px]"}
                 >
                   <KanbanHeader className="mb-3">
                     <div className="flex items-center justify-between w-full">
@@ -361,7 +556,7 @@ export default function KanbanView<T extends Record<string, any>>({
                           disabled={!draggable}
                           className="bg-card border rounded-xl hover:border-primary/40 transition-colors w-full"
                         >
-                          {children(originalData, originalColumn)}
+                          {children?.(originalData, originalColumn)}
                         </KanbanCard>
                       );
                     }}
@@ -374,4 +569,46 @@ export default function KanbanView<T extends Record<string, any>>({
       </div>
     </div>
   );
+}
+// Cabeçalho em seta: ponta à direita; da segunda coluna em diante, entalhe à esquerda
+const TIP = '10px';
+const CHEVRON_FIRST = `polygon(0 0, calc(100% - ${TIP}) 0, 100% 50%, calc(100% - ${TIP}) 100%, 0 100%)`;
+const CHEVRON = `polygon(0 0, calc(100% - ${TIP}) 0, 100% 50%, calc(100% - ${TIP}) 100%, 0 100%, ${TIP} 50%)`;
+
+/**
+ * Altura para o quadro ir até o pé da área rolável (o `main` da página), sem a página ter de
+ * calcular nada. Mede de novo quando a janela muda de tamanho ou o que está acima muda de altura.
+ */
+function useFillHeight(ref: { current: HTMLElement | null }, enabled: boolean, min = 360) {
+  const [height, setHeight] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const measure = () => {
+      const el = ref.current;
+      if (!el) return;
+      const scroller = el.closest('main') as HTMLElement | null;
+      const top = el.getBoundingClientRect().top;
+      let next: number;
+      if (scroller) {
+        const box = scroller.getBoundingClientRect();
+        const padBottom = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+        // posição do quadro dentro do conteúdo rolável, como se a página estivesse no topo
+        next = scroller.clientHeight - padBottom - (top - box.top + scroller.scrollTop);
+      } else {
+        next = window.innerHeight - top - 16;
+      }
+      next = Math.max(min, Math.floor(next));
+      setHeight(prev => (prev !== undefined && Math.abs(prev - next) < 2 ? prev : next));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    const parent = ref.current?.closest('main')?.firstElementChild;
+    if (observer && parent) observer.observe(parent);
+    return () => {
+      window.removeEventListener('resize', measure);
+      observer?.disconnect();
+    };
+  }, [ref, enabled, min]);
+  return enabled ? height ?? min : undefined;
 }

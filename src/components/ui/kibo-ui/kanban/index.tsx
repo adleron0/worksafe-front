@@ -93,6 +93,8 @@ export type KanbanCardProps<T extends KanbanItemProps = KanbanItemProps> = T & {
   className?: string;
   /** cartão fixo: não arrasta (a situação muda por outro caminho) */
   disabled?: boolean;
+  /** sem a caixa do Card (borda, raio e enchimento): o conteúdo desenha o cartão inteiro */
+  bare?: boolean;
 };
 
 export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
@@ -101,6 +103,7 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
   children,
   className,
   disabled = false,
+  bare = false,
 }: KanbanCardProps<T>) => {
   const {
     attributes,
@@ -128,27 +131,37 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
         {...attributes}
         {...listeners}
       >
-        <Card
-          className={cn(
-            disabled ? 'gap-4 rounded-xl p-3 shadow-none' : 'cursor-grab gap-4 rounded-xl p-3 shadow-none',
-            isDragging && 'pointer-events-none cursor-grabbing opacity-30',
-            className
-          )}
-        >
-          {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
-        </Card>
-      </div>
-      {activeCardId === id && (
-        <t.In>
+        {bare ? (
+          <div className={cn(!disabled && 'cursor-grab', isDragging && 'pointer-events-none cursor-grabbing opacity-30', className)}>
+            {children}
+          </div>
+        ) : (
           <Card
             className={cn(
-              'cursor-grab gap-4 rounded-xl p-3 shadow-none ring-2 ring-primary',
-              isDragging && 'cursor-grabbing',
+              disabled ? 'gap-4 rounded-xl p-3 shadow-none' : 'cursor-grab gap-4 rounded-xl p-3 shadow-none',
+              isDragging && 'pointer-events-none cursor-grabbing opacity-30',
               className
             )}
           >
             {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
           </Card>
+        )}
+      </div>
+      {activeCardId === id && (
+        <t.In>
+          {bare ? (
+            <div className={cn('cursor-grabbing rounded-lg bg-card shadow-lg ring-2 ring-primary', className)}>{children}</div>
+          ) : (
+            <Card
+              className={cn(
+                'cursor-grab gap-4 rounded-xl p-3 shadow-none ring-2 ring-primary',
+                isDragging && 'cursor-grabbing',
+                className
+              )}
+            >
+              {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
+            </Card>
+          )}
         </t.In>
       )}
     </>
@@ -159,11 +172,17 @@ export type KanbanCardsProps<T extends KanbanItemProps = KanbanItemProps> =
   Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'id'> & {
     children: (item: T) => ReactNode;
     id: string;
+    /** classes da área de rolagem da coluna (a que envolve os cartões) */
+    areaClassName?: string;
+    /** o que mostrar quando a coluna não tem cartões */
+    empty?: ReactNode;
   };
 
 export const KanbanCards = <T extends KanbanItemProps = KanbanItemProps>({
   children,
   className,
+  areaClassName,
+  empty,
   ...props
 }: KanbanCardsProps<T>) => {
   const { data } = useContext(KanbanContext) as KanbanContextProps<T>;
@@ -171,13 +190,14 @@ export const KanbanCards = <T extends KanbanItemProps = KanbanItemProps>({
   const items = filteredData.map((item) => item.id);
 
   return (
-    <ScrollArea className="overflow-hidden">
+    <ScrollArea className={cn("overflow-hidden", areaClassName)}>
       <SortableContext items={items}>
         <div
           className={cn('flex flex-grow flex-col gap-2 p-2', className)}
           {...props}
         >
           {filteredData.map(children)}
+          {filteredData.length === 0 && empty}
         </div>
       </SortableContext>
       <ScrollBar orientation="vertical" />

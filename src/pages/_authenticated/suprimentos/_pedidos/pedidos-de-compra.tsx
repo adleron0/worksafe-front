@@ -21,6 +21,8 @@ import {
 } from "../-shared/purchases";
 
 const STATUSES: PurchaseStatus[] = ["solicitado", "aprovado", "comprado", "recebido", "recusado", "cancelado"];
+import PurchasePanel from "./-components/PurchasePanel";
+
 export const Route = createFileRoute("/_authenticated/suprimentos/_pedidos/pedidos-de-compra")({
   component: PurchasesPage,
   // ?status=comprado abre a lista já filtrada (ex.: cartão "Recebimentos pendentes" do estoque)
@@ -46,7 +48,8 @@ function PurchasesPage() {
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(20);
   const [moving, setMoving] = useState<{ purchase: PurchaseRow; target: PurchaseStatus } | null>(null);
-  // refaz o quadro quando um arrasto não vira passagem (ou enquanto o formulário da passagem não é confirmado)
+  // painel lateral: clicar no cartão do kanban abre a ficha rápida do pedido ao lado do quadro
+  const [panel, setPanel] = useState<PurchaseRow | null>(null);
   const kanban = view === "kanban";
 
   const params = kanban
@@ -152,8 +155,8 @@ function PurchasesPage() {
         {kanban && error && <p className="p-4 text-destructive font-medium">Erro: {errorMessage(error)}</p>}
         {kanban && !error && (
           <div className="p-2">
-            <KanbanView variant="compacto" drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.suprimentos.pc.kanban.hidden"
-              emptyMessage={empty} onStatusChange={drop} onOpen={(row: PurchaseRow) => open(row.id)}
+            <KanbanView drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.suprimentos.pc.kanban.hidden"
+              emptyMessage={empty} onStatusChange={drop} onOpen={(row: PurchaseRow) => setPanel(row)} selectedId={panel?.id ?? null}
               card={(row: PurchaseRow) => ({
                 number: row.number,
                 title: row.title,
@@ -188,6 +191,7 @@ function PurchasesPage() {
         )}
       </ListCard>
 
+      <PurchasePanel row={panel} onClose={() => setPanel(null)} canUpdate={canUpdate} canApprove={canApprove} onMove={(row, target) => { setPanel(null); setMoving({ purchase: row, target }); }} />
       {moving && <PurchaseMoveDialog purchase={moving.purchase} target={moving.target} onClose={() => setMoving(null)} />}
     </>
   );

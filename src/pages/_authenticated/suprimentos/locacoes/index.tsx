@@ -15,6 +15,7 @@ import DataTable, { DataColumn, EmptyState } from "@/components/general-componen
 import { EntityBadge, EntityFilter } from "@/components/general-components/EntitySelect";
 import ViewToggle, { useStoredView } from "@/components/general-components/ViewToggle";
 import { dateBr, errorMessage, money } from "../../comercial/-shared/commercial";
+import RentalPanel from "./-components/RentalPanel";
 import { PERIOD_LABEL, RENTALS_ABILITY, RENTAL_KEYS, RENTAL_STAGES, RENTAL_STAGE_LABEL, RentalList, RentalRow, RentalStage, RentalStageBadge, rentalsApi } from "../-shared/rentals";
 
 export const Route = createFileRoute("/_authenticated/suprimentos/locacoes/")({
@@ -36,6 +37,8 @@ function RentalsPage() {
   const [search, setSearch] = useState("");
   // CNPJ do grupo (só aparece com mais de um)
   const [entityId, setEntityId] = useState<number | null>(null);
+  // OL aberta no painel ao lado do quadro
+  const [panel, setPanel] = useState<RentalRow | null>(null);
   const kanban = view === "kanban";
 
   const params = { ...(!kanban && stage ? (stage === "cancelada" ? { status: "cancelada" } : { stage }) : {}), ...(entityId ? { entityId } : {}), ...(search.trim() ? { search: search.trim() } : {}) };
@@ -124,8 +127,8 @@ function RentalsPage() {
         {kanban && error && <p className="p-4 text-destructive font-medium">Erro: {errorMessage(error)}</p>}
         {kanban && !error && (
           <div className="p-2">
-            <KanbanView variant="compacto" drag="confirm" data={rows.filter((row) => row.stage !== "cancelada")} columns={COLUMNS} statusField="stage" isLoading={isLoading}
-              storageKey="worksafe.suprimentos.locacoes.kanban.hidden" emptyMessage={empty} onStatusChange={drop} onOpen={(row: RentalRow) => open(row.id)}
+            <KanbanView drag="confirm" data={rows.filter((row) => row.stage !== "cancelada")} columns={COLUMNS} statusField="stage" isLoading={isLoading}
+              storageKey="worksafe.suprimentos.locacoes.kanban.hidden" emptyMessage={empty} onStatusChange={drop} onOpen={(row: RentalRow) => setPanel(row)} selectedId={panel?.id ?? null}
               card={(row: RentalRow) => ({
                 number: row.number,
                 title: row.customer,
@@ -152,6 +155,7 @@ function RentalsPage() {
           <p className="text-xs text-muted-foreground">{summary.cancelada} ordem(ns) de locação cancelada(s) não aparecem aqui; na visão em lista, filtre por "Canceladas".</p>
         )}
       </ListCard>
+      <RentalPanel row={panel} onClose={() => setPanel(null)} />
     </>
   );
 }

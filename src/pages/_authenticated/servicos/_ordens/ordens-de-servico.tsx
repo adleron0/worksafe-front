@@ -18,6 +18,7 @@ import {
   nextStage, ordersApi,
 } from "../-shared/orders";
 import OrderRowActions from "./-components/OrderRowActions";
+import OrderPanel from "./-components/OrderPanel";
 import { orderColumns } from "./-components/orderColumns";
 
 export const Route = createFileRoute("/_authenticated/servicos/_ordens/ordens-de-servico")({
@@ -43,8 +44,9 @@ function OrdersPage() {
   // CNPJ do grupo (só aparece com mais de um)
   const [entityId, setEntityId] = useState<number | null>(null);
   const [page, setPage] = useState(0);
+  // painel lateral: clicar no cartão do kanban abre a ficha rápida da OS ao lado do quadro
+  const [panel, setPanel] = useState<OrderRow | null>(null);
   const [moving, setMoving] = useState<{ order: OrderRow; target: OrderStatus } | null>(null);
-  // refaz o quadro quando um arrasto não vira passagem (ou enquanto o formulário da passagem não é confirmado)
   const kanban = view === "kanban";
 
   const params = kanban
@@ -103,8 +105,8 @@ function OrdersPage() {
         {kanban && error && <p className="text-sm text-destructive font-medium">Erro: {errorMessage(error)}</p>}
         {kanban && !error && (
           <div>
-            <KanbanView variant="compacto" drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.servicos.os.kanban.hidden"
-              emptyMessage={empty} onStatusChange={drop} onOpen={(row: OrderRow) => open(row.id)}
+            <KanbanView drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.servicos.os.kanban.hidden"
+              emptyMessage={empty} onStatusChange={drop} onOpen={(row: OrderRow) => setPanel(row)} selectedId={panel?.id ?? null}
               card={(row: OrderRow) => {
                 const mobilizing = (row.status === "a_liberar" || row.status === "a_mobilizar" || row.status === "agendada") && row.checklist.total > 0;
                 const flag = row.late ? { text: "Atrasada", tone: "danger" as const }
@@ -144,6 +146,7 @@ function OrdersPage() {
         )}
       </ListCard>
 
+      <OrderPanel row={panel} onClose={() => setPanel(null)} canUpdate={canUpdate} onMove={(row, target) => { setPanel(null); move(row, target); }} />
       {moving && <MoveDialog order={moving.order} target={moving.target} onClose={() => setMoving(null)} />}
     </>
   );

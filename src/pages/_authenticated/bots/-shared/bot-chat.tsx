@@ -202,7 +202,7 @@ const LockGlyph = () => (
 // ---------------------------------------------------------------- posição (arrastar)
 
 /**
- * A janela e a bolinha podem ser arrastadas (só fora do celular). A posição fica no
+ * A janela (fora do celular) e a bolinha (em qualquer tela, com o dedo também) podem ser arrastadas. A posição fica no
  * navegador; sem posição guardada, valem os cantos de sempre.
  * - janela: canto de cima à esquerda, em px;
  * - bolinha: encostada numa lateral (side) ou solta no meio da tela.
@@ -351,8 +351,8 @@ export function BotQuickChat() {
           bot={current}
           running={!!chat.running[current.id]}
           unread={!!chat.unread[current.id]}
-          position={mobile ? null : positions.bolinha}
-          draggable={!mobile}
+          // no celular a bolinha também arrasta com o dedo (a janela lá é tela cheia e não move)
+          position={positions.bolinha}
           onPosition={positions.setBolinha}
           onOpen={() => chat.open(current.id)}
         />
@@ -362,8 +362,8 @@ export function BotQuickChat() {
 }
 
 /** A bolinha da conversa minimizada. Arrasta; um clique sem arrastar abre de novo. */
-function MinimizedBubble({ bot, running, unread, position, draggable, onPosition, onOpen }: {
-  bot: Bot; running: boolean; unread: boolean; position: BubblePos | null; draggable: boolean;
+function MinimizedBubble({ bot, running, unread, position, onPosition, onOpen }: {
+  bot: Bot; running: boolean; unread: boolean; position: BubblePos | null;
   onPosition: (pos: BubblePos | null) => void; onOpen: () => void;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -374,7 +374,7 @@ function MinimizedBubble({ bot, running, unread, position, draggable, onPosition
 
   const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const el = ref.current;
-    if (!draggable || !el) return;
+    if (!el) return;
     const rect = el.getBoundingClientRect();
     startDrag(event, el, {
       onMove: (dx, dy) => setLive(clampBubble({ side: null, x: rect.left + dx, y: rect.top + dy })),
@@ -405,7 +405,7 @@ function MinimizedBubble({ bot, running, unread, position, draggable, onPosition
         aria-label={`Abrir conversa com ${bot.persona}`}
         // encostada à direita, ancora pela direita: o "crescer" no hover vai para dentro da tela
         style={shown ? (side === "right" ? { right: 0, top: shown.y } : { left: shown.x, top: shown.y }) : undefined}
-        className={`fixed z-40 md:z-50 grid h-14 w-14 cursor-pointer touch-none select-none place-items-center border bg-background shadow-lg transition-[width,transform] data-[arrastando]:cursor-grabbing data-[arrastando]:transition-none ${shape} ${grow} ${
+        className={`fixed z-40 md:z-50 grid h-14 w-14 cursor-pointer touch-none select-none [-webkit-touch-callout:none] place-items-center border bg-background shadow-lg transition-[width,transform] data-[arrastando]:cursor-grabbing data-[arrastando]:transition-none ${shape} ${grow} ${
           shown ? "" : "right-0 top-[55%]"
         }`}
       >

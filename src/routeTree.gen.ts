@@ -181,6 +181,7 @@ import { Route as AuthenticatedFinanceiroNotasNotasAEmitirRouteImport } from './
 import { Route as AuthenticatedFinanceiroNotasNotasInvoiceIdRouteImport } from './pages/_authenticated/financeiro/_notas/notas_.$invoiceId'
 import { Route as AuthenticatedFinanceiroFornecedoresFornecedoresNovaRouteImport } from './pages/_authenticated/financeiro/_fornecedores/fornecedores_.nova'
 import { Route as AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRouteImport } from './pages/_authenticated/financeiro/_fornecedores/fornecedores_.$supplierId'
+import { Route as AuthenticatedFinanceiroFiscalFiscalImpostosRouteImport } from './pages/_authenticated/financeiro/_fiscal/fiscal_.impostos'
 import { Route as AuthenticatedFinanceiroContasBancariasContasBancariasNovaRouteImport } from './pages/_authenticated/financeiro/_contas-bancarias/contas-bancarias_.nova'
 import { Route as AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRouteImport } from './pages/_authenticated/financeiro/_contas-bancarias/contas-bancarias_.$bankAccountId'
 import { Route as AuthenticatedConversasConversasNumerosNovoRouteImport } from './pages/_authenticated/conversas/_conversas/numeros_.novo'
@@ -1223,6 +1224,12 @@ const AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRoute =
     path: '/financeiro/fornecedores/$supplierId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedFinanceiroFiscalFiscalImpostosRoute =
+  AuthenticatedFinanceiroFiscalFiscalImpostosRouteImport.update({
+    id: '/financeiro/_fiscal/fiscal_/impostos',
+    path: '/financeiro/fiscal/impostos',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute =
   AuthenticatedFinanceiroContasBancariasContasBancariasNovaRouteImport.update({
     id: '/financeiro/_contas-bancarias/contas-bancarias_/nova',
@@ -1547,6 +1554,7 @@ export interface FileRoutesByFullPath {
   '/conversas/numeros/novo': typeof AuthenticatedConversasConversasNumerosNovoRoute
   '/financeiro/contas-bancarias/$bankAccountId': typeof AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute
   '/financeiro/contas-bancarias/nova': typeof AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute
+  '/financeiro/fiscal/impostos': typeof AuthenticatedFinanceiroFiscalFiscalImpostosRoute
   '/financeiro/fornecedores/$supplierId': typeof AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRoute
   '/financeiro/fornecedores/nova': typeof AuthenticatedFinanceiroFornecedoresFornecedoresNovaRoute
   '/financeiro/notas/$invoiceId': typeof AuthenticatedFinanceiroNotasNotasInvoiceIdRoute
@@ -1746,6 +1754,7 @@ export interface FileRoutesByTo {
   '/conversas/numeros/novo': typeof AuthenticatedConversasConversasNumerosNovoRoute
   '/financeiro/contas-bancarias/$bankAccountId': typeof AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute
   '/financeiro/contas-bancarias/nova': typeof AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute
+  '/financeiro/fiscal/impostos': typeof AuthenticatedFinanceiroFiscalFiscalImpostosRoute
   '/financeiro/fornecedores/$supplierId': typeof AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRoute
   '/financeiro/fornecedores/nova': typeof AuthenticatedFinanceiroFornecedoresFornecedoresNovaRoute
   '/financeiro/notas/$invoiceId': typeof AuthenticatedFinanceiroNotasNotasInvoiceIdRoute
@@ -1949,6 +1958,7 @@ export interface FileRoutesById {
   '/_authenticated/conversas/_conversas/numeros_/novo': typeof AuthenticatedConversasConversasNumerosNovoRoute
   '/_authenticated/financeiro/_contas-bancarias/contas-bancarias_/$bankAccountId': typeof AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute
   '/_authenticated/financeiro/_contas-bancarias/contas-bancarias_/nova': typeof AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute
+  '/_authenticated/financeiro/_fiscal/fiscal_/impostos': typeof AuthenticatedFinanceiroFiscalFiscalImpostosRoute
   '/_authenticated/financeiro/_fornecedores/fornecedores_/$supplierId': typeof AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRoute
   '/_authenticated/financeiro/_fornecedores/fornecedores_/nova': typeof AuthenticatedFinanceiroFornecedoresFornecedoresNovaRoute
   '/_authenticated/financeiro/_notas/notas_/$invoiceId': typeof AuthenticatedFinanceiroNotasNotasInvoiceIdRoute
@@ -2151,6 +2161,7 @@ export interface FileRouteTypes {
     | '/conversas/numeros/novo'
     | '/financeiro/contas-bancarias/$bankAccountId'
     | '/financeiro/contas-bancarias/nova'
+    | '/financeiro/fiscal/impostos'
     | '/financeiro/fornecedores/$supplierId'
     | '/financeiro/fornecedores/nova'
     | '/financeiro/notas/$invoiceId'
@@ -2350,6 +2361,7 @@ export interface FileRouteTypes {
     | '/conversas/numeros/novo'
     | '/financeiro/contas-bancarias/$bankAccountId'
     | '/financeiro/contas-bancarias/nova'
+    | '/financeiro/fiscal/impostos'
     | '/financeiro/fornecedores/$supplierId'
     | '/financeiro/fornecedores/nova'
     | '/financeiro/notas/$invoiceId'
@@ -2552,6 +2564,7 @@ export interface FileRouteTypes {
     | '/_authenticated/conversas/_conversas/numeros_/novo'
     | '/_authenticated/financeiro/_contas-bancarias/contas-bancarias_/$bankAccountId'
     | '/_authenticated/financeiro/_contas-bancarias/contas-bancarias_/nova'
+    | '/_authenticated/financeiro/_fiscal/fiscal_/impostos'
     | '/_authenticated/financeiro/_fornecedores/fornecedores_/$supplierId'
     | '/_authenticated/financeiro/_fornecedores/fornecedores_/nova'
     | '/_authenticated/financeiro/_notas/notas_/$invoiceId'
@@ -3814,6 +3827,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/financeiro/_fiscal/fiscal_/impostos': {
+      id: '/_authenticated/financeiro/_fiscal/fiscal_/impostos'
+      path: '/financeiro/fiscal/impostos'
+      fullPath: '/financeiro/fiscal/impostos'
+      preLoaderRoute: typeof AuthenticatedFinanceiroFiscalFiscalImpostosRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/financeiro/_contas-bancarias/contas-bancarias_/nova': {
       id: '/_authenticated/financeiro/_contas-bancarias/contas-bancarias_/nova'
       path: '/financeiro/contas-bancarias/nova'
@@ -4145,6 +4165,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedConversasConversasNumerosNovoRoute: typeof AuthenticatedConversasConversasNumerosNovoRoute
   AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute: typeof AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute
   AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute: typeof AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute
+  AuthenticatedFinanceiroFiscalFiscalImpostosRoute: typeof AuthenticatedFinanceiroFiscalFiscalImpostosRoute
   AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRoute: typeof AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRoute
   AuthenticatedFinanceiroFornecedoresFornecedoresNovaRoute: typeof AuthenticatedFinanceiroFornecedoresFornecedoresNovaRoute
   AuthenticatedFinanceiroNotasNotasInvoiceIdRoute: typeof AuthenticatedFinanceiroNotasNotasInvoiceIdRoute
@@ -4430,6 +4451,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute,
   AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute:
     AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute,
+  AuthenticatedFinanceiroFiscalFiscalImpostosRoute:
+    AuthenticatedFinanceiroFiscalFiscalImpostosRoute,
   AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRoute:
     AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRoute,
   AuthenticatedFinanceiroFornecedoresFornecedoresNovaRoute:

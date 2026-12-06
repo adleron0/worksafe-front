@@ -133,6 +133,9 @@ export const TOOL_LABEL: Record<string, string> = {
   conferir_nota_fiscal: "Conferir na Sefin", excluir_rascunho_nota: "Excluir rascunho de nota", registrar_nota_emitida_fora: "Nota emitida fora",
   notas_recebidas: "Notas recebidas", buscar_notas_recebidas: "Buscar notas recebidas", lancar_nota_recebida: "Lançar nota recebida",
   ignorar_nota_recebida: "Ignorar nota recebida", pacote_do_contador: "Pacote do contador",
+  faturamento_12_meses: "Faturamento dos 12 meses", salvar_faturamento_mensal: "Salvar faturamento do mês", impostos_do_mes: "Impostos do mês (Simples)",
+  conferir_guia_imposto: "Conferir guia de imposto", guias_conferidas: "Guias conferidas", retencoes_do_mes: "Impostos retidos pelos clientes",
+  marcar_retencoes_informadas: "Marcar retenções informadas", informar_retencao_recebimento: "Informar retenção no recebimento",
 };
 export const STATUS_LABEL: Record<string, string> = { ok: "feito", refused: "recusado", denied: "sem permissão", error: "falhou", pending: "aguardando confirmação", running: "em andamento" };
 

@@ -121,6 +121,15 @@ function FiscalPage() {
         })}
       </section>
 
+      <Link to="/financeiro/fiscal/impostos" className="mb-4 flex items-center gap-3 rounded-card border bg-card p-4 hover:bg-muted/40 transition-colors">
+        <Icon name="landmark" className="w-5 h-5 text-primary shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">Impostos e guias</span>
+          <span className="block text-xs text-muted-foreground">Faturamento dos 12 meses (Simples), o % de ISS das notas com retenção e as guias conferidas pela Helena.</span>
+        </span>
+        <Icon name="arrow-right" className="w-4 h-4 text-muted-foreground" />
+      </Link>
+
       <div className="flex flex-col gap-4">
         <FormSection title="Serviços fiscais" description="O que vai no campo serviço da nota: código nacional, alíquota, quem emite, padrões (retenções) e o texto. Uma nota leva um serviço.">
           <DataTable rows={services} columns={serviceColumns} getRowId={(s) => s.id} ariaLabel="Serviços fiscais" minWidth={760} loading={loadingServices}

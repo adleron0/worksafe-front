@@ -237,6 +237,7 @@ export const groups: SidebarGroup[] = [
           { title: "Notas emitidas", permissions: ["view_nfse"], icon: "file-badge", path: "/financeiro/notas" },
           { title: "Notas a emitir", permissions: ["view_nfse"], icon: "graduation-cap", path: "/financeiro/notas/a-emitir" },
           { title: "Notas recebidas", permissions: ["view_nfse"], icon: "inbox", path: "/financeiro/notas/recebidas" },
+          { title: "Impostos e guias", permissions: ["view_nfse"], icon: "landmark", path: "/financeiro/fiscal/impostos" },
           { divider: "cadastros" },
           { title: "Configuração", permissions: ["config_fiscal"], icon: "settings", path: "/financeiro/fiscal" },
         ],

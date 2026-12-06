@@ -84,6 +84,7 @@ const PAGE_SHORTCUTS: Record<string, Array<Shortcut & { bots?: string[] }>> = {
     { label: "O que falta notar", prompt: "O que já pode ter nota fiscal e ainda não tem?" },
     { label: "Notas recebidas", prompt: "Busque as notas recebidas novas e me diga o que lançar." },
     { label: "Fechar o mês", prompt: "Prepare o resumo do mês passado para o contador." },
+    { label: "Conferir uma guia", prompt: "Vou anexar uma guia de imposto (DAS, ISS ou INSS). Confira com as notas e as retenções do mês se o valor está certo." },
   ],
   rh: [
     { label: "Documentos vencendo", prompt: "Quais documentos de funcionários vencem nos próximos 30 dias?" },

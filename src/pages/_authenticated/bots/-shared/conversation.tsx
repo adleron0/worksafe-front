@@ -154,7 +154,7 @@ export function ConversationPane({ bot, wide, conversationId, onPick, onBack, on
   return (
     <>
     <section className={`flex h-full min-h-0 min-w-0 flex-col bg-background ${wide && !float ? "rounded-lg border" : ""} ${float ? "overflow-hidden rounded-[inherit]" : ""}`}>
-      <header className={`flex items-center gap-1 border-b px-1.5 py-1.5 sm:px-3 ${float ? `sm:px-2 ${wide ? "pt-2.5" : ""}` : "pt-[max(0.375rem,env(safe-area-inset-top))]"}`}>
+      <header className={`flex items-center gap-1 border-b px-1.5 py-1.5 sm:px-3 ${float ? "sm:px-2" : "pt-[max(0.375rem,env(safe-area-inset-top))]"}`}>
         {!wide && !float && (
           <Button type="button" variant="ghost" size="sm" className="h-10 w-10 shrink-0 p-0" aria-label="Voltar para a lista de bots" onClick={onBack}>
             <Icon name="arrow-left" className="h-5 w-5" />
@@ -167,20 +167,52 @@ export function ConversationPane({ bot, wide, conversationId, onPick, onBack, on
             <span className={`block truncate text-xs ${running ? "text-primary" : "text-muted-foreground"}`}>{subtitle}</span>
           </span>
         </button>
-        {(!wide || float) && (
-          <Tip text="Conversas anteriores">
-            <Button type="button" variant="ghost" size="sm" className={`${float ? "h-8 w-8 text-muted-foreground hover:text-foreground" : "h-10 w-10"} shrink-0 p-0`} aria-label="Conversas anteriores" onClick={() => setSheet("conversas")}>
-              <Icon name="history" className={float ? "h-[18px] w-[18px]" : "h-5 w-5"} />
-            </Button>
-          </Tip>
-        )}
-        <Tip text="Nova conversa">
-          <Button type="button" variant="ghost" size="sm" className={`${float ? "h-8 w-8 text-muted-foreground hover:text-foreground" : "h-10 w-10"} shrink-0 p-0`} aria-label="Nova conversa" disabled={!conversationId} onClick={() => onPick(undefined)}>
-            <Icon name="message-square-plus" className={float ? "h-[18px] w-[18px]" : "h-5 w-5"} />
-          </Button>
-        </Tip>
+        {/* janela rápida no desktop: bolinhas estilo Mac (maximizar, minimizar, fechar) no alto, histórico e nova conversa logo abaixo */}
+        <div className={float && wide ? "flex shrink-0 flex-col items-end gap-0.5" : "contents"}>
+          {float && wide && (
+            <div className="group/bolinhas flex items-center pr-1">
+              {([
+                { label: "Abrir na área de Bots", icon: "maximize-2", tone: "bg-primary text-primary-foreground", link: true },
+                { label: "Minimizar (continua trabalhando)", icon: "minus", tone: "bg-amber-400 text-amber-950" },
+                { label: "Fechar", icon: "x", tone: "bg-destructive text-white" },
+              ] as const).map((item) => {
+                const dot = (
+                  <span className={`grid h-3 w-3 place-items-center rounded-full ${item.tone}`}>
+                    {/* ícone com folga dentro da bolinha (o de maximizar é diagonal e encostava na borda) */}
+                    <Icon name={item.icon} className={`${item.icon === "maximize-2" ? "h-[6px] w-[6px]" : "h-[7px] w-[7px]"} opacity-0 transition-opacity group-hover/bolinhas:opacity-100`} strokeWidth={3.5} />
+                  </span>
+                );
+                const cls = "grid h-4 w-[18px] cursor-pointer place-items-center rounded-full";
+                return (
+                  <Tip key={item.icon} text={item.label}>
+                    {"link" in item ? (
+                      <Link to="/bots/conversas" search={{ bot: bot.id, conversa: conversationId }} onClick={onClose} aria-label={item.label} className={cls}>{dot}</Link>
+                    ) : (
+                      <button type="button" aria-label={item.label.split(" (")[0]} onClick={item.icon === "x" ? onClose : onMinimize} className={cls}>{dot}</button>
+                    )}
+                  </Tip>
+                );
+              })}
+            </div>
+          )}
+          {float && wide && <div className="my-0.5 h-px w-full bg-muted-foreground/25" aria-hidden />}
+          <div className={float && wide ? "flex items-center gap-0.5" : "contents"}>
+            {(!wide || float) && (
+              <Tip text="Conversas anteriores">
+                <Button type="button" variant="ghost" size="sm" className={`${float ? `${wide ? "h-7 w-7" : "h-8 w-8"} text-muted-foreground hover:text-foreground` : "h-10 w-10"} shrink-0 p-0`} aria-label="Conversas anteriores" onClick={() => setSheet("conversas")}>
+                  <Icon name="history" className={float ? "h-[18px] w-[18px]" : "h-5 w-5"} />
+                </Button>
+              </Tip>
+            )}
+            <Tip text="Nova conversa">
+              <Button type="button" variant="ghost" size="sm" className={`${float ? `${wide ? "h-7 w-7" : "h-8 w-8"} text-muted-foreground hover:text-foreground` : "h-10 w-10"} shrink-0 p-0`} aria-label="Nova conversa" disabled={!conversationId} onClick={() => onPick(undefined)}>
+                <Icon name="message-square-plus" className={float ? "h-[18px] w-[18px]" : "h-5 w-5"} />
+              </Button>
+            </Tip>
+          </div>
+        </div>
         {float ? (
-          // no celular (tela cheia) minimizar e fechar ficam no cabeçalho; no desktop vão para a pílula na borda de cima
+          // no celular (tela cheia) minimizar e fechar ficam no cabeçalho; no desktop viram as bolinhas no alto, acima do histórico
           !wide && (
             <>
               <Tip text="Minimizar (continua trabalhando)">
@@ -281,33 +313,6 @@ export function ConversationPane({ bot, wide, conversationId, onPick, onBack, on
       </Sheet>
       <AboutSheet bot={bot} wide={wide} open={sheet === "sobre"} onOpenChange={(value) => setSheet(value ? "sobre" : null)} />
     </section>
-    {float && wide && (
-      // controles da janela: bolinhas soltas sobre a borda de cima (estilo Mac, nas cores da marca);
-      // contorno parado, cor e ícone ao passar o mouse. O botão é maior que a bolinha para ser fácil de acertar.
-      <div className="group/bolinhas absolute -top-2.5 right-3 z-20 flex items-center">
-        {([
-          { label: "Abrir na área de Bots", icon: "maximize-2", tone: "border-primary group-hover/bolinhas:bg-primary text-primary-foreground", link: true },
-          { label: "Minimizar (continua trabalhando)", icon: "minus", tone: "border-primary group-hover/bolinhas:bg-primary text-primary-foreground", onClick: onMinimize },
-          { label: "Fechar", icon: "x", tone: "border-destructive group-hover/bolinhas:bg-destructive text-white", onClick: onClose },
-        ] as const).map((item) => {
-          const dot = (
-            <span className={`grid h-3.5 w-3.5 place-items-center rounded-full border-[1.5px] bg-background transition-colors ${item.tone}`}>
-              <Icon name={item.icon} className="h-2.5 w-2.5 opacity-0 transition-opacity group-hover/bolinhas:opacity-100" strokeWidth={3} />
-            </span>
-          );
-          const cls = "grid h-5 w-5 cursor-pointer place-items-center rounded-full";
-          return (
-            <Tip key={item.icon} text={item.label}>
-              {"link" in item ? (
-                <Link to="/bots/conversas" search={{ bot: bot.id, conversa: conversationId }} onClick={onClose} aria-label={item.label} className={cls}>{dot}</Link>
-              ) : (
-                <button type="button" aria-label={item.label.split(" (")[0]} onClick={item.onClick} className={cls}>{dot}</button>
-              )}
-            </Tip>
-          );
-        })}
-      </div>
-    )}
     </>
   );
 }

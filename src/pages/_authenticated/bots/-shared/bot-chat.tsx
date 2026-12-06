@@ -217,13 +217,12 @@ const BUBBLE = 56; // h-14
 const SNAP = 32; // perto assim da lateral, a bolinha encosta
 const DRAG_START = 4; // px andados antes de virar arraste (abaixo disso é clique)
 
-const TOP_EDGE = EDGE + 12; // no alto, espaço para as bolinhas de controle que saem da borda
 const windowSize = () => ({ w: Math.min(400, window.innerWidth - EDGE * 2), h: Math.min(640, window.innerHeight - 96) });
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 function clampWindow(pos: WindowPos): WindowPos {
   const { w, h } = windowSize();
-  return { x: clamp(pos.x, EDGE, window.innerWidth - w - EDGE), y: clamp(pos.y, TOP_EDGE, window.innerHeight - h - EDGE) };
+  return { x: clamp(pos.x, EDGE, window.innerWidth - w - EDGE), y: clamp(pos.y, EDGE, window.innerHeight - h - EDGE) };
 }
 
 function clampBubble(pos: BubblePos): BubblePos {

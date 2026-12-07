@@ -260,8 +260,37 @@ export default function KanbanView<T extends Record<string, any>>({
   const boardRef = useRef<HTMLDivElement>(null);
   const boardHeight = useFillHeight(boardRef);
   const visibleColumns = providerColumns;
-  const [activeTab, setActiveTab] = useState<string | null>(null);
-  const currentTab = visibleColumns.find(col => col.id === activeTab)?.id ?? visibleColumns[0]?.id;
+  // Celular: uma coluna por tela; deslizar passa de uma em uma (encaixe), e as bolinhas mostram onde está
+  const [phoneIndex, setPhoneIndex] = useState(0);
+  // um gesto passa no máximo uma coluna: arrasto comprido ou "peteleco" forte voltam para a vizinha
+  const swipeRef = useRef<{ start: number; touching: boolean; timer?: ReturnType<typeof setTimeout> }>({ start: 0, touching: false });
+  const onPhoneTouchStart = () => {
+    const box = scrollRef.current;
+    if (!isPhone || !box || box.clientWidth === 0) return;
+    swipeRef.current.start = Math.round(box.scrollLeft / box.clientWidth);
+    swipeRef.current.touching = true;
+  };
+  const settlePhoneSwipe = () => {
+    const box = scrollRef.current;
+    const swipe = swipeRef.current;
+    if (!box || swipe.touching || box.clientWidth === 0) return;
+    const index = Math.round(box.scrollLeft / box.clientWidth);
+    const target = Math.max(swipe.start - 1, Math.min(swipe.start + 1, index));
+    swipe.start = target;
+    if (target !== index) box.scrollTo({ left: target * box.clientWidth, behavior: 'smooth' });
+  };
+  const onPhoneScroll = () => {
+    const box = scrollRef.current;
+    if (!isPhone || !box || box.clientWidth === 0) return;
+    setPhoneIndex(Math.round(box.scrollLeft / box.clientWidth));
+    clearTimeout(swipeRef.current.timer);
+    swipeRef.current.timer = setTimeout(settlePhoneSwipe, 120);
+  };
+  const goToColumn = (index: number) => {
+    const box = scrollRef.current;
+    swipeRef.current.start = index;
+    if (box) box.scrollTo({ left: index * box.clientWidth, behavior: 'smooth' });
+  };
 
   // Botão "Colunas" (e o aviso das ocultas)
   const columnsMenu = (hiddenColumns: typeof columnsWithCount) => {
@@ -333,7 +362,8 @@ export default function KanbanView<T extends Record<string, any>>({
       `}</style>
   );
 
-  const shownColumns = isPhone ? visibleColumns.filter(col => col.id === currentTab) : visibleColumns;
+  const shownColumns = visibleColumns;
+  const currentIndex = Math.min(phoneIndex, Math.max(0, shownColumns.length - 1));
   const hiddenCols = columnsWithCount.filter(col => isHidden(col.value));
   return (
     <div className={cn('w-full', className)}>
@@ -341,35 +371,23 @@ export default function KanbanView<T extends Record<string, any>>({
         {columnsMenu(hiddenCols)}
         {!isLoading && data.length === 0 && <p className="text-xs text-muted-foreground">{emptyMessage}</p>}
       </div>
-      {isPhone && (
-        <div className="kanban-scroll-container -mx-4 mb-2 flex gap-1 overflow-x-auto px-4 pb-1" role="tablist" aria-label="Colunas">
-          {visibleColumns.map(col => (
-            <button
-              key={col.id}
-              type="button"
-              role="tab"
-              aria-selected={col.id === currentTab}
-              onClick={() => setActiveTab(col.id)}
-              className={cn(
-                'flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
-                col.id === currentTab ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {col.name}
-              <span className={cn('tabular-nums', col.id === currentTab ? 'opacity-80' : 'opacity-70')}>{col.count}</span>
-            </button>
-          ))}
-        </div>
-      )}
       {scrollStyles}
       <div ref={boardRef} className="overflow-hidden rounded-2xl border bg-card" style={{ height: boardHeight }}>
         <div
           ref={scrollRef}
           onMouseDown={startPan}
-          className={cn('kanban-scroll-container h-full overflow-x-auto overflow-y-hidden', panning && 'cursor-grabbing select-none')}
-          style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(156, 163, 175, 0.5) transparent' }}
+          onScroll={onPhoneScroll}
+          onTouchStart={onPhoneTouchStart}
+          onTouchEnd={() => { swipeRef.current.touching = false; clearTimeout(swipeRef.current.timer); swipeRef.current.timer = setTimeout(settlePhoneSwipe, 120); }}
+          className={cn(
+            'kanban-scroll-container h-full overflow-x-auto overflow-y-hidden',
+            // celular: encaixa coluna a coluna, sem parar no meio nem pular várias de uma vez
+            isPhone && 'snap-x snap-mandatory overscroll-x-contain',
+            panning && 'cursor-grabbing select-none',
+          )}
+          style={{ scrollbarWidth: isPhone ? 'none' : 'thin', scrollbarColor: 'rgba(156, 163, 175, 0.5) transparent' }}
         >
-          <div className="h-full" style={{ minWidth: isPhone ? undefined : shownColumns.length * minColumnWidth }}>
+          <div className="h-full" style={isPhone ? { width: `${shownColumns.length * 100}%` } : { minWidth: shownColumns.length * minColumnWidth }}>
             <KanbanProvider
               key={boardKey}
               columns={shownColumns}
@@ -383,13 +401,14 @@ export default function KanbanView<T extends Record<string, any>>({
                 const originalColumn = columnsWithCount.find(col => String(col.value) === column.id);
                 if (!originalColumn) return null;
                 const index = shownColumns.findIndex(col => col.id === column.id);
-                const first = index === 0;
+                // no celular cada coluna está sozinha na tela: seta sem entalhe
+                const first = index === 0 || isPhone;
                 const last = index === shownColumns.length - 1;
                 return (
                   <KanbanBoard
                     id={column.id}
                     key={column.id}
-                    className="min-h-0 min-w-0 divide-y-0 rounded-none border-0 bg-transparent ring-inset"
+                    className={cn('min-h-0 min-w-0 divide-y-0 rounded-none border-0 bg-transparent ring-inset', isPhone && 'snap-start [scroll-snap-stop:always]')}
                   >
                     <KanbanHeader
                       className={cn('flex h-10 shrink-0 items-center gap-2 bg-muted py-0 pr-5', first ? 'pl-3' : 'pl-5')}
@@ -400,7 +419,7 @@ export default function KanbanView<T extends Record<string, any>>({
                       <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{column.count}</span>
                     </KanbanHeader>
                     {isLoading ? (
-                      <div className={cn('flex-1 space-y-px', !last && 'border-r border-border/70')}>
+                      <div className={cn('flex-1 space-y-px', !last && !isPhone && 'border-r border-border/70')}>
                         {[0, 1, 2].map(n => (
                           <div key={n} className="space-y-1.5 border-b border-border/70 px-3 py-2.5">
                             <Skeleton className="h-2.5 w-16" />
@@ -413,7 +432,7 @@ export default function KanbanView<T extends Record<string, any>>({
                       <KanbanCards
                         id={column.id}
                         className="gap-0 p-0"
-                        areaClassName={cn('min-h-0 flex-1', !last && 'border-r border-border/70')}
+                        areaClassName={cn('min-h-0 flex-1', !last && !isPhone && 'border-r border-border/70')}
                         empty={<p className="px-3 py-3 text-xs text-muted-foreground">Nada aqui</p>}
                       >
                         {(item: any) => {
@@ -445,6 +464,22 @@ export default function KanbanView<T extends Record<string, any>>({
           </div>
         </div>
       </div>
+      {isPhone && shownColumns.length > 1 && (
+        <div className="mt-2 flex items-center justify-center gap-1.5" aria-label="Colunas do quadro">
+          {shownColumns.map((col, index) => (
+            <button
+              key={col.id}
+              type="button"
+              aria-label={`${col.name} (${col.count})`}
+              aria-current={index === currentIndex ? 'true' : undefined}
+              onClick={() => goToColumn(index)}
+              className="flex h-6 items-center px-0.5"
+            >
+              <span className={cn('block h-1.5 rounded-full transition-all', index === currentIndex ? 'w-5 bg-primary' : 'w-1.5 bg-muted-foreground/30')} />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

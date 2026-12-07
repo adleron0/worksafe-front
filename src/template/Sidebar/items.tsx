@@ -15,11 +15,13 @@ export interface SidebarLink extends SidebarAccess {
   title: string;
   icon: string;
   path: string;
+  /** Outras rotas que também acendem este item (ex.: Equipe vale para o Escritório). */
+  alsoActive?: string[];
   /** Contador ao lado do nome (ex.: conversas não lidas do Instagram). */
   badge?: "instagramUnread" | "chatUnread" | "accessRequests";
 }
 
-/** Rótulo pequeno que separa partes de um submenu (ex.: "cadastros"). */
+/** Rótulo que separa partes de um submenu (ex.: "cadastros"). O que vem depois dele fica recolhido até a pessoa abrir. */
 export interface SidebarDivider {
   divider: string;
 }
@@ -285,8 +287,8 @@ export const groups: SidebarGroup[] = [
         path: "/bots",
         permissions: ["usar_bots", "usar_mcp", "update_bots", "view_auditoria_bots", "conectores_bots", "instagram_bots", "instagram_mensagens_bots"],
         subitems: [
-          { title: "Equipe", permissions: ["usar_bots"], icon: "users-round", path: "/bots/equipe" },
-          { title: "Escritório", permissions: ["usar_bots"], icon: "building-2", path: "/bots/escritorio" },
+          // Um item só: a tela abre no jeito que a pessoa escolheu por último (cartões ou escritório)
+          { title: "Equipe", permissions: ["usar_bots"], icon: "users-round", path: "/bots/equipe", alsoActive: ["/bots/escritorio"] },
           { title: "Conversar", permissions: ["usar_bots"], icon: "messages-square", path: "/bots/conversas" },
           { title: "Agenda", permissions: ["usar_bots"], icon: "calendar-clock", path: "/bots/agenda" },
           { title: "Instagram", permissions: ["instagram_mensagens_bots"], icon: "instagram", path: "/bots/instagram", badge: "instagramUnread" },

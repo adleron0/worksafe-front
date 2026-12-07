@@ -12,7 +12,7 @@ export function storedTeamView(): TeamView {
     return "classico";
   }
 }
-const remember = (view: TeamView) => {
+export const rememberTeamView = (view: TeamView) => {
   try { localStorage.setItem(TEAM_VIEW_KEY, view); } catch { /* sem armazenamento: vale só nesta visita */ }
 };
 
@@ -23,7 +23,7 @@ export function TeamViewToggle({ current, className = "" }: { current: TeamView;
     return (
       <Link
         to={to}
-        onClick={() => remember(view)}
+        onClick={() => rememberTeamView(view)}
         aria-current={active ? "page" : undefined}
         className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
       >

@@ -47,35 +47,76 @@ const linkState = (active: boolean) =>
 /** Botão quadrado do modo recolhido. */
 const iconOnly = "flex items-center justify-center rounded-md h-9 w-9 my-1 mx-auto text-muted-foreground ease-in-out duration-100";
 
-const Subitems = ({
-  subitems,
-  activePath,
-  onNavigate,
-}: Pick<SidebarItemProps, "activePath" | "onNavigate"> & { subitems: SidebarSubitem[] }) => (
-  <>
-    {subitems.map((item) =>
-      isDivider(item) ? (
-        <p
-          key={`div-${item.divider}`}
-          className="px-2.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 select-none"
-        >
-          {item.divider}
-        </p>
-      ) : (
-        <Link
-          key={item.path}
-          to={item.path}
-          className={`${linkBase} text-sm px-2.5 py-1 ${linkState(item.path === activePath)}`}
-          onClick={onNavigate}
-        >
-          <Icon name={item.icon} className="h-4 w-4" />
-          {item.title}
-          <Badge kind={item.badge} />
-        </Link>
-      ),
-    )}
-  </>
+type SubitemsProps = Pick<SidebarItemProps, "activePath" | "onNavigate"> & { subitems: SidebarSubitem[] };
+
+const SubLink = ({ item, activePath, onNavigate }: Pick<SidebarItemProps, "activePath" | "onNavigate"> & { item: SidebarLink }) => (
+  <Link
+    to={item.path}
+    className={`${linkBase} text-sm px-2.5 py-1 ${linkState(item.path === activePath)}`}
+    onClick={onNavigate}
+  >
+    <Icon name={item.icon} className="h-4 w-4" />
+    {item.title}
+    <Badge kind={item.badge} />
+  </Link>
 );
+
+/** Cadastros e configurações: recolhidos atrás do rótulo; abrem com um clique ou ao entrar numa dessas telas. */
+const HiddenSection = ({ label, items, activePath, onNavigate }: Omit<SubitemsProps, "subitems"> & { label: string; items: SidebarLink[] }) => {
+  const containsActive = items.some((item) => item.path === activePath);
+  const [open, setOpen] = useState(containsActive);
+  useEffect(() => {
+    if (containsActive) setOpen(true);
+  }, [containsActive]);
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className={`flex w-full cursor-pointer items-center gap-1 rounded-s px-2.5 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider select-none transition-colors hover:text-foreground ${
+          containsActive && !open ? "text-primary" : "text-muted-foreground/60"
+        }`}
+      >
+        {label}
+        {!open && <span className="font-normal normal-case tracking-normal">({items.length})</span>}
+        <ChevronRight className={`h-3 w-3 duration-150 ease-linear ${open ? "rotate-90" : ""}`} />
+      </button>
+      <div className={`grid transition-[grid-template-rows] duration-200 ease-in-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+        {/* fechado: fora do Tab e do leitor de tela */}
+        <div className="overflow-hidden" ref={(el) => el?.toggleAttribute("inert", !open)}>
+          <div className="flex flex-col gap-1">
+            {items.map((item) => (
+              <SubLink key={item.path} item={item} activePath={activePath} onNavigate={onNavigate} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const Subitems = ({ subitems, activePath, onNavigate }: SubitemsProps) => {
+  // o que vem antes do primeiro rótulo fica sempre à vista; cada rótulo abre a sua parte
+  const main: SidebarLink[] = [];
+  const sections: { label: string; items: SidebarLink[] }[] = [];
+  for (const item of subitems) {
+    if (isDivider(item)) sections.push({ label: item.divider, items: [] });
+    else (sections.at(-1)?.items ?? main).push(item);
+  }
+  return (
+    <>
+      {main.map((item) => (
+        <SubLink key={item.path} item={item} activePath={activePath} onNavigate={onNavigate} />
+      ))}
+      {sections
+        .filter((section) => section.items.length > 0)
+        .map((section) => (
+          <HiddenSection key={section.label} label={section.label} items={section.items} activePath={activePath} onNavigate={onNavigate} />
+        ))}
+    </>
+  );
+};
 
 const CollapsedItem = ({ title, icon, path, subitems, activePath, onNavigate }: SidebarItemProps) => {
   const [open, setOpen] = useState(false);

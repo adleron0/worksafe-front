@@ -16,7 +16,7 @@ import { AiLiveEvent, useAiLive } from "./live";
 import { useOfficeSize } from "./office-size";
 import { OrderBar, ReplyBubble, SentOrder } from "./order-bar";
 import { BOT_ROOM, areaLabel, roomOfPath } from "./rooms";
-import { TeamViewToggle } from "./view-toggle";
+import { TeamViewToggle, rememberTeamView } from "./view-toggle";
 
 interface LiveRun { botId: number; mine: boolean; label: string | null }
 interface Person { userId: number; name: string; initials: string; color: string; path: string }
@@ -349,7 +349,7 @@ export function OfficeView() {
           <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted-foreground">
             <div>
               <p>Este navegador não abriu o 3D (WebGL desligado ou sem suporte).</p>
-              <Button asChild size="sm" variant="outline" className="mt-3"><Link to="/bots/equipe">Ver na tela clássica</Link></Button>
+              <Button asChild size="sm" variant="outline" className="mt-3"><Link to="/bots/equipe" onClick={() => rememberTeamView("classico")}>Ver na tela clássica</Link></Button>
             </div>
           </div>
         )}

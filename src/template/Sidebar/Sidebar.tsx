@@ -15,6 +15,7 @@ import {
   type SidebarAccess,
   type SidebarEntry,
   type SidebarGroup,
+  type SidebarLink,
   type SidebarSubitem,
 } from "./items";
 import DynamicLogo from "../../components/general-components/DynamicLogo";
@@ -53,14 +54,14 @@ const visibleGroup = (group: SidebarGroup, can: Can, has: Can): SidebarGroup => 
 
 /** Caminho do menu que melhor corresponde à rota atual (o prefixo mais longo). */
 const findActivePath = (pathname: string, allGroups: SidebarGroup[]) => {
-  const paths = allGroups.flatMap((g) =>
-    g.items.flatMap((item: SidebarEntry) =>
-      item.subitems ? item.subitems.filter((s) => !isDivider(s)).map((s) => (s as { path: string }).path) : [item.path],
-    ),
-  );
-  return paths
-    .filter((p) => pathname === p || pathname.startsWith(`${p}/`))
-    .sort((a, b) => b.length - a.length)[0] ?? null;
+  const links = allGroups.flatMap((g) =>
+    g.items.flatMap((item: SidebarEntry) => (item.subitems ? item.subitems.filter((s) => !isDivider(s)) : [item])),
+  ) as SidebarLink[];
+  // cada rota aponta para o item do menu que ela acende
+  const routes = links.flatMap((l) => [l.path, ...(l.alsoActive ?? [])].map((route) => ({ route, path: l.path })));
+  return routes
+    .filter(({ route }) => pathname === route || pathname.startsWith(`${route}/`))
+    .sort((a, b) => b.route.length - a.route.length)[0]?.path ?? null;
 };
 
 const COLLAPSED_KEY = "ws:sidebar-recolhida";

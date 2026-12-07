@@ -10,6 +10,8 @@ import { HelpCenter } from '@/help/HelpCenter';
 import { BotChatProvider, BotQuickChat } from '@/pages/_authenticated/bots/-shared/bot-chat';
 import { ChatLive } from '@/pages/_authenticated/conversas/-shared/live';
 import { PresenceBeat } from '@/pages/_authenticated/bots/-office/presence';
+import PullToRefresh from '@/components/general-components/PullToRefresh';
+import { useRef } from 'react';
 
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: async ({ context }) => {
@@ -33,6 +35,7 @@ export const Route = createFileRoute('/_authenticated')({
  */
 function AuthenticatedLayout() {
   const location = useRouterState({ select: (state) => state.location });
+  const mainRef = useRef<HTMLElement>(null);
   const inbox = location.pathname === '/conversas/caixa';
   const appScreen = location.pathname === '/bots/conversas' || location.pathname === '/bots/instagram' || inbox;
   const search = location.search as { bot?: number; conversa?: string; aba?: string };
@@ -45,7 +48,7 @@ function AuthenticatedLayout() {
       <section id='main' className='w-full h-full min-w-0 flex flex-col bg-muted/40'>
         <div className={chatOpen ? 'max-lg:hidden' : ''}><Header /></div>
         <div className={appScreen ? 'max-lg:hidden' : ''}><BreadCrumbs /></div>
-        <main className={`w-full h-full p-4 overflow-y-scroll ${appScreen ? 'max-lg:p-0 max-lg:overflow-hidden' : ''} ${inbox ? 'lg:overflow-hidden' : ''}`}>
+        <main ref={mainRef} className={`w-full h-full p-4 overflow-y-scroll ${appScreen ? 'max-lg:p-0 max-lg:overflow-hidden' : ''} ${inbox ? 'lg:overflow-hidden' : ''}`}>
           <Outlet />
         </main>
         <div className={appScreen ? 'max-lg:hidden' : ''}><Footer /></div>
@@ -54,6 +57,7 @@ function AuthenticatedLayout() {
       <BotQuickChat />
       <ChatLive />
       <PresenceBeat />
+      <PullToRefresh scrollRef={mainRef} disabled={appScreen} />
     </div>
     </BotChatProvider>
     </HelpProvider>

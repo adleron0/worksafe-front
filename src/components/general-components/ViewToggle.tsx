@@ -22,12 +22,12 @@ export function useStoredView(storageKey: string, fallback: ListView = "kanban")
 /** Seletor Lista / Kanban, igual em todas as telas de esteira. */
 export default function ViewToggle({ view, onChange }: { view: ListView; onChange: (view: ListView) => void }) {
   return (
-    <div className="flex gap-1 p-1 bg-muted rounded-lg w-fit">
-      <Button variant={view === "lista" ? "default" : "ghost"} size="sm" onClick={() => onChange("lista")} className="gap-2">
-        <Icon name="list" className="w-4 h-4" /> Lista
+    <div className="flex shrink-0 gap-1 p-1 bg-muted rounded-lg w-fit">
+      <Button variant={view === "lista" ? "default" : "ghost"} size="sm" onClick={() => onChange("lista")} className="gap-2 max-sm:px-2.5" aria-label="Lista">
+        <Icon name="list" className="w-4 h-4" /> <span className="max-sm:sr-only">Lista</span>
       </Button>
-      <Button variant={view === "kanban" ? "default" : "ghost"} size="sm" onClick={() => onChange("kanban")} className="gap-2">
-        <Icon name="columns" className="w-4 h-4" /> Kanban
+      <Button variant={view === "kanban" ? "default" : "ghost"} size="sm" onClick={() => onChange("kanban")} className="gap-2 max-sm:px-2.5" aria-label="Kanban">
+        <Icon name="columns" className="w-4 h-4" /> <span className="max-sm:sr-only">Kanban</span>
       </Button>
     </div>
   );

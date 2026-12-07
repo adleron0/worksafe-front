@@ -47,7 +47,7 @@ export default function ListToolbar({ search, onOpenFilters, filterCount = 0, ch
           {filterCount > 0 && <span className="rounded-full bg-primary text-primary-foreground text-[10px] leading-4 px-1.5 tabular-nums">{filterCount}</span>}
         </Button>
       )}
-      {children && <div className="flex items-center gap-2 ml-auto">{children}</div>}
+      {children && <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 ml-auto">{children}</div>}
     </div>
   );
 }

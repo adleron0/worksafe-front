@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { toast } from "@/hooks/use-toast";
 import useVerify from "@/hooks/use-verify";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "../../comercial/-shared/commercial";
-import { BotAvatar } from "./avatar";
+import { BotAvatar, COLORS, parseFace } from "./avatar";
 import { Bot, Conversation, aiApi, useBots, useTeam } from "./bots";
 import { ConversationPane, PageContextPayload } from "./conversation";
 import { botOnPath, pageLabelFor, shortcutsFor } from "./pages";
@@ -102,6 +102,14 @@ export function useBotContext(record: RecordContext | null | undefined) {
 // ---------------------------------------------------------------- rostinhos no topo
 
 const MAX_FACES = 3;
+/** Grupo orgânico: cada rosto um pouco acima ou abaixo, de tamanho levemente diferente, encostando no vizinho. */
+const FACE_SPOTS = [
+  { y: -3, scale: 1 },
+  { y: 3, scale: 0.92 },
+  { y: -1, scale: 1.04 },
+  { y: 2, scale: 0.9 },
+];
+const spot = (index: number) => FACE_SPOTS[index % FACE_SPOTS.length];
 
 export function BotDock() {
   const chat = useBotChat();
@@ -112,6 +120,8 @@ export function BotDock() {
   const onPage = !!chat && !!data && !inBotsArea(path);
   // ações esperando a confirmação da pessoa, por bot: o rosto pede atenção (motivo real, nunca sorteado)
   const { data: team } = useTeam(onPage && can("usar_bots"), 60 * 1000);
+  // quem foi tocado por último fica na frente dos outros (e continua lá até tocar em outro)
+  const [front, setFront] = useState<number | null>(null);
   if (!chat || !data || !onPage) return null;
   const pendingOf = (botId: number) => team?.members.find((member) => member.id === botId)?.pendingForMe ?? 0;
   const here = data.filter((bot) => botOnPath(bot.pages, path));
@@ -124,13 +134,15 @@ export function BotDock() {
 
   return (
     <div className="flex items-center gap-2 sm:gap-3" aria-label="Bots desta página">
-      <div className="flex items-center gap-1" data-bot-dock>
-        {shown.map((bot) => <DockFace key={bot.id} bot={bot} pending={pendingOf(bot.id)} />)}
+      <div className="flex items-center py-1 pl-0.5" data-bot-dock>
+        {shown.map((bot, index) => (
+          <DockFace key={bot.id} bot={bot} pending={pendingOf(bot.id)} index={index} front={front === bot.id} onFront={() => setFront(bot.id)} />
+        ))}
         {rest.length > 0 && (
           <DropdownMenu>
             <Tip text="Outros bots desta página">
               <DropdownMenuTrigger asChild>
-                <button type="button" className="relative grid h-8 w-8 cursor-pointer place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground ring-2 ring-background transition-transform hover:z-10 hover:-translate-y-0.5 max-sm:h-7 max-sm:w-7" aria-label={`Mais ${rest.length} bots`}>
+                <button type="button" style={{ translate: `0 ${spot(shown.length).y}px` }} className="relative -ml-2 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground ring-2 ring-background transition-transform hover:z-30 hover:scale-110 max-sm:h-6 max-sm:w-6" aria-label={`Mais ${rest.length} bots`}>
                   +{rest.length}
                 </button>
               </DropdownMenuTrigger>
@@ -154,7 +166,7 @@ export function BotDock() {
   );
 }
 
-function DockFace({ bot, pending }: { bot: PageBot; pending: number }) {
+function DockFace({ bot, pending, index, front, onFront }: { bot: PageBot; pending: number; index: number; front: boolean; onFront: () => void }) {
   const chat = useBotChat()!;
   const working = !!chat.running[bot.id];
   const done = !!chat.unread[bot.id];
@@ -163,6 +175,10 @@ function DockFace({ bot, pending }: { bot: PageBot; pending: number }) {
   const { ack } = chat;
   // confirmou ou cancelou alguma: o que já foi visto acompanha (uma nova volta a chamar)
   useEffect(() => { if (seen > pending) ack(bot.id, pending); }, [seen, pending, ack, bot.id]);
+  // tom claro da cor do rosto sobre o fundo (opaco: onde dois se cruzam, um não aparece através do outro)
+  // no escuro, a cor forte bem suave (o tom claro ficaria acinzentado)
+  const [light, strong] = COLORS[parseFace(bot.avatar).color]?.colors ?? ["#e5e7eb", "#9ca3af"];
+  const tint = { "--face-tint": `${light}66`, "--face-tint-dark": `${strong}38` } as CSSProperties;
   const attention = bot.allowed && !active && !working && pending > seen;
   const waiting = pending > 0 ? ` — ${pending} ${pending === 1 ? "ação espera" : "ações esperam"} a sua confirmação` : "";
   const tip = !bot.allowed
@@ -178,12 +194,17 @@ function DockFace({ bot, pending }: { bot: PageBot; pending: number }) {
         onClick={() => {
           // bloqueado: no celular não há "passar o mouse", então o toque explica
           if (!bot.allowed) { toast({ title: `Sem acesso a ${bot.persona}`, description: `Peça ao administrador a permissão "${bot.permission}".` }); return; }
+          onFront();
           ack(bot.id, pending);
           if (active) chat.minimize(); else chat.open(bot.id);
         }}
-        className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-background ring-2 transition-transform max-sm:h-7 max-sm:w-7 ${
-          bot.allowed ? "cursor-pointer hover:z-10 hover:-translate-y-0.5 hover:scale-110" : "cursor-not-allowed"
-        } ${active ? "z-10 ring-primary" : working ? "ring-primary/60" : "ring-background"}`}
+        // disco claro na cor do rosto: na sobreposição, o anel da cor do fundo separa um do outro
+        style={{ translate: `0 ${spot(index).y}px`, scale: String(spot(index).scale), ...(bot.allowed ? tint : {}) }}
+        className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full ring-2 ${bot.allowed ? "bg-background bg-[image:linear-gradient(var(--face-tint),var(--face-tint))] dark:bg-[image:linear-gradient(var(--face-tint-dark),var(--face-tint-dark))]" : "bg-muted"} transition-[scale,translate] duration-200 max-sm:h-7 max-sm:w-7 ${
+          index > 0 ? "-ml-2" : ""
+        } ${bot.allowed ? "cursor-pointer hover:z-30 hover:!scale-110" : "cursor-not-allowed"} ${
+          active || front ? "z-20" : ""
+        } ${active ? "ring-primary" : working ? "ring-primary/60" : "ring-background"}`}
       >
         <span className={bot.allowed ? "" : "grayscale opacity-40"}>
           <BotAvatar look={bot.avatar} size={26} still={!bot.allowed} lively={bot.allowed} attention={attention} status={working ? "trabalhando" : undefined} className="max-sm:scale-90" />

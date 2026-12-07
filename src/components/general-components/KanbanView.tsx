@@ -401,9 +401,11 @@ export default function KanbanView<T extends Record<string, any>>({
                 const originalColumn = columnsWithCount.find(col => String(col.value) === column.id);
                 if (!originalColumn) return null;
                 const index = shownColumns.findIndex(col => col.id === column.id);
-                // no celular cada coluna está sozinha na tela: seta sem entalhe
-                const first = index === 0 || isPhone;
+                const first = index === 0;
                 const last = index === shownColumns.length - 1;
+                // a ponta só aparece entre colunas: nunca encosta na borda arredondada do quadro
+                // (no celular cada coluna está sozinha na tela, então o cabeçalho é reto)
+                const shape = isPhone ? undefined : first ? (last ? undefined : CHEVRON_FIRST) : last ? CHEVRON_LAST : CHEVRON;
                 return (
                   <KanbanBoard
                     id={column.id}
@@ -411,8 +413,8 @@ export default function KanbanView<T extends Record<string, any>>({
                     className={cn('min-h-0 min-w-0 divide-y-0 rounded-none border-0 bg-transparent ring-inset', isPhone && 'snap-start [scroll-snap-stop:always]')}
                   >
                     <KanbanHeader
-                      className={cn('flex h-10 shrink-0 items-center gap-2 bg-muted py-0 pr-5', first ? 'pl-3' : 'pl-5')}
-                      style={{ clipPath: first ? CHEVRON_FIRST : CHEVRON }}
+                      className={cn('flex h-10 shrink-0 items-center gap-2 bg-muted py-0 pr-5', first || isPhone ? 'pl-3' : 'pl-5', (last || isPhone) && 'pr-3')}
+                      style={{ clipPath: shape }}
                     >
                       {originalColumn.color && <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: originalColumn.color }} aria-hidden="true" />}
                       <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{originalColumn.name}</span>
@@ -484,8 +486,9 @@ export default function KanbanView<T extends Record<string, any>>({
   );
 }
 
-// Cabeçalho em seta: ponta à direita; da segunda coluna em diante, entalhe à esquerda
+// Cabeçalho em seta: ponta à direita; da segunda coluna em diante, entalhe à esquerda; a última fica reta à direita
 const TIP = '10px';
+const CHEVRON_LAST = `polygon(0 0, 100% 0, 100% 100%, 0 100%, ${TIP} 50%)`;
 const CHEVRON_FIRST = `polygon(0 0, calc(100% - ${TIP}) 0, 100% 50%, calc(100% - ${TIP}) 100%, 0 100%)`;
 const CHEVRON = `polygon(0 0, calc(100% - ${TIP}) 0, 100% 50%, calc(100% - ${TIP}) 100%, 0 100%, ${TIP} 50%)`;
 

@@ -64,6 +64,20 @@ const num = (value: string) => (value === "" ? null : Number(String(value).repla
 const pick = (v: string | string[]) => String(Array.isArray(v) ? v[0] ?? "" : v);
 const rateText = (n?: number | null) => (n ? String(n).replace(".", ",") : "");
 
+/** O que o serviço fiscal sugere para a nota, no formato dos campos da tela. */
+function suggestionsOf(service: ServiceCode) {
+  const d = service.defaults ?? {};
+  return {
+    issRate: service.nonIss ? "" : rateText(service.issRate),
+    issWithheld: !service.nonIss && !!d.issWithheld,
+    rates: Object.fromEntries(FEDERAL_TAXES.map((t) => [t.id, rateText(d.retentions?.[t.id])])) as Record<FederalTax, string>,
+    notes: d.notes ?? "",
+  };
+}
+
+/** Normaliza para comparar texto digitado (sem acento, minúsculo). */
+const fold = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 /** Como a nota ligada a uma origem aparece: OS/serviço, treinamento ou locação. */
 const AREA_INFO: Record<OriginArea, { title: string; icon: string; box: string; iconBox: string }> = {
   servico: { title: "Ordem de serviço", icon: "hard-hat", box: "border-primary/40 bg-primary-soft", iconBox: "bg-primary text-primary-foreground" },
@@ -170,6 +184,16 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
   const { data: emitterServices } = useServiceCodes(false, emitterId);
   const { data: allServices } = useServiceCodes(false);
   const services = showAllServices ? allServices : emitterServices;
+  // com muitos serviços, a escolha ganha busca e cartões menores
+  const [serviceSearch, setServiceSearch] = useState("");
+  const manyServices = (services?.length ?? 0) > 4;
+  const shownServices = useMemo(() => {
+    const list = services ?? [];
+    const q = fold(serviceSearch.trim());
+    const qDigits = serviceSearch.replace(/\D/g, "");
+    const hit = (s: ServiceCode) => !q || fold(s.name).includes(q) || (!!qDigits && s.nationalCode.includes(qDigits)) || fold(s.nationalLabel ?? "").includes(q);
+    return list.filter(hit);
+  }, [services, serviceSearch]);
   const { can } = useVerify();
   const canListCustomers = can("list_clientes");
   const { data: customers, isLoading: loadingCustomers } = useQuery<Response | undefined>({
@@ -183,9 +207,10 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
   const set = <K extends keyof State>(key: K, value: State[K]) => setState((prev) => ({ ...prev, [key]: value }));
 
   /**
-   * Escolhe o serviço fiscal. Com `withDefaults`, a nota pega os padrões dele
-   * (ISS retido, retenções e observação). A nota que veio de uma origem já traz
-   * as retenções do contrato e não é sobrescrita.
+   * Escolhe o serviço fiscal. Com `withDefaults`, a nota recebe as sugestões
+   * salvas no serviço (alíquota do ISS, ISS retido, retenções e observação),
+   * que continuam editáveis na emissão. Na nota que veio de uma origem, o que
+   * o contrato já trouxe vale mais: a sugestão só completa o que veio vazio.
    */
   const chooseService = (service: ServiceCode | undefined, withDefaults: boolean) => {
     if (!service) return;
@@ -193,14 +218,28 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
     setState((prev) => {
       const next: State = { ...prev, serviceCodeId: String(service.id) };
       if (service.nonIss) { next.issWithheld = false; next.issRate = ""; }
-      if (withDefaults && !draft) {
-        const d = service.defaults ?? {};
-        if (!service.nonIss) next.issWithheld = !!d.issWithheld;
-        next.rates = Object.fromEntries(FEDERAL_TAXES.map((t) => [t.id, rateText(d.retentions?.[t.id])])) as Record<FederalTax, string>;
-        if (d.notes && !prev.notes.trim()) next.notes = d.notes;
+      if (withDefaults) {
+        const s = suggestionsOf(service);
+        if (draft) {
+          if (!service.nonIss) {
+            if (!prev.issRate) next.issRate = s.issRate;
+            next.issWithheld = prev.issWithheld || s.issWithheld;
+          }
+          next.rates = Object.fromEntries(FEDERAL_TAXES.map((t) => [t.id, prev.rates[t.id] || s.rates[t.id]])) as Record<FederalTax, string>;
+        } else {
+          if (!service.nonIss) { next.issRate = s.issRate; next.issWithheld = s.issWithheld; }
+          next.rates = s.rates;
+        }
+        if (s.notes && !prev.notes.trim()) next.notes = s.notes;
       }
       return next;
     });
+  };
+
+  /** Volta os impostos da nota para as sugestões do serviço escolhido. */
+  const resetToSuggestions = (service: ServiceCode) => {
+    const s = suggestionsOf(service);
+    setState((prev) => ({ ...prev, issRate: service.nonIss ? "" : s.issRate, issWithheld: service.nonIss ? false : s.issWithheld, rates: s.rates }));
   };
 
   // serviço padrão na nota nova (o padrão marcado só para o CNPJ vale mais que o de "todos");
@@ -319,10 +358,18 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
     state.grossValue > 0,
     canEmitNow || external,
   ];
-  const appliedDefaults = service && !draft ? [
-    service.defaults?.issWithheld ? "ISS retido" : null,
-    ...FEDERAL_TAXES.filter((t) => service.defaults?.retentions?.[t.id]).map((t) => `${t.name} ${rateText(service.defaults!.retentions![t.id])}%`),
-  ].filter(Boolean) : [];
+  // o que o serviço sugere (alíquota, ISS retido, retenções) e se a nota está diferente disso
+  const suggested = service ? suggestionsOf(service) : null;
+  const suggestionText = service && suggested ? [
+    !service.nonIss && suggested.issRate ? `ISS ${suggested.issRate}%` : null,
+    suggested.issWithheld ? "retido" : null,
+    ...FEDERAL_TAXES.filter((t) => suggested.rates[t.id]).map((t) => `${t.name} ${suggested.rates[t.id]}%`),
+  ].filter(Boolean) as string[] : [];
+  const sameNumber = (a: string, b: string) => (Number(a.replace(",", ".")) || 0) === (Number(b.replace(",", ".")) || 0);
+  const differsFromSuggestion = !!service && !!suggested && (
+    (!service.nonIss && ((state.issRate !== "" && !sameNumber(state.issRate, suggested.issRate)) || state.issWithheld !== suggested.issWithheld))
+    || FEDERAL_TAXES.some((t) => !sameNumber(state.rates[t.id], suggested.rates[t.id]))
+  );
 
   const aside = (
     <>
@@ -520,24 +567,29 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
       {/* passo 2: serviço */}
       {step === 1 && <>
         <FormSection title="Serviço fiscal" description={multi && emitter && !showAllServices ? `Os serviços que ${emitter.tradeName} emite. Escolher um serviço já aplica os padrões dele.` : "Escolher um serviço já aplica os padrões dele (ISS retido, retenções, observação)."}>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(services ?? []).map((s) => {
+          {manyServices && (
+            <Input name="serviceSearch" icon="search" value={serviceSearch} placeholder="Buscar pelo nome ou código (ex.: obra, 1705)" onValueChange={(_, v) => setServiceSearch(String(v))} />
+          )}
+          <div className={cn("grid gap-2 sm:grid-cols-2", manyServices && "lg:grid-cols-3 max-h-[26rem] overflow-y-auto pr-1")}>
+            {shownServices.map((s) => {
               const selected = String(s.id) === state.serviceCodeId;
-              const pads = [s.defaults?.issWithheld ? "ISS retido" : null, ...FEDERAL_TAXES.filter((t) => s.defaults?.retentions?.[t.id]).map((t) => `${t.name} ${rateText(s.defaults!.retentions![t.id])}%`)].filter(Boolean);
+              const sug = suggestionsOf(s);
+              const pads = [sug.issWithheld ? "ISS retido" : null, ...FEDERAL_TAXES.filter((t) => sug.rates[t.id]).map((t) => `${t.name} ${sug.rates[t.id]}%`)].filter(Boolean);
               return (
                 <button key={s.id} type="button" onClick={() => chooseService(s, true)}
-                  className={cn("rounded-lg border p-3 text-left flex flex-col gap-1 transition-colors", selected ? "border-primary ring-1 ring-primary bg-primary-soft" : "bg-card hover:bg-muted")}>
+                  className={cn("rounded-lg border text-left flex flex-col gap-1 transition-colors", manyServices ? "p-2.5" : "p-3", selected ? "border-primary ring-1 ring-primary bg-primary-soft" : "bg-card hover:bg-muted")}>
                   <span className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-semibold">{s.name}</span>
+                    <span className={cn("font-semibold", manyServices && "text-sm")}>{s.name}</span>
                     {s.rental && <span className="text-[10px] rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-100 px-1.5 py-0.5 font-medium">locação · sem ISS</span>}
                     {s.isDefault && <span className="text-[10px] rounded-full bg-muted px-1.5 py-0.5">padrão</span>}
                   </span>
                   <span className="font-mono text-[11px] text-muted-foreground">{s.nationalCode}{!s.nonIss && s.issRate !== null ? ` · ISS ${rateText(s.issRate)}%` : ""}</span>
-                  {pads.length > 0 && <span className="text-[11px] text-muted-foreground">Padrões: {pads.join(" · ")}</span>}
+                  {pads.length > 0 && <span className="text-[11px] text-muted-foreground">Sugere: {pads.join(" · ")}</span>}
                 </button>
               );
             })}
           </div>
+          {manyServices && shownServices.length === 0 && <p className="text-xs text-muted-foreground">Nenhum serviço com “{serviceSearch}”.</p>}
           {services && services.length === 0 && <p className="text-xs text-amber-700">Nenhum serviço fiscal para este CNPJ. <Link to="/financeiro/fiscal" className="underline">Cadastrar ou marcar em Fiscal</Link></p>}
           {multi && (
             <Button type="button" variant="link" size="sm" className="px-0 h-auto w-fit" onClick={() => setShowAllServices(!showAllServices)}>
@@ -567,13 +619,20 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
 
       {/* passo 3: valores, retenções e cobrança */}
       {step === 2 && <>
-        <FormSection title="Valores" description={appliedDefaults.length ? `Padrões do serviço já aplicados: ${appliedDefaults.join(" · ")}. Dá para mudar só nesta nota.` : "Informe as alíquotas que o cliente retém; o sistema calcula os valores e o líquido."}>
+        <FormSection title="Valores" description={suggestionText.length ? `Sugestão do serviço: ${suggestionText.join(" · ")}. Os campos vêm preenchidos com ela; mude o que precisar só nesta nota.` : "Informe as alíquotas que o cliente retém; o sistema calcula os valores e o líquido."}>
+          {service && differsFromSuggestion && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-[13px]">
+              <Icon name="pencil" className="w-3.5 h-3.5 text-muted-foreground" />
+              <span className="text-muted-foreground">Os impostos desta nota estão diferentes da sugestão do serviço.</span>
+              <Button type="button" variant="link" size="sm" className="px-0 h-auto" onClick={() => resetToSuggestions(service)}>Voltar à sugestão</Button>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div><Label>Valor do serviço <span>*</span></Label><Input name="grossValue" format="currency" value={state.grossValue} disabled={!!origin && origin.mode !== "livre"} onValueChange={(_, v) => set("grossValue", Number(v) || 0)} className="mt-1" />
               {origin && origin.mode !== "livre" && <p className="text-[11px] text-muted-foreground mt-0.5">O valor da origem (antes da caução).</p>}
               {origin?.mode === "livre" && <p className="text-[11px] text-muted-foreground mt-0.5">Valor livre: adiantamento, aditivo ou parte do contrato.</p>}</div>
             <div><Label>Desconto incondicionado</Label><Input name="discountValue" format="currency" value={state.discountValue} onValueChange={(_, v) => set("discountValue", Number(v) || 0)} className="mt-1" /></div>
-            {!service?.nonIss && <div><Label>Alíquota do ISS (%)</Label><Input name="issRate" value={state.issRate} inputMode="decimal" placeholder="a do serviço fiscal" onValueChange={(_, v) => set("issRate", String(v))} className="mt-1" /></div>}
+            {!service?.nonIss && <div><Label>Alíquota do ISS (%)</Label><Input name="issRate" value={state.issRate} inputMode="decimal" placeholder={suggested?.issRate || "a do município"} onValueChange={(_, v) => set("issRate", String(v))} className="mt-1" /></div>}
           </div>
           {service?.nonIss ? (
             <div className={cn("rounded-lg border p-3 text-[13px]", AREA_INFO.locacao.box)}>

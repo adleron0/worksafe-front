@@ -41,6 +41,8 @@ export interface TeamMember extends Bot {
   status: "trabalhando" | "aguardando" | "disponivel" | "sem_chave";
   working: { people: number; mine: { conversationId: number; title: string } | null };
   pendingForMe: number;
+  // o que o bot precisa perguntar (ex.: Helena e os meses do faturamento): o rosto pede atenção até ser respondido
+  questions?: string[];
   today: { conversations: number; actions: number };
   lastActivityAt: string | null;
   lastConversation: { id: number; title: string; at: string } | null;

@@ -124,6 +124,7 @@ export function BotDock() {
   const [front, setFront] = useState<number | null>(null);
   if (!chat || !data || !onPage) return null;
   const pendingOf = (botId: number) => team?.members.find((member) => member.id === botId)?.pendingForMe ?? 0;
+  const questionsOf = (botId: number) => team?.members.find((member) => member.id === botId)?.questions ?? [];
   const here = data.filter((bot) => botOnPath(bot.pages, path));
   if (!here.length) return null;
   const limit = mobile ? 2 : MAX_FACES;
@@ -136,7 +137,7 @@ export function BotDock() {
     <div className="flex items-center gap-2 sm:gap-3" aria-label="Bots desta página">
       <div className="flex items-center py-1 pl-0.5" data-bot-dock>
         {shown.map((bot, index) => (
-          <DockFace key={bot.id} bot={bot} pending={pendingOf(bot.id)} index={index} front={front === bot.id} onFront={() => setFront(bot.id)} />
+          <DockFace key={bot.id} bot={bot} pending={pendingOf(bot.id)} questions={questionsOf(bot.id)} index={index} front={front === bot.id} onFront={() => setFront(bot.id)} />
         ))}
         {rest.length > 0 && (
           <DropdownMenu>
@@ -166,7 +167,7 @@ export function BotDock() {
   );
 }
 
-function DockFace({ bot, pending, index, front, onFront }: { bot: PageBot; pending: number; index: number; front: boolean; onFront: () => void }) {
+function DockFace({ bot, pending, questions, index, front, onFront }: { bot: PageBot; pending: number; questions: string[]; index: number; front: boolean; onFront: () => void }) {
   const chat = useBotChat()!;
   const working = !!chat.running[bot.id];
   const done = !!chat.unread[bot.id];
@@ -179,8 +180,9 @@ function DockFace({ bot, pending, index, front, onFront }: { bot: PageBot; pendi
   // no escuro, a cor forte bem suave (o tom claro ficaria acinzentado)
   const [light, strong] = COLORS[parseFace(bot.avatar).color]?.colors ?? ["#e5e7eb", "#9ca3af"];
   const tint = { "--face-tint": `${light}66`, "--face-tint-dark": `${strong}38` } as CSSProperties;
-  const attention = bot.allowed && !active && !working && pending > seen;
-  const waiting = pending > 0 ? ` — ${pending} ${pending === 1 ? "ação espera" : "ações esperam"} a sua confirmação` : "";
+  // perguntas em aberto (ex.: mês do faturamento que falta) também pedem atenção, até serem respondidas
+  const attention = bot.allowed && !active && !working && (pending > seen || questions.length > 0);
+  const waiting = pending > 0 ? ` — ${pending} ${pending === 1 ? "ação espera" : "ações esperam"} a sua confirmação` : questions.length ? ` — quer saber: ${questions[0]}${questions.length > 1 ? ` (e mais ${questions.length - 1})` : ""}` : "";
   const tip = !bot.allowed
     ? `${bot.persona} · ${bot.role} — você não tem acesso. Peça ao administrador a permissão "${bot.permission}".`
     : `${bot.persona} · ${bot.role}${working ? " — trabalhando..." : done ? " — terminou, toque para ver" : waiting}`;

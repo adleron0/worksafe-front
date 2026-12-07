@@ -1,21 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/services/api";
 import { toast } from "@/hooks/use-toast";
 import useVerify from "@/hooks/use-verify";
 import Icon from "@/components/general-components/Icon";
 import Input from "@/components/general-components/Input";
+import Select from "@/components/general-components/Select";
 import PageHeader from "@/components/general-components/PageHeader";
 import StatusBadge, { StatusTone } from "@/components/general-components/StatusBadge";
 import TagBadge from "@/components/general-components/TagBadge";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import DataTable, { DataColumn, EmptyState } from "@/components/general-components/DataTable";
 import { FormSection } from "@/components/general-components/FormPage";
-import { EntityFilter, EntitySelect, useEntities } from "@/components/general-components/EntitySelect";
+import { CompanyEntity, EntityFilter, useEntities } from "@/components/general-components/EntitySelect";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "../../comercial/-shared/commercial";
 import { useBots } from "../../bots/-shared/bots";
+import { useBotChat } from "../../bots/-shared/bot-chat";
 
 export const Route = createFileRoute("/_authenticated/financeiro/_fiscal/fiscal_/impostos")({
   component: TaxesPage,
@@ -25,9 +26,11 @@ interface MonthRow {
   month: string;
   value: number | null;
   issWithheldValue: number;
-  source: "salvo" | "notas" | "falta";
+  source: "extrato" | "digitado" | "notas" | "falta";
+  origins: string[];
   saved: { value: number; issWithheldValue: number | null; source: string; notes: string | null } | null;
   invoices: { count: number; value: number; issWithheldValue: number };
+  elsewhere: { count: number; value: number; issWithheldValue: number };
 }
 interface RevenueView {
   entity: { id: number; tradeName: string; cnpj: string; simples: boolean };
@@ -40,6 +43,7 @@ interface RevenueView {
   issNoteRate: number | null;
   issNoteRateMissing: string[];
 }
+interface SimplesPeriod { id: number; entityId: number; period: string; ibsCbsRegime: "das" | "regular"; notes: string | null }
 interface GuideCheck {
   id: number; entity: { tradeName: string } | null; kindLabel: string; month: string; guideValue: number; expectedValue: number | null; difference: number | null;
   verdict: string; summary: string; payableId: number | null; createdAt: string; userName: string | null;
@@ -57,106 +61,50 @@ const VERDICT: Record<string, { label: string; tone: StatusTone }> = {
   incompleta: { label: "Faltam dados", tone: "warning" },
   informativa: { label: "Só o retido", tone: "info" },
 };
-
-/** Valor digitado por mês: faturamento e a parte com ISS retido (texto vazio = apagar). */
-type Draft = Record<string, { value: string; withheld: string }>;
-const typed = (n: number | null | undefined) => (n === null || n === undefined ? "" : n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 /** "1.234,56" → 1234.56; vazio → null; inválido → NaN. */
 const parseBr = (text: string): number | null => {
   const clean = text.replace(/[R$\s]/g, "");
   if (!clean) return null;
   return Number(clean.includes(",") ? clean.replace(/\./g, "").replace(",", ".") : clean);
 };
-const draftOf = (rows: MonthRow[]): Draft => Object.fromEntries(rows.map((r) => [r.month, { value: typed(r.saved?.value), withheld: typed(r.saved?.issWithheldValue) }]));
+const brToday = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 7);
+const shiftMonth = (m: string, delta: number) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + delta, 1)).toISOString().slice(0, 7);
+const semesterOf = (m: string) => `${m.slice(0, 4)}-${Number(m.slice(5, 7)) <= 6 ? 1 : 2}`;
+const semesterLabel = (p: string) => `${p.endsWith("1") ? "1º" : "2º"} semestre de ${p.slice(0, 4)}`;
+const REGIMES = [{ id: "das", name: "Dentro do DAS" }, { id: "regular", name: "Fora do DAS (regime regular)" }];
+
+/** Origem do mês em palavras curtas (a lista "de onde veio"). */
+function OriginTags({ row }: { row: MonthRow }) {
+  if (row.source === "falta") return <StatusBadge tone="warning" pulse={false}>Falta</StatusBadge>;
+  if (row.source === "extrato") return <TagBadge icon="file-text">extrato do PGDAS-D</TagBadge>;
+  if (row.source === "digitado") return <TagBadge icon="pencil">digitado</TagBadge>;
+  return (
+    <span className="flex flex-wrap gap-1">
+      {row.invoices.count > 0 && <TagBadge icon="file-badge">{row.invoices.count} {row.invoices.count === 1 ? "nota do sistema" : "notas do sistema"}</TagBadge>}
+      {row.elsewhere.count > 0 && <TagBadge icon="globe">{row.elsewhere.count} emitida{row.elsewhere.count === 1 ? "" : "s"} fora</TagBadge>}
+    </span>
+  );
+}
 
 /**
- * Impostos e guias: o faturamento mês a mês de cada CNPJ (base do RBT12 do
- * Simples), a faixa e a alíquota efetiva, o % de ISS que as notas com ISS
- * retido devem informar e o histórico das guias conferidas pela Helena.
+ * Impostos e guias: uma linha por CNPJ com o faturamento dos 12 meses (base do
+ * Simples), montado por trás dos panos (notas do sistema, notas emitidas fora
+ * lidas do ambiente nacional e o extrato do PGDAS-D). O que faltar, a Helena
+ * pergunta. Embaixo, as guias que ela conferiu.
  */
 function TaxesPage() {
   const { can } = useVerify();
-  const queryClient = useQueryClient();
-  const { entities, multi, defaultFor } = useEntities();
-  const [entityId, setEntityId] = useState<number | null>(null);
-  const current = entityId ?? defaultFor()?.id ?? null;
-  const canEdit = can("emitir_nfse");
+  const { entities, multi, isLoading } = useEntities();
   const [checksEntity, setChecksEntity] = useState<number | null>(null);
   const { data: bots } = useBots(can("usar_bots"));
   const helena = bots?.find((b) => b.key === "fiscal");
 
-  const revenue = useQuery({
-    queryKey: ["fiscalRevenue", current],
-    enabled: !!current,
-    queryFn: async () => (await api.get<RevenueView>("fiscal/revenue", { params: { entityId: current } })).data,
-  });
   const checks = useQuery({
     queryKey: ["fiscalGuideChecks", checksEntity],
     queryFn: async () => (await api.get<GuideCheck[]>("fiscal/guide-checks", { params: { entityId: checksEntity ?? undefined, limit: 50 } })).data,
   });
 
-  const [draft, setDraft] = useState<Draft>({});
-  useEffect(() => { if (revenue.data) setDraft(draftOf(revenue.data.months)); }, [revenue.data]);
-  const original = useMemo(() => (revenue.data ? draftOf(revenue.data.months) : {}), [revenue.data]);
-  const changed = Object.keys(draft).filter((m) => original[m] && (draft[m].value !== original[m].value || draft[m].withheld !== original[m].withheld));
-  const set = (month: string, field: "value" | "withheld", value: string) => setDraft((prev) => ({ ...prev, [month]: { ...prev[month], [field]: value } }));
-
-  const invalid = changed.filter((m) => { const v = parseBr(draft[m].value); const w = parseBr(draft[m].withheld); return (v !== null && (!Number.isFinite(v) || v < 0)) || (w !== null && (!Number.isFinite(w) || w < 0)); });
-  const save = useMutation({
-    mutationFn: async () => (await api.put<RevenueView>("fiscal/revenue", {
-      entityId: current,
-      months: changed.map((m) => ({ month: m, value: parseBr(draft[m].value), issWithheldValue: parseBr(draft[m].value) === null ? null : parseBr(draft[m].withheld) })),
-    })).data,
-    onSuccess: (data) => {
-      queryClient.setQueryData(["fiscalRevenue", current], data);
-      toast({ title: "Faturamento salvo", description: data.complete ? "Os 12 meses estão completos." : `Ainda faltam ${data.missing.length} mês(es).`, variant: "success" });
-    },
-    onError: (err) => toast({ title: "Não foi possível salvar", description: errorMessage(err), variant: "destructive" }),
-  });
-
   if (!can("view_nfse")) return null;
-  const data = revenue.data;
-  const rows = data?.months ?? [];
-  const firstMonth = rows[0]?.month;
-
-  const monthColumns: DataColumn<MonthRow>[] = [
-    {
-      id: "month", header: "Mês", className: "min-w-[110px]",
-      cell: (r) => (
-        <div>
-          <p className="font-medium tabular-nums">{monthLabel(r.month)}</p>
-          {r.month === firstMonth && <p className="text-[11px] text-muted-foreground">só para o % do ISS das notas</p>}
-        </div>
-      ),
-    },
-    {
-      id: "value", header: "Faturamento", className: "min-w-[170px]",
-      cell: (r) => (
-        <Input name={`value-${r.month}`} inputMode="decimal" value={draft[r.month]?.value ?? ""} disabled={!canEdit} className="tabular-nums"
-          placeholder={r.invoices.count ? `${typed(r.invoices.value)} (notas)` : "informe"} onValueChange={(_, v) => set(r.month, "value", String(v))} />
-      ),
-    },
-    {
-      id: "withheld", className: "min-w-[170px]",
-      header: (
-        <Tooltip>
-          <TooltipTrigger asChild><span className="underline decoration-dotted underline-offset-2 cursor-help">Com ISS retido</span></TooltipTrigger>
-          <TooltipContent className="max-w-xs">Parte do faturamento em notas com ISS retido pelo cliente. Vazio = a das notas e retenções do sistema.</TooltipContent>
-        </Tooltip>
-      ),
-      cell: (r) => (
-        <Input name={`withheld-${r.month}`} inputMode="decimal" value={draft[r.month]?.withheld ?? ""} disabled={!canEdit || !draft[r.month]?.value} className="tabular-nums"
-          placeholder={r.issWithheldValue ? `${typed(r.issWithheldValue)} (sistema)` : "0,00"} onValueChange={(_, v) => set(r.month, "withheld", String(v))} />
-      ),
-    },
-    {
-      id: "source", header: "Origem",
-      cell: (r) => r.source === "salvo" ? <TagBadge icon="pencil">digitado</TagBadge>
-        : r.source === "notas" ? <TagBadge icon="file-badge">{r.invoices.count} nota(s)</TagBadge>
-          : <StatusBadge tone="warning" pulse={false}>Falta</StatusBadge>,
-    },
-    { id: "invoices", header: "Notas no sistema", align: "right", cell: (r) => <span className="tabular-nums text-muted-foreground">{r.invoices.count ? money(r.invoices.value) : "—"}</span> },
-  ];
 
   const checkColumns: DataColumn<GuideCheck>[] = [
     {
@@ -175,54 +123,20 @@ function TaxesPage() {
     { id: "when", header: "Conferida", cell: (c) => <span className="text-xs text-muted-foreground whitespace-nowrap">{new Date(c.createdAt).toLocaleDateString("pt-BR")}{c.userName ? ` · ${c.userName.split(" ")[0]}` : ""}</span> },
   ];
 
-  const stat = (label: string, value: React.ReactNode, hint?: string) => (
-    <div className="rounded-card border bg-card p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-lg font-semibold tabular-nums mt-0.5">{value}</p>
-      {hint && <p className="text-[11px] text-muted-foreground mt-0.5">{hint}</p>}
-    </div>
-  );
-
   return (
     <>
       <PageHeader
         title="Impostos e guias"
-        description="Faturamento dos últimos 12 meses (base do Simples Nacional), a alíquota do mês, o % de ISS das notas com ISS retido e as guias conferidas pela Helena antes de pagar."
-        actions={helena ? <Button asChild><Link to="/bots/conversas" search={{ bot: helena.id }}><Icon name="stamp" className="w-4 h-4" /> Conferir uma guia com a {helena.persona ?? "Helena"}</Link></Button> : undefined}
+        description="O faturamento dos 12 meses (base do Simples Nacional) se monta sozinho; o que faltar, a Helena pergunta. Embaixo, as guias que ela conferiu antes de pagar."
+        actions={helena ? <Button asChild variant="outline"><Link to="/bots/conversas" search={{ bot: helena.id }}><Icon name="stamp" className="w-4 h-4" /> Conferir uma guia com a {helena.persona ?? "Helena"}</Link></Button> : undefined}
       />
 
       <div className="flex flex-col gap-4">
-        <FormSection
-          title="Faturamento dos últimos 12 meses"
-          description="Digite o faturamento dos meses que não estão no sistema (o PGDAS-D ou o contador têm o número). Mês sem valor digitado usa a soma das notas autorizadas; apague o valor para voltar a elas. Conta pelo Anexo III; dúvidas de enquadramento ficam com o contador."
-        >
-          {multi && <EntitySelect value={current} onChange={(id) => setEntityId(id)} label="Empresa (CNPJ)" className="max-w-md" />}
-
-          {data && (
-            <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-              {stat("RBT12 (12 meses)", money(data.rbt12), data.complete ? "completo" : `faltam ${data.missing.length} mês(es)`)}
-              {stat("Faixa do Anexo III", data.rates ? `${data.rates.faixa}ª` : "—", data.rates ? `nominal ${pctBr(data.rates.aliquotaNominal)}` : undefined)}
-              {stat("Alíquota efetiva do DAS", data.rates ? pctBr(data.rates.aliquotaEfetiva) : "—", data.rates ? `ISS: ${pctBr(data.rates.issEfetivo)}${data.rates.issNoTeto ? " (teto de 5%)" : ""}` : undefined)}
-              {stat("ISS nas notas deste mês", pctBr(data.issNoteRate), data.issNoteRate === null ? (data.issNoteRateMissing.length ? `faltam ${data.issNoteRateMissing.map(monthLabel).join(", ")}` : "sem base") : "% a informar quando o cliente retém o ISS")}
-            </div>
-          )}
-          {data && !data.complete && (
-            <p className="text-sm rounded-card border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-200">
-              Sem os meses que faltam ({data.missing.map(monthLabel).join(", ")}) a alíquota sai errada e a Helena não confere a guia.
-            </p>
-          )}
-          {data?.rates?.issForaDoDas && <p className="text-sm text-amber-700 dark:text-amber-300">RBT12 acima do sublimite de R$ 3,6 milhões: o ISS sai do DAS. Confirme com o contador.</p>}
-
-          <DataTable rows={rows} columns={monthColumns} getRowId={(r) => r.month} ariaLabel="Faturamento por mês" minWidth={720} loading={revenue.isLoading}
-            empty={<EmptyState title="Sem dados." description={entities.length ? "Escolha o CNPJ." : "Cadastre os CNPJs do grupo."} />} />
-          {canEdit && (
-            <div className="flex items-center gap-3">
-              <Button type="button" className="w-fit" disabled={!changed.length || invalid.length > 0 || save.isPending} onClick={() => save.mutate()}><Icon name="save" className="w-4 h-4" /> Salvar faturamento</Button>
-              {invalid.length > 0 ? <span className="text-xs text-red-600 dark:text-red-400">Valor inválido em {invalid.map(monthLabel).join(", ")}: use 1.234,56</span>
-                : changed.length > 0 && <span className="text-xs text-muted-foreground">{changed.length} mês(es) alterado(s) · apague o valor para voltar à soma das notas</span>}
-            </div>
-          )}
-        </FormSection>
+        <section className="rounded-card border bg-card divide-y" aria-label="Faturamento dos 12 meses">
+          {isLoading && <p className="p-4 text-sm text-muted-foreground">Carregando…</p>}
+          {!isLoading && !entities.length && <p className="p-4 text-sm text-muted-foreground">Cadastre os CNPJs do grupo em Empresa.</p>}
+          {entities.map((entity) => <RevenueLine key={entity.id} entity={entity} showName={multi} helenaId={helena?.id ?? null} helenaName={helena?.persona ?? "Helena"} />)}
+        </section>
 
         <FormSection title="Guias conferidas" description="Cada guia que a Helena conferiu: o que a guia cobra, o que deveria cobrar e o resultado. O Financeiro olha aqui antes de pagar. Para conferir uma guia nova, anexe o PDF na conversa com a Helena.">
           {multi && <EntityFilter value={checksEntity} onChange={setChecksEntity} className="max-w-xs" />}
@@ -231,5 +145,138 @@ function TaxesPage() {
         </FormSection>
       </div>
     </>
+  );
+}
+
+/** Uma linha por CNPJ: total dos 12 meses e se está completo; "ver de onde veio" e "corrigir um mês" ficam escondidos. */
+function RevenueLine({ entity, showName, helenaId, helenaName }: { entity: CompanyEntity; showName: boolean; helenaId: number | null; helenaName: string }) {
+  const { can } = useVerify();
+  const canEdit = can("emitir_nfse");
+  const chat = useBotChat();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [fixing, setFixing] = useState(false);
+  const [fixMonth, setFixMonth] = useState("");
+  const [fixValue, setFixValue] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+
+  const revenue = useQuery({
+    queryKey: ["fiscalRevenue", entity.id],
+    queryFn: async () => (await api.get<RevenueView>("fiscal/revenue", { params: { entityId: entity.id } })).data,
+  });
+  // escolha de IBS/CBS (2027 em diante): o semestre de agora e, em junho/dezembro, o que vem
+  const today = brToday();
+  const periods = [...new Set([today, shiftMonth(today, 1)].map(semesterOf))].filter((p) => p >= "2027-1");
+  const choices = useQuery({
+    queryKey: ["fiscalSimplesPeriods", entity.id],
+    enabled: open && periods.length > 0,
+    queryFn: async () => (await api.get<SimplesPeriod[]>("fiscal/simples-periods", { params: { entityId: entity.id } })).data,
+  });
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["fiscalRevenue", entity.id] });
+    queryClient.invalidateQueries({ queryKey: ["aiTeam"] });
+  };
+
+  const fix = useMutation({
+    mutationFn: async () => (await api.put<RevenueView>("fiscal/revenue", { entityId: entity.id, months: [{ month: fixMonth, value: parseBr(fixValue) }] })).data,
+    onSuccess: (data) => {
+      queryClient.setQueryData(["fiscalRevenue", entity.id], data);
+      queryClient.invalidateQueries({ queryKey: ["aiTeam"] });
+      toast({ title: parseBr(fixValue) === null ? `${monthLabel(fixMonth)} voltou para a soma das notas` : `${monthLabel(fixMonth)} corrigido`, variant: "success" });
+      setFixing(false); setFixMonth(""); setFixValue("");
+    },
+    onError: (err) => toast({ title: "Não foi possível corrigir", description: errorMessage(err), variant: "destructive" }),
+  });
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const data = new FormData();
+      data.append("file", file);
+      return (await api.post<{ pa: string | null; saved: Array<{ month: string; changed: string }>; rbt12Check: { matches: boolean | null } | null }>("fiscal/revenue/pgdas", data, { params: { entityId: entity.id }, headers: { "Content-Type": "multipart/form-data" } })).data;
+    },
+    onSuccess: (data) => {
+      refresh();
+      const changed = data.saved.filter((m) => m.changed === "mudou").length;
+      toast({ title: `Extrato lido: ${data.saved.length} meses gravados`, description: `${data.pa ? `Período de apuração ${monthLabel(data.pa)}. ` : ""}${changed ? `${changed} mudaram em relação ao que havia. ` : ""}${data.rbt12Check?.matches === false ? "Atenção: o RBT12 impresso não bate com a soma dos meses." : ""}`, variant: "success" });
+    },
+    onError: (err) => toast({ title: "Não consegui ler o extrato", description: errorMessage(err), variant: "destructive" }),
+  });
+  const choose = useMutation({
+    mutationFn: async ({ period, regime }: { period: string; regime: string }) => (await api.put("fiscal/simples-periods", { entityId: entity.id, period, ibsCbsRegime: regime || null })).data,
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["fiscalSimplesPeriods", entity.id] }); queryClient.invalidateQueries({ queryKey: ["aiTeam"] }); toast({ title: "Escolha de IBS/CBS salva", variant: "success" }); },
+    onError: (err) => toast({ title: "Não foi possível salvar", description: errorMessage(err), variant: "destructive" }),
+  });
+
+  const data = revenue.data;
+  // os 12 meses do RBT12 (o 13º, mais antigo, só serve para o % do ISS das notas)
+  const base = data ? data.months.slice(1) : [];
+  const talk = () => { if (helenaId && chat) chat.open(helenaId); };
+  const fixValid = fixMonth && (fixValue.trim() === "" || (Number.isFinite(parseBr(fixValue)) && (parseBr(fixValue) ?? 0) >= 0));
+  const link = "text-xs text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground cursor-pointer";
+
+  return (
+    <div className="p-4">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        {showName && <span className="font-medium">{entity.tradeName}:</span>}
+        <span className="text-sm">Faturamento dos 12 meses: <b className="tabular-nums">{data ? money(data.rbt12) : "…"}</b></span>
+        {data && (data.complete
+          ? <span className="text-sm text-emerald-700 dark:text-emerald-400">· completo</span>
+          : <span className="text-sm text-amber-700 dark:text-amber-300">
+              · faltam {data.missing.length} {data.missing.length === 1 ? "mês" : "meses"},{" "}
+              {helenaId && chat ? <button type="button" className="underline underline-offset-2 cursor-pointer" onClick={talk}>fale com a {helenaName}</button> : <>fale com a {helenaName}</>}
+            </span>)}
+        <button type="button" className={`${link} ml-1`} onClick={() => setOpen((v) => !v)} aria-expanded={open}>{open ? "esconder" : "ver de onde veio"}</button>
+      </div>
+      {data?.rates && (
+        <p className="text-xs text-muted-foreground mt-1">
+          DAS de {monthLabel(data.month)}: alíquota {pctBr(data.rates.aliquotaEfetiva)} ({data.rates.faixa}ª faixa) · ISS nas notas com retenção: {pctBr(data.issNoteRate)}
+          {data.rates.issForaDoDas && " · acima do sublimite: ISS fora do DAS (confirme com o contador)"}
+        </p>
+      )}
+
+      {open && data && (
+        <div className="mt-3 rounded-card border">
+          <ul className="divide-y text-sm">
+            {base.map((row) => (
+              <li key={row.month} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
+                <span className="w-20 tabular-nums text-muted-foreground">{monthLabel(row.month)}</span>
+                <span className="flex-1 min-w-0"><OriginTags row={row} /></span>
+                <span className="tabular-nums font-medium">{money(row.value)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-3 py-2">
+            {canEdit && <button type="button" className={link} onClick={() => setFixing((v) => !v)}>corrigir um mês</button>}
+            {canEdit && (
+              <>
+                <button type="button" className={link} disabled={upload.isPending} onClick={() => picker.current?.click()}>{upload.isPending ? "lendo o extrato…" : "enviar o extrato do PGDAS-D"}</button>
+                <input ref={picker} type="file" accept="application/pdf" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) upload.mutate(file); event.target.value = ""; }} />
+              </>
+            )}
+          </div>
+          {fixing && canEdit && (
+            <div className="flex flex-wrap items-end gap-2 border-t px-3 py-3">
+              <div className="w-40"><Select name="fixMonth" options={base.map((r) => ({ id: r.month, name: monthLabel(r.month) }))} state={fixMonth} onChange={(_, v) => setFixMonth(String(v))} placeholder="Mês" /></div>
+              <div className="w-44"><Input name="fixValue" inputMode="decimal" value={fixValue} onValueChange={(_, v) => setFixValue(String(v))} placeholder="1.234,56 (vazio = notas)" className="tabular-nums" /></div>
+              <Button type="button" size="sm" disabled={!fixValid || fix.isPending} onClick={() => fix.mutate()}><Icon name="save" className="w-4 h-4" /> Salvar</Button>
+              <span className="text-[11px] text-muted-foreground basis-full">O que você corrige vale mais que as notas. Deixe vazio para voltar à soma das notas.</span>
+            </div>
+          )}
+          {periods.length > 0 && (
+            <div className="border-t px-3 py-3 flex flex-col gap-2">
+              {periods.map((period) => {
+                const current = choices.data?.find((c) => c.period === period)?.ibsCbsRegime ?? "";
+                return (
+                  <div key={period} className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="text-muted-foreground">IBS/CBS no {semesterLabel(period)}:</span>
+                    <div className="w-64"><Select name={`regime-${period}`} options={REGIMES} state={current} disabled={!canEdit || choose.isPending} clearable onChange={(_, v) => choose.mutate({ period, regime: String(v || "") })} placeholder="Não informado" /></div>
+                  </div>
+                );
+              })}
+              <span className="text-[11px] text-muted-foreground">Fora do DAS, a guia do Simples vem sem CBS e IBS (são apurados à parte). O contador sabe a escolha.</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

@@ -60,6 +60,7 @@ export interface StockOptions {
 }
 export interface ItemOption {
   id: number; code: string; name: string; label: string; unit: string; tracking: Tracking; returnable: boolean; isPpe: boolean; rentable: boolean;
+  photoUrl?: string | null; minQuantity?: number | null;
   available: number; lastCost: number | null; averageCost: number | null;
   rent?: { dia: number | null; semana: number | null; mes: number | null };
   rentPriceMode?: "calculado" | "manual"; rentMode?: "locacao" | "com_operador" | "ambos"; minRentPeriod?: "dia" | "semana" | "mes" | null; isKit?: boolean;
@@ -78,9 +79,12 @@ export interface StockItem {
   economicLifeMonths: number | null; residualRate: number | null; maintenanceRate: number | null; inspectionCost: number | null;
   calibrationCost: number | null; lossRate: number | null; handlingCost: number | null; occupancy: number | null;
   siteProductId: number | null; notes: string | null; active: boolean;
-  averageCost: number | null; lastCost: number | null; lastPurchaseAt: string | null;
+  averageCost: number | null; lastCost: number | null; lastPurchaseAt: string | null; lastSupplierId?: number | null;
   inStock: number; out: number; available: number; low: boolean;
+  /** só na lista: quantas fotos tem (a capa é photoUrl) */
+  photoCount?: number;
 }
+export interface ItemPhoto { id: number; url: string }
 export type DueState = "vencido" | "a_vencer" | "em_dia";
 export interface ItemList { total: number; lowCount: number; value: number | null; rows: StockItem[] }
 export interface RentalPrice {
@@ -98,6 +102,8 @@ export interface RentalPreset {
   inspectionCost?: number; inspectionMonths?: number; calibrationCost?: number; calibrationMonths?: number;
 }
 export interface ItemDetail extends StockItem {
+  /** galeria na ordem (a primeira é a capa); id 0 = foto antiga que só existe em photoUrl */
+  photos: ItemPhoto[];
   product: { id: number; name: string; active: boolean } | null;
   /** kit: os componentes; e de que kits este item faz parte */
   components: Array<{ itemId: number; code: string; name: string; quantity: number }>;
@@ -152,7 +158,7 @@ export const TRACKING_LABEL: Record<Tracking, string> = { quantidade: "Só a qua
 export const TRACKING_OPTIONS = (Object.keys(TRACKING_LABEL) as Tracking[]).map((id) => ({ id, name: TRACKING_LABEL[id] }));
 export const FLAG_OPTIONS = [
   { id: "epi", name: "EPI" }, { id: "inspecao", name: "Exige inspeção" }, { id: "calibracao", name: "Exige calibração" },
-  { id: "alugavel", name: "Alugável" }, { id: "loja", name: "Na loja do site" },
+  { id: "alugavel", name: "Alugável" }, { id: "loja", name: "Na loja do site" }, { id: "sem_foto", name: "Sem foto" },
 ];
 export const HOLDER_LABEL: Record<HolderType, string> = { local: "Local de estoque", os: "Obra (OS)", funcionario: "Funcionário", locacao: "Locação", fornecedor: "Fornecedor", externo: "—" };
 export const HOLDER_OPTIONS = (["local", "os", "funcionario", "locacao", "fornecedor"] as HolderType[]).map((id) => ({ id, name: HOLDER_LABEL[id] }));

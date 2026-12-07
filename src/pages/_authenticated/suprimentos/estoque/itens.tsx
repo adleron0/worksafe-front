@@ -16,6 +16,9 @@ import StatusBadge from "@/components/general-components/StatusBadge";
 import Select from "@/components/general-components/Select";
 import { errorMessage, money } from "../../comercial/-shared/commercial";
 import { FLAG_OPTIONS, ItemList, STOCK_ABILITY, StockItem, STOCK_KEYS, TRACKING_LABEL, TRACKING_OPTIONS, qty, stockApi, toOptions, useStockOptions } from "../-shared/stock";
+import { ItemSidePanel, ItemThumb } from "../-shared/stock-photos";
+import useWindowSize from "@/hooks/use-windowSize";
+import { cn } from "@/lib/utils";
 
 interface ItemsSearch { low?: "1"; flag?: string; categoryId?: number }
 export const Route = createFileRoute("/_authenticated/suprimentos/estoque/itens")({
@@ -44,6 +47,11 @@ function ItemsPage() {
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(30);
   const { data: options } = useStockOptions();
+  // tela larga: a linha abre o painel ao lado; no celular, abre a ficha
+  const { width } = useWindowSize();
+  const wide = (width ?? 0) >= 1024;
+  const [selected, setSelected] = useState<number | null>(null);
+  const panel = wide && selected !== null;
 
   const params = {
     page, limit, status,
@@ -64,20 +72,27 @@ function ItemsPage() {
 
   const canCreate = can(`create_${STOCK_ABILITY}`);
   const columns: DataColumn<StockItem>[] = [
-    { id: "code", header: "Código", className: "w-28", cell: (item) => <span className="font-semibold tabular-nums">{item.code}</span> },
+    { id: "photo", header: <span className="sr-only">Foto</span>, className: "w-14 pr-0", cell: (item) => <ItemThumb url={item.photoUrl} name={item.name} size={44} /> },
     {
       id: "name", header: "Item", cell: (item) => (
         <div className="min-w-0 max-w-md">
-          <p className="font-medium truncate flex items-center gap-2">{item.name} {!item.active && <StatusBadge tone="neutral">Inativo</StatusBadge>} {item.low && <StatusBadge tone="danger">Abaixo do mínimo</StatusBadge>}</p>
-          <p className="text-xs text-muted-foreground truncate">{[item.category ?? "Sem categoria", TRACKING_LABEL[item.tracking], item.isPpe && "EPI", item.requiresInspection && "inspeção", item.requiresCalibration && "calibração", item.rentable && "alugável"].filter(Boolean).join(" · ")}</p>
+          <p className="font-medium truncate flex items-center gap-2">{item.name} {!item.active && <StatusBadge tone="neutral">Inativo</StatusBadge>} {item.low && !panel && <StatusBadge tone="danger">Abaixo do mínimo</StatusBadge>}</p>
+          <p className="text-xs text-muted-foreground truncate">{[item.code, item.category ?? "Sem categoria", !panel && TRACKING_LABEL[item.tracking], item.isPpe && item.category !== "EPI" && "EPI", !panel && item.requiresInspection && "inspeção", !panel && item.requiresCalibration && "calibração", !panel && item.rentable && "alugável"].filter(Boolean).join(" · ")}</p>
         </div>
       ),
     },
-    { id: "inStock", header: "Em estoque", align: "right", className: "w-28 whitespace-nowrap tabular-nums", cell: (item) => `${qty(item.inStock)} ${item.unit}` },
-    { id: "available", header: "Disponível", align: "right", className: "w-28 whitespace-nowrap tabular-nums", cell: (item) => `${qty(item.available)} ${item.unit}` },
-    { id: "out", header: "Fora", align: "right", className: "w-20 tabular-nums text-muted-foreground", cell: (item) => (item.out ? qty(item.out) : "—") },
+    {
+      id: "available", header: "Disponível", align: "right", className: "w-28 whitespace-nowrap tabular-nums", cell: (item) => (
+        <div>
+          <p className={cn("font-semibold", item.low && "text-red-700 dark:text-red-400")}>{qty(item.available)} {item.unit}</p>
+          <p className="text-xs text-muted-foreground">de {qty(item.inStock)} em estoque</p>
+        </div>
+      ),
+    },
+    ...(panel ? [] : [{ id: "out", header: "Fora", align: "right" as const, className: "w-20 tabular-nums text-muted-foreground", cell: (item: StockItem) => (item.out ? qty(item.out) : "—") }]),
     { id: "min", header: "Mínimo", align: "right", className: "w-20 tabular-nums text-muted-foreground", cell: (item) => (item.minQuantity !== null ? qty(item.minQuantity) : "—") },
-    ...(seesCost ? [{ id: "cost", header: "Custo médio", align: "right" as const, className: "w-28 tabular-nums", cell: (item: StockItem) => (item.averageCost !== null ? money(item.averageCost) : "—") }] : []),
+    ...(seesCost && !panel ? [{ id: "cost", header: "Custo médio", align: "right" as const, className: "w-28 tabular-nums", cell: (item: StockItem) => (item.averageCost !== null ? money(item.averageCost) : "—") }] : []),
+    ...(wide ? [{ id: "open", header: <span className="sr-only">Abrir</span>, className: "w-8 pl-0", cell: () => <Icon name="chevron-right" className="w-4 h-4 text-muted-foreground" aria-hidden /> }] : []),
   ];
   const clearFilters = () => { setSearch(""); setCategoryId(""); setTracking(""); setFlag(""); setLow(false); setStatus("ativos"); setPage(0); };
 
@@ -104,16 +119,21 @@ function ItemsPage() {
           {seesCost && <p className="sm:ml-auto text-sm text-muted-foreground">Valor da lista: <span className="font-semibold text-foreground tabular-nums">{money(data?.value)}</span></p>}
         </div>
 
-        <DataTable rows={data?.rows} columns={columns} getRowId={(item) => item.id} ariaLabel="Itens do estoque"
-          loading={isLoading || isFetching} error={error ? errorMessage(error) : null} onRetry={() => refetch()}
-          onRowClick={(item) => open(item.id)} rowClassName={(item) => (item.active ? undefined : "opacity-60")}
-          empty={filtered
-            ? <EmptyState icon="search-x" title="Nenhum item com esses filtros." action={<Button variant="outline" size="sm" onClick={clearFilters}>Limpar filtros</Button>} />
-            : <EmptyState title="Nenhum item cadastrado ainda." description="Cadastre um a um ou traga tudo de uma vez por planilha (nome, quantidade e local já bastam)."
-              action={<div className="flex flex-wrap items-center justify-center gap-2">
-                {canCreate && <Button size="sm" onClick={() => open("novo")}><Icon name="plus" className="w-4 h-4" /> Cadastrar item</Button>}
-                <ImportCsvButton label="Importar planilha" />
-              </div>} />} />
+        <div className={cn("grid gap-4 items-start", panel && "lg:grid-cols-[minmax(0,1fr)_380px]")}>
+          <DataTable rows={data?.rows} columns={columns} getRowId={(item) => item.id} ariaLabel="Itens do estoque" minWidth={panel ? 480 : 720}
+            loading={isLoading || isFetching} error={error ? errorMessage(error) : null} onRetry={() => refetch()}
+            onRowClick={(item) => (wide ? setSelected((current) => (current === item.id ? null : item.id)) : open(item.id))}
+            rowClassName={(item) => cn(!item.active && "opacity-60", selected === item.id && panel && "bg-primary/5")}
+            empty={filtered
+              ? <EmptyState icon="search-x" title="Nenhum item com esses filtros." action={<Button variant="outline" size="sm" onClick={clearFilters}>Limpar filtros</Button>} />
+              : <EmptyState title="Nenhum item cadastrado ainda." description="Cadastre um a um ou traga tudo de uma vez por planilha (nome, quantidade e local já bastam)."
+                action={<div className="flex flex-wrap items-center justify-center gap-2">
+                  {canCreate && <Button size="sm" onClick={() => open("novo")}><Icon name="plus" className="w-4 h-4" /> Cadastrar item</Button>}
+                  <ImportCsvButton label="Importar planilha" />
+                </div>} />} />
+          {panel && <ItemSidePanel key={selected} itemId={selected!} onClose={() => setSelected(null)} />}
+        </div>
+        {wide && !panel && !!data?.rows.length && <p className="text-xs text-muted-foreground">Clique numa linha para ver o item ao lado.</p>}
 
         <ListFooter total={data?.total ?? 0} page={page} limit={limit} limits={LIMITS} onPageChange={setPage} onLimitChange={(value) => { setLimit(value); setPage(0); }} />
       </ListCard>

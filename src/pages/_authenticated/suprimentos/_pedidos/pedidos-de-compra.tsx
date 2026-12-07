@@ -16,9 +16,10 @@ import DataTable, { DataColumn, EmptyState, RowActionsTrigger } from "@/componen
 import ViewToggle, { useStoredView } from "@/components/general-components/ViewToggle";
 import { errorMessage, money } from "../../comercial/-shared/commercial";
 import {
-  GROUP_LABEL, PURCHASES_ABILITY, PURCHASES_KEY, PURCHASE_MOVES, PURCHASE_STAGES, PURCHASE_STATUS_LABEL, PurchaseList, PurchaseMoveDialog, PurchaseRow, PurchaseStageBadge,
+  GROUP_LABEL, PURCHASES_ABILITY, PURCHASES_KEY, PURCHASE_MOVES, PURCHASE_STAGES, PURCHASE_STATUS_LABEL, PurchaseList, PurchaseMoveDialog, PurchaseRow, PurchaseStepper,
   PurchaseStatus, allowedMoves, isForward, moveLabel, needsApproval, nextStage, purchaseWhen, purchasesApi, targetOf,
 } from "../-shared/purchases";
+import { ItemThumb } from "../-shared/stock-photos";
 
 const STATUSES: PurchaseStatus[] = ["solicitado", "aprovado", "comprado", "recebido", "recusado", "cancelado"];
 import PurchasePanel from "./-components/PurchasePanel";
@@ -126,13 +127,23 @@ function PurchasesPage() {
     },
     {
       id: "title", header: "Pedido", cell: (row) => (
-        <div className="min-w-0 max-w-md">
-          <p className="font-medium truncate">{row.title}</p>
-          <p className="text-xs text-muted-foreground truncate">{[row.supplier?.name ?? "Sem fornecedor", targetOf(row), row.requestedBy && `pedido por ${row.requestedBy}`].filter(Boolean).join(" · ")}</p>
+        <div className="flex items-center gap-3 min-w-0 max-w-lg">
+          <PurchaseThumbs row={row} />
+          <div className="min-w-0">
+            <p className="font-medium truncate">{row.title}</p>
+            <p className="text-xs text-muted-foreground truncate">{[row.supplier?.name ?? "Sem fornecedor", targetOf(row), row.requestedBy && `pedido por ${row.requestedBy}`].filter(Boolean).join(" · ")}</p>
+          </div>
         </div>
       ),
     },
-    { id: "status", header: "Etapa", className: "w-40", cell: (row) => <PurchaseStageBadge status={row.status} late={row.late} /> },
+    {
+      id: "status", header: "Etapa", className: "w-44", cell: (row) => (
+        <div className="grid gap-1">
+          <PurchaseStepper status={row.status} partial={row.partial} compact />
+          {row.status !== "recusado" && row.status !== "cancelado" && <span className="text-xs"><span className="font-medium">{PURCHASE_STATUS_LABEL[row.status]}</span>{row.partial && <span className="text-amber-700 dark:text-amber-400"> · em parte</span>}{row.late && <span className="text-red-600 dark:text-red-400 font-medium"> · atrasado</span>}</span>}
+        </div>
+      ),
+    },
     { id: "when", header: "Prazo", className: "text-muted-foreground text-xs whitespace-nowrap", cell: (row) => purchaseWhen(row) },
     { id: "total", header: "Valor", align: "right", className: "w-32 tabular-nums font-medium", cell: (row) => money(row.total) },
   ];
@@ -194,5 +205,18 @@ function PurchasesPage() {
       <PurchasePanel row={panel} onClose={() => setPanel(null)} canUpdate={canUpdate} canApprove={canApprove} onMove={(row, target) => { setPanel(null); setMoving({ purchase: row, target }); }} />
       {moving && <PurchaseMoveDialog purchase={moving.purchase} target={moving.target} onClose={() => setMoving(null)} />}
     </>
+  );
+}
+
+/** Até 3 capas dos itens do estoque no pedido, sobrepostas; "+N" quando há mais linhas. */
+function PurchaseThumbs({ row }: { row: PurchaseRow }) {
+  const thumbs = row.thumbs ?? [];
+  const more = (row.itemCount ?? 0) - thumbs.length;
+  if (!thumbs.length) return <ItemThumb size={40} />;
+  return (
+    <div className="flex shrink-0 items-center -space-x-3">
+      {thumbs.map((url, i) => <ItemThumb key={`${url}-${i}`} url={url} size={40} className="ring-2 ring-card" />)}
+      {more > 0 && <span className="z-10 flex h-10 w-10 items-center justify-center rounded-lg border bg-muted text-xs font-semibold ring-2 ring-card">+{more}</span>}
+    </div>
   );
 }

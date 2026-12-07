@@ -25,7 +25,11 @@ import { paymentMethodOptions } from "../../financeiro/_receber/-components/opti
 /** Pedido de compra: tipos (espelham a API), etapas e a passagem entre elas. */
 export type PurchaseStatus = "solicitado" | "aprovado" | "comprado" | "recebido" | "recusado" | "cancelado";
 /** `itemId` liga a linha a um item do estoque; `receivedQuantity` é quanto dela já entrou. */
-export interface PurchaseItem { description: string; unit: string | null; quantity: number; unitPrice: number; total: number; itemId?: number | null; receivedQuantity?: number }
+export interface PurchaseItem {
+  description: string; unit: string | null; quantity: number; unitPrice: number; total: number; itemId?: number | null; receivedQuantity?: number;
+  /** só leitura (vem da API): capa e código do item do estoque ligado */
+  photoUrl?: string | null; code?: string | null;
+}
 export interface PurchaseAttachment { id: string; kind: string; name: string; url: string }
 export interface PurchaseBudget { group: string; budgetLabel: string | null; budget: number | null; committed: number; thisOrder: number; remaining: number | null }
 export interface PurchaseEvent { id: number; type: string; from: PurchaseStatus | null; to: PurchaseStatus | null; note: string | null; at: string; user: string | null }
@@ -35,6 +39,8 @@ export interface PurchaseRow {
   supplier: { id: number; name: string } | null; serviceOrder: { id: number; number: string } | null;
   rental?: { id: number; number: string } | null; courseClass?: { id: number; number: string } | null;
   neededBy: string | null; deliveryDate: string | null; requestedBy: string | null; late: boolean; createdAt: string;
+  /** só na lista: quantas linhas e a capa de até 3 itens do estoque */
+  itemCount?: number; thumbs?: string[]; partial?: boolean;
 }
 export interface PurchaseList {
   rows: PurchaseRow[]; total: number; canApprove: boolean;
@@ -118,6 +124,43 @@ export function PurchaseStageBadge({ status, late }: { status: PurchaseStatus; l
       <StatusBadge tone={PURCHASE_STAGE_TONE[status] ?? "neutral"} pulse={status !== "recebido" && status !== "cancelado"}>{PURCHASE_STATUS_LABEL[status]}</StatusBadge>
       {late && <StatusBadge tone="danger">Atrasado</StatusBadge>}
     </span>
+  );
+}
+
+/**
+ * As 4 etapas como barra: as passadas em verde, a atual em verde (ou amarelo
+ * quando recebido em parte), as próximas em cinza. Recusado/cancelado: selo.
+ */
+export function PurchaseStepper({ status, partial, dates, compact }: {
+  status: PurchaseStatus; partial?: boolean; compact?: boolean;
+  dates?: Partial<Record<PurchaseStatus, string | null | undefined>>;
+}) {
+  if (OFF.includes(status)) return <PurchaseStageBadge status={status} />;
+  const at = ORDER.indexOf(status);
+  return (
+    <ol className={cn("grid grid-cols-4", compact ? "gap-1 w-36" : "gap-2")} aria-label={`Etapa: ${PURCHASE_STATUS_LABEL[status]}`}>
+      {ORDER.map((stage, i) => {
+        const done = i <= at;
+        const half = partial && stage === "recebido" && status === "comprado";
+        return (
+          <li key={stage} className="min-w-0" aria-current={i === at ? "step" : undefined}>
+            <div className={cn("rounded-full", compact ? "h-1.5" : "h-2", done ? "bg-primary" : half ? "bg-amber-400" : "bg-muted")} />
+            {!compact && (
+              <div className="mt-1.5 flex items-start gap-1.5">
+                <span className={cn("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                  i < at || (i === at && status === "recebido") ? "bg-primary text-primary-foreground" : i === at ? "border-2 border-primary text-primary" : "bg-muted text-muted-foreground")}>
+                  {i < at || (i === at && status === "recebido") ? "✓" : i + 1}
+                </span>
+                <span className="min-w-0">
+                  <span className={cn("block text-sm leading-tight", i === at ? "font-semibold" : done ? "font-medium" : "text-muted-foreground")}>{PURCHASE_STATUS_LABEL[stage]}</span>
+                  {dates?.[stage] ? <span className="block text-xs text-muted-foreground truncate">{dates[stage]}</span> : half ? <span className="block text-xs text-amber-700 dark:text-amber-400">em parte</span> : null}
+                </span>
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

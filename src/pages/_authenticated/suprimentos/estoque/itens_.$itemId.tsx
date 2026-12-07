@@ -18,7 +18,7 @@ import Select from "@/components/general-components/Select";
 import ListCard from "@/components/general-components/ListCard";
 import DataTable, { DataColumn, EmptyState } from "@/components/general-components/DataTable";
 import { cn } from "@/lib/utils";
-import { NumField, dateBr, errorMessage, money } from "../../comercial/-shared/commercial";
+import { NumField, Tip, dateBr, errorMessage, money } from "../../comercial/-shared/commercial";
 import { PURCHASE_STATUS_LABEL, PurchaseStatus } from "../-shared/purchases";
 import {
   DueBadge, HOLDER_LABEL, ITEM_KINDS, ItemDetail, ItemKind, ItemPurchase, KIND_FLAGS, KardexRow, LOT_STATUS_LABEL, PERM_ADJUST, PERM_MOVE, Pill, RentalPreset, STOCK_ABILITY, STOCK_KEYS, TRACKING_LABEL, TRACKING_OPTIONS, Tracking, kindOf, qty, stockApi, toOptions, useStockOptions,
@@ -29,6 +29,8 @@ import { ItemRentalSection, RentalDraft, presetPatch, rentalDraftOf, rentalPaylo
 import { RecordFilesPanel } from "../../arquivos/-shared/record-files";
 import { DueStateBadge, EQUIP_KEYS, PrintLabelsDialog, UnitRow, UnitStatusBadge } from "../-shared/equipment";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ItemGallery, MAX_ITEM_PHOTOS, usePurchaseItem } from "../-shared/stock-photos";
 
 export const Route = createFileRoute("/_authenticated/suprimentos/estoque/itens_/$itemId")({
   component: ItemPage,
@@ -93,6 +95,8 @@ function ItemPage() {
   const [more, setMore] = useState(rentalNew);
   const [entering, setEntering] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [inactivating, setInactivating] = useState(false);
+  const buy = usePurchaseItem();
   const [error, setError] = useState("");
   const { data: options } = useStockOptions();
   const { data: item, isLoading, error: loadError } = useQuery({
@@ -208,37 +212,71 @@ function ItemPage() {
 
   return (
     <>
-      <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-3">
+      {!item && (
         <div className="min-w-0">
           <Link to="/suprimentos/estoque/itens" className="text-xs text-muted-foreground hover:underline inline-flex items-center gap-1"><Icon name="arrow-left" className="w-3 h-3" /> Itens do estoque</Link>
-          <div className="flex flex-wrap items-center gap-2 mt-1">
-            <h1 className="text-xl font-bold">{item ? `${item.code} — ${item.name}` : "Novo item"}</h1>
-            {item && !item.active && <StatusBadge tone="neutral">Inativo</StatusBadge>}
-            {item?.low && <Pill tone="red">Abaixo do mínimo</Pill>}
-          </div>
-          {item && (
-            <p className="text-sm text-muted-foreground">
-              {[item.category ?? "Sem categoria", TRACKING_LABEL[item.tracking], `em estoque ${qty(item.inStock)} ${item.unit}`, `disponível ${qty(item.available)}`, item.out ? `fora ${qty(item.out)}` : null,
-                item.averageCost !== null ? `custo médio ${money(item.averageCost)}` : null].filter(Boolean).join(" · ")}
-            </p>
-          )}
+          <h1 className="text-xl font-bold mt-1">Novo item</h1>
+          <p className="text-sm text-muted-foreground">Depois de salvar, dá para pôr até {MAX_ITEM_PHOTOS} fotos.</p>
         </div>
-        {item && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {canEnter && <Button type="button" onClick={() => setEntering(true)}><Icon name="package-plus" className="w-4 h-4 mr-1" /> Dar entrada</Button>}
-            {item.active && can(`inactive_${STOCK_ABILITY}`) && (
-              <ConfirmDialog title="Inativar este item?" description="Ele some das listas de escolha. Só dá para inativar item sem saldo (dê baixa ou ajuste antes)." onConfirm={() => setActive(false)}>
-                <Button type="button" variant="outline" size="sm"><Icon name="archive" className="w-4 h-4 mr-1" /> Inativar</Button>
-              </ConfirmDialog>
-            )}
-            {!item.active && can(`activate_${STOCK_ABILITY}`) && <Button type="button" variant="outline" size="sm" onClick={() => setActive(true)}><Icon name="archive-restore" className="w-4 h-4 mr-1" /> Reativar</Button>}
-            {item.active && !item.product && can(`update_${STOCK_ABILITY}`) && can("create_loja_site") && (
-              <Button type="button" variant="outline" size="sm" onClick={() => setPublishing(true)}><Icon name="store" className="w-4 h-4 mr-1" /> Publicar na loja</Button>
-            )}
-            {item.product && <span className="text-xs text-muted-foreground inline-flex items-center gap-1"><Icon name="store" className="w-3 h-3" /> Na loja: {item.product.name}{item.product.active ? "" : " (inativo)"}</span>}
-          </div>
-        )}
-      </div>
+      )}
+      {item && (
+        <>
+          <Link to="/suprimentos/estoque/itens" className="text-xs text-muted-foreground hover:underline inline-flex items-center gap-1"><Icon name="arrow-left" className="w-3 h-3" /> Itens do estoque</Link>
+          <section className="mt-2 rounded-card border bg-card p-4 flex flex-col md:flex-row gap-4">
+            <ItemGallery item={item} editable={can(`update_${STOCK_ABILITY}`)} />
+            <div className="flex-1 min-w-0 grid gap-3 content-start">
+              <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="font-semibold tabular-nums text-muted-foreground mr-1">{item.code}</span>
+                    <Pill>{item.category ?? "Sem categoria"}</Pill>
+                    {item.isPpe && item.category !== "EPI" && <Pill>EPI</Pill>}
+                    {item.requiresInspection && <Pill>Exige inspeção</Pill>}
+                    {item.requiresCalibration && <Pill>Exige calibração</Pill>}
+                    <Pill>{TRACKING_LABEL[item.tracking]}</Pill>
+                    {!item.active && <StatusBadge tone="neutral">Inativo</StatusBadge>}
+                    {item.low && <Pill tone="red">Abaixo do mínimo</Pill>}
+                  </div>
+                  <h1 className="text-xl font-bold mt-1">{item.name}</h1>
+                  {(item.manufacturer || item.model || item.caNumber) && (
+                    <p className="text-sm text-muted-foreground">{[item.manufacturer && `Fabricante ${item.manufacturer}`, item.model && `modelo ${item.model}`, item.caNumber && `CA ${item.caNumber}${item.caExpiry ? ` válido até ${dateBr(item.caExpiry)}` : ""}`].filter(Boolean).join(" · ")}</p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {canEnter && <Button type="button" onClick={() => setEntering(true)}><Icon name="package-plus" className="w-4 h-4 mr-1" /> Dar entrada</Button>}
+                  {item.active && can("create_pedidos_de_compra") && <Button type="button" variant="outline" onClick={() => buy(item)}><Icon name="shopping-cart" className="w-4 h-4 mr-1" /> Pedir compra</Button>}
+                  {(item.active ? can(`inactive_${STOCK_ABILITY}`) || (!item.product && can(`update_${STOCK_ABILITY}`) && can("create_loja_site")) : can(`activate_${STOCK_ABILITY}`)) && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button type="button" variant="outline">Mais <Icon name="chevron-down" className="w-4 h-4 ml-1" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {item.active && !item.product && can(`update_${STOCK_ABILITY}`) && can("create_loja_site") && <DropdownMenuItem onSelect={() => setPublishing(true)}><Icon name="store" className="w-4 h-4 mr-2" /> Publicar na loja</DropdownMenuItem>}
+                        {item.active && can(`inactive_${STOCK_ABILITY}`) && <DropdownMenuItem onSelect={() => setInactivating(true)}><Icon name="archive" className="w-4 h-4 mr-2" /> Inativar</DropdownMenuItem>}
+                        {!item.active && can(`activate_${STOCK_ABILITY}`) && <DropdownMenuItem onSelect={() => setActive(true)}><Icon name="archive-restore" className="w-4 h-4 mr-2" /> Reativar</DropdownMenuItem>}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
+                {([
+                  ["Em estoque", `${qty(item.inStock)} ${item.unit}`, ""],
+                  ["Disponível", `${qty(item.available)} ${item.unit}`, item.low ? "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300" : "bg-primary/10 text-primary"],
+                  ["Fora", `${qty(item.out)} ${item.unit}`, ""],
+                  ["Mínimo", item.minQuantity !== null ? `${qty(item.minQuantity)} ${item.unit}` : "Sem mínimo", ""],
+                  ...(item.averageCost !== null ? [["Custo médio", money(item.averageCost), ""]] : []),
+                ] as Array<[string, string, string]>).map(([label, value, tone]) => (
+                  <div key={label} className={cn("rounded-lg bg-muted/60 px-3 py-2", tone)}>
+                    <p className="text-xs opacity-80">{label}</p>
+                    <p className="text-lg font-bold tabular-nums leading-tight">{value}</p>
+                  </div>
+                ))}
+              </div>
+              {item.product && <span className="text-xs text-muted-foreground inline-flex items-center gap-1"><Icon name="store" className="w-3 h-3" /> Na loja: {item.product.name}{item.product.active ? "" : " (inativo)"}</span>}
+            </div>
+          </section>
+          <ConfirmDialog open={inactivating} onOpenChange={setInactivating} title="Inativar este item?" description="Ele some das listas de escolha. Só dá para inativar item sem saldo (dê baixa ou ajuste antes)." onConfirm={() => setActive(false)} />
+        </>
+      )}
 
       {item && criado && (
         <div className="mt-4 rounded-lg border border-green-300 bg-green-50 dark:border-green-800 dark:bg-green-950/30 p-3 flex flex-wrap items-center gap-3 text-sm">
@@ -248,9 +286,10 @@ function ItemPage() {
           <Button type="button" size="sm" variant="ghost" onClick={() => navigate({ to: "/suprimentos/estoque/itens/$itemId", params: { itemId: String(item.id) }, search: {}, replace: true })}>Depois</Button>
         </div>
       )}
-      <Tabs defaultValue="dados" className="mt-4">
+      <Tabs defaultValue={item && !criado ? "resumo" : "dados"} className="mt-4">
         {item && (
-          <TabsList>
+          <TabsList className="max-w-full overflow-x-auto justify-start">
+            <TabsTrigger value="resumo">Resumo</TabsTrigger>
             <TabsTrigger value="dados">Dados</TabsTrigger>
             <TabsTrigger value="saldos">Saldos</TabsTrigger>
             <TabsTrigger value="movimentacoes">Movimentações</TabsTrigger>
@@ -259,6 +298,7 @@ function ItemPage() {
             <TabsTrigger value="arquivos">Arquivos</TabsTrigger>
           </TabsList>
         )}
+        {item && <TabsContent value="resumo" className="mt-4"><ItemSummary item={item} /></TabsContent>}
         {item && <TabsContent value="saldos" className="mt-4"><ItemBalances item={item} /></TabsContent>}
         {item && item.tracking === "unidade" && can("view_equipamentos") && <TabsContent value="pecas" className="mt-4"><ItemUnits itemId={item.id} onEnter={canEnter ? () => setEntering(true) : undefined} /></TabsContent>}
         {item && <TabsContent value="arquivos" className="mt-4"><RecordFilesPanel entity="stock_item" entityId={item.id} title="Arquivos do item" hint="Manual, ficha técnica, certificado de aprovação (CA) e o que mais valer para todas as peças deste item." /></TabsContent>}
@@ -412,6 +452,126 @@ function ItemPage() {
         onDone={() => { if (criado) navigate({ to: "/suprimentos/estoque/itens/$itemId", params: { itemId: String(item.id) }, search: {}, replace: true }); }} />}
       {item && publishing && <PublishDialog itemId={item.id} name={item.name} suggested={item.averageCost} onClose={() => setPublishing(false)} />}
     </>
+  );
+}
+
+/** Resumo (aba que abre primeiro): onde está, custo por compra, o que pede atenção, últimas movimentações e compras. */
+function ItemSummary({ item }: { item: ItemDetail }) {
+  const { can } = useVerify();
+  const { data: kardex } = useQuery({ queryKey: [STOCK_KEYS.kardex, item.id], queryFn: () => stockApi.get<{ rows: KardexRow[]; total: number }>(`items/${item.id}/movements`) });
+  const { data: purchases } = useQuery({ queryKey: [STOCK_KEYS.itemPurchases, item.id], queryFn: () => stockApi.get<ItemPurchase[]>(`items/${item.id}/purchases`) });
+  const [opened, setOpened] = useState<number | null>(null);
+  const total = item.balances.reduce((sum, b) => sum + Math.max(0, b.quantity), 0);
+  const bought = (purchases ?? []).filter((p) => p.unitPrice !== null && p.status !== "cancelado" && p.status !== "recusado" && p.date);
+  const since = new Date(); since.setMonth(since.getMonth() - 12);
+  const prices = bought.filter((p) => new Date(`${p.date}T12:00:00`) >= since).slice(0, 12).reverse();
+  const peak = Math.max(...prices.map((p) => p.unitPrice ?? 0), 0);
+  const attention = item.lots.filter((lot) => lot.expiryState === "vencido" || lot.expiryState === "a_vencer" || lot.inspectionState === "vencido" || lot.inspectionState === "a_vencer");
+  const seesPurchases = can("view_pedidos_de_compra");
+  const card = "rounded-card border bg-card p-4";
+  const title = "text-xs font-semibold uppercase tracking-wide text-muted-foreground";
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-3 items-start">
+      <section className={card}>
+        <h2 className={title}>Saldo por local</h2>
+        {item.balances.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Sem saldo. Dê entrada para começar.</p> : (
+          <ul className="mt-2 grid gap-2.5 text-sm">
+            {item.balances.slice(0, 6).map((b) => (
+              <li key={`${b.holderType}-${b.holderId}-${b.lotId ?? 0}`}>
+                <div className="flex justify-between gap-2"><span className="min-w-0 truncate">{b.holder}{b.holderType !== "local" && <span className="text-xs text-muted-foreground"> ({HOLDER_LABEL[b.holderType]})</span>}</span><span className="font-semibold tabular-nums">{qty(b.quantity)} {item.unit}</span></div>
+                <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full bg-primary" style={{ width: `${total ? Math.max(4, Math.round((Math.max(0, b.quantity) / total) * 100)) : 0}%` }} /></div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className={card}>
+        <h2 className={title}>Preço nas compras · 12 meses</h2>
+        {prices.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">{bought.length ? "Nenhuma compra nos últimos 12 meses." : "Ainda não houve pedido de compra com este item."}</p> : (
+          <>
+            <div className="mt-3 flex items-end gap-1.5 h-24" role="img" aria-label={`Preço unitário nas últimas ${prices.length} compras`}>
+              {prices.map((p, i) => (
+                <Tip key={`${p.id}-${i}`} text={`${p.number} · ${dateBr(p.date)} · ${money(p.unitPrice)}`}>
+                  <div className={cn("flex-1 min-w-[10px] max-w-10 rounded-t", i === prices.length - 1 ? "bg-primary" : "bg-primary/25")} style={{ height: `${peak ? Math.max(8, Math.round(((p.unitPrice ?? 0) / peak) * 100)) : 0}%` }} />
+                </Tip>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">Última: <span className="font-semibold text-foreground">{money(prices[prices.length - 1].unitPrice)}</span>{prices[prices.length - 1].supplier ? ` · ${prices[prices.length - 1].supplier}` : ""} · {dateBr(prices[prices.length - 1].date)}</p>
+          </>
+        )}
+      </section>
+
+      <section className={card}>
+        <h2 className={title}>{attention.length ? "Lotes que pedem atenção" : "Compras deste item"}</h2>
+        {attention.length > 0 ? (
+          <ul className="mt-2 divide-y text-sm">
+            {attention.slice(0, 4).map((lot) => (
+              <li key={lot.id} className="py-2 flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate font-medium">Lote {lot.number}</span>
+                <span className="flex gap-1">
+                  {(lot.expiryState === "vencido" || lot.expiryState === "a_vencer") && <DueBadge state={lot.expiryState} label={lot.expiryState === "vencido" ? "Vencido" : `Vence ${dateBr(lot.expiresAt)}`} />}
+                  {(lot.inspectionState === "vencido" || lot.inspectionState === "a_vencer") && <DueBadge state={lot.inspectionState} label={lot.inspectionState === "vencido" ? "Inspeção vencida" : "Inspeção a vencer"} />}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : <PurchaseList rows={purchases} seesPurchases={seesPurchases} />}
+      </section>
+
+      <section className={cn(card, "lg:col-span-2")}>
+        <h2 className={title}>Últimas movimentações</h2>
+        {!kardex ? <Skeleton className="mt-2 h-24 w-full" /> : kardex.rows.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nenhuma movimentação ainda.</p> : (
+          <ul className="mt-1 divide-y text-sm">
+            {kardex.rows.slice(0, 5).map((row) => {
+              const entering = row.toType === "local" && row.fromType !== "local";
+              const leaving = row.fromType === "local" && row.toType !== "local";
+              return (
+                <li key={row.id}>
+                  <button type="button" onClick={() => setOpened(row.movementId)} className="w-full py-2 flex items-center gap-3 text-left hover:bg-muted/40 rounded">
+                    <span className="w-20 shrink-0 tabular-nums text-muted-foreground">{dateBr(row.date)}</span>
+                    <span className="flex-1 min-w-0 truncate">{row.typeLabel} · {entering ? row.from : row.to}</span>
+                    <span className={cn("tabular-nums font-semibold", entering && "text-green-700 dark:text-green-400", leaving && "text-red-600 dark:text-red-400")}>{entering ? "+" : leaving ? "−" : ""}{qty(row.quantity)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {opened && <MovementDetailDialog id={opened} onClose={() => setOpened(null)} />}
+      </section>
+
+      {attention.length > 0 && (
+        <section className={card}>
+          <h2 className={title}>Compras deste item</h2>
+          <PurchaseList rows={purchases} seesPurchases={seesPurchases} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function PurchaseList({ rows, seesPurchases }: { rows?: ItemPurchase[]; seesPurchases: boolean }) {
+  if (!rows) return <Skeleton className="mt-2 h-20 w-full" />;
+  if (!rows.length) return <p className="mt-2 text-sm text-muted-foreground">Nenhum pedido de compra com este item.</p>;
+  return (
+    <ul className="mt-1 divide-y text-sm">
+      {rows.slice(0, 3).map((row, index) => (
+        <li key={`${row.id}-${index}`} className="py-2 flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            {seesPurchases
+              ? <Link to="/suprimentos/pedidos-de-compra/$purchaseId" params={{ purchaseId: String(row.id) }} className="font-semibold tabular-nums hover:underline">{row.number}</Link>
+              : <span className="font-semibold tabular-nums">{row.number}</span>}
+            <p className="text-xs text-muted-foreground truncate">{row.supplier ?? "Sem fornecedor"} · {qty(row.quantity)} {row.unit ?? ""}</p>
+          </div>
+          <div className="text-right shrink-0">
+            <StatusBadge tone={row.status === "recebido" ? "success" : row.status === "cancelado" || row.status === "recusado" ? "neutral" : "info"}>{PURCHASE_STATUS_LABEL[row.status as PurchaseStatus] ?? row.status}</StatusBadge>
+            {row.unitPrice !== null && <p className="text-xs tabular-nums text-muted-foreground mt-0.5">{money(row.unitPrice * row.quantity)}</p>}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

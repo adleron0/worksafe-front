@@ -21,10 +21,11 @@ import { NumField, Tip, dateBr, errorMessage, money } from "../../comercial/-sha
 import { SUPPLIER_OPTIONS_KEY, formatDocument } from "../../financeiro/-shared/payables";
 import { paymentMethodLabel } from "../../financeiro/_receber/-components/options";
 import {
-  BudgetBox, PURCHASES_ABILITY, PURCHASES_KEY, PURCHASE_KEY, PURCHASE_OPTIONS_KEY, PURCHASE_STAGES, PURCHASE_STATUS_LABEL, Purchase, PurchaseItem, PurchaseMoveDialog,
-  PurchaseOptions, PurchaseStageBadge, PurchaseStatus, allowedMoves, isForward, moveLabel, nextStage, purchasesApi,
+  BudgetBox, PURCHASES_ABILITY, PURCHASES_KEY, PURCHASE_KEY, PURCHASE_OPTIONS_KEY, PURCHASE_STATUS_LABEL, Purchase, PurchaseItem, PurchaseMoveDialog,
+  PurchaseOptions, PurchaseStageBadge, PurchaseStatus, PurchaseStepper, allowedMoves, isForward, moveLabel, nextStage, purchasesApi,
 } from "../-shared/purchases";
-import { REORDER_STORAGE_KEY, ReorderDraft, qty, readReorderDraft, useItemOptions } from "../-shared/stock";
+import { ItemOption, REORDER_STORAGE_KEY, ReorderDraft, qty, readReorderDraft, useItemOptions } from "../-shared/stock";
+import { ItemThumb, StockCatalogDialog } from "../-shared/stock-photos";
 import { PurchaseReceiveDialog, pendingOf } from "../-shared/stock-receive";
 import { SERVICE_STORAGE_KEY, ServiceDraft, readServiceDraft } from "../-shared/equipment";
 import { useBotContext } from "@/pages/_authenticated/bots/-shared/bot-chat";
@@ -70,7 +71,7 @@ const serviceDraftOf = (service: ServiceDraft, origin?: Origin): Draft => ({
   justification: "Serviço de calibração/manutenção de equipamento do estoque.", items: service.items.map((item) => ({ ...item, total: item.quantity * item.unitPrice })),
 });
 const totalOf = (items: PurchaseItem[]) => Math.round(items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0) * 100) / 100;
-const KINDS = [{ id: "cotacao", name: "Cotação" }, { id: "nota", name: "Nota do fornecedor" }, { id: "outro", name: "Outro" }];
+const KINDS = [{ id: "cotacao", name: "Cotação" }, { id: "nota", name: "Nota do fornecedor" }, { id: "foto", name: "Foto do recebimento" }, { id: "outro", name: "Outro" }];
 const EVENT_LABEL: Record<string, string> = { criado: "Solicitado", avancou: "Avançou", voltou: "Voltou", recusado: "Recusado", cancelado: "Cancelado" };
 
 /** Pedido de compra: o que se pede, de quem, para qual obra; e por onde ele já passou. */
@@ -87,6 +88,7 @@ function PurchasePage() {
   const [draft, setDraft] = useState<Draft | null>(isNew ? (service ? serviceDraftOf(service, origin) : draftOf(undefined, origin, reposicao ? readReorderDraft() : null)) : null);
   const [moving, setMoving] = useState<PurchaseStatus | null>(null);
   const [receiving, setReceiving] = useState(false);
+  const [catalog, setCatalog] = useState(false);
   const [newSupplier, setNewSupplier] = useState(false);
   const [kind, setKind] = useState("cotacao");
   const [error, setError] = useState("");
@@ -166,9 +168,22 @@ function PurchasePage() {
   const suggested = purchase ? nextStage(status, canApprove) : null;
   const next = canReceiveEarly && suggested === "recebido" ? null : suggested;
   const others = purchase ? allowedMoves(status, canApprove).filter((target) => target !== next) : [];
-  const stageIndex = PURCHASE_STAGES.findIndex((stage) => stage.id === status);
   const stockOptions = (stockItems ?? []).map(({ id, name }) => ({ id, name }));
   const hasStockLines = !!purchase?.items.some((item) => item.itemId);
+  const stockLines = (purchase?.items ?? []).filter((item) => item.itemId);
+  const missing = stockLines.reduce((sum, item) => sum + Math.max(0, item.quantity - (item.receivedQuantity ?? 0)), 0);
+  const partial = stockLines.some((item) => (item.receivedQuantity ?? 0) > 0) && missing > 0;
+  const photoOf = (item: PurchaseItem) => item.photoUrl ?? (item.itemId ? (stockItems ?? []).find((option) => option.id === item.itemId)?.photoUrl ?? null : null);
+  const hasPhotos = !!draft?.items.some((item) => item.itemId);
+  const chosenStock = draft ? draft.items.map((item) => item.itemId).filter((id): id is number => !!id) : [];
+  const toggleStock = (option: ItemOption, quantity: number) => {
+    if (!draft) return;
+    if (draft.items.some((item) => item.itemId === option.id)) return set("items", draft.items.filter((item) => item.itemId !== option.id).length ? draft.items.filter((item) => item.itemId !== option.id) : [emptyItem()]);
+    const line: PurchaseItem = { description: option.label, unit: option.unit, quantity, unitPrice: option.lastCost ?? 0, total: quantity * (option.lastCost ?? 0), itemId: option.id, photoUrl: option.photoUrl ?? null, code: option.code };
+    // a linha vazia do pedido novo dá lugar ao primeiro item escolhido
+    const kept = draft.items.filter((item) => item.description.trim() || item.itemId);
+    set("items", [...kept, line]);
+  };
   const canReceive = canReceiveEarly;
   const savedFirst = (button: React.ReactElement) => (dirty ? <Tip text="Salve as alterações antes de receber"><span tabIndex={0}>{button}</span></Tip> : button);
   const pickStock = (index: number, value: string) => {
@@ -222,18 +237,16 @@ function PurchasePage() {
       </div>
 
       {purchase && status !== "recusado" && status !== "cancelado" && (
-        <ol className="my-4 flex flex-wrap items-center gap-x-1 gap-y-2 text-xs" aria-label="Etapas do pedido de compra">
-          {PURCHASE_STAGES.map((stage, index) => (
-            <li key={stage.id} className="flex items-center gap-1">
-              <Tip text={stage.hint}>
-                <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1", index === stageIndex ? "border-primary bg-primary/10 font-semibold text-foreground" : index < stageIndex ? "text-foreground" : "text-muted-foreground")}>
-                  {index < stageIndex ? <Icon name="check" className="w-3 h-3 text-primary" /> : <span className="h-2 w-2 rounded-full" style={{ backgroundColor: stage.color }} />} {stage.name}
-                </span>
-              </Tip>
-              {index < PURCHASE_STAGES.length - 1 && <Icon name="chevron-right" className="w-3 h-3 text-muted-foreground" />}
-            </li>
-          ))}
-        </ol>
+        <section className="my-4 rounded-card border bg-card px-4 py-3" aria-label="Etapas do pedido de compra">
+          <PurchaseStepper status={status} partial={partial}
+            dates={{
+              solicitado: [dateBr(purchase.createdAt.slice(0, 10)).slice(0, 5), purchase.requestedBy].filter(Boolean).join(" · "),
+              aprovado: purchase.approvedAt ? [dateBr(purchase.approvedAt.slice(0, 10)).slice(0, 5), purchase.approvedBy].filter(Boolean).join(" · ") : null,
+              comprado: purchase.purchasedAt ? `${dateBr(purchase.purchasedAt).slice(0, 5)}${purchase.payables.length ? " · contas a pagar geradas" : ""}` : null,
+              recebido: purchase.receivedAt ? dateBr(purchase.receivedAt).slice(0, 5)
+                : status === "comprado" && missing > 0 ? `falta ${qty(missing)}${purchase.deliveryDate ? ` · previsto ${dateBr(purchase.deliveryDate).slice(0, 5)}` : ""}` : null,
+            }} />
+        </section>
       )}
       {purchase && (status === "recusado" || status === "cancelado") && (
         <p className="my-4 rounded border border-red-300 dark:border-red-800 p-3 text-sm">
@@ -308,7 +321,10 @@ function PurchasePage() {
                 <div key={index} className="grid grid-cols-12 gap-2 items-end">
                   <div className="col-span-12 lg:col-span-5">
                     {index === 0 && <Label className="text-xs">Descrição</Label>}
-                    <Input name={`item-${index}`} value={item.description} maxLength={255} disabled={!editable} onValueChange={(_, value) => setItem(index, { description: String(value) })} placeholder="Descrição do item" />
+                    <div className="flex items-center gap-2">
+                      {(item.itemId || hasPhotos) && <ItemThumb url={photoOf(item)} name={item.description} size={38} />}
+                      <div className="flex-1 min-w-0"><Input name={`item-${index}`} value={item.description} maxLength={255} disabled={!editable} onValueChange={(_, value) => setItem(index, { description: String(value) })} placeholder="Descrição do item" /></div>
+                    </div>
                   </div>
                   <div className="col-span-3 lg:col-span-1">
                     {index === 0 && <Label className="text-xs">Un.</Label>}
@@ -335,8 +351,13 @@ function PurchasePage() {
                           onChange={(_, value) => pickStock(index, String(value ?? ""))} placeholder="Item do estoque (opcional)" />
                       </div>
                       {item.itemId && purchase && (status === "comprado" || status === "recebido") && (
-                        <span className={cn("text-xs", pendingOf(item) > 0 ? "text-muted-foreground" : "text-green-700 dark:text-green-400")}>
-                          recebido {qty(item.receivedQuantity ?? 0)} de {qty(item.quantity)} {item.unit ?? ""}
+                        <span className="inline-flex items-center gap-2">
+                          <span className="h-1.5 w-24 rounded-full bg-muted overflow-hidden" aria-hidden>
+                            <span className={cn("block h-full rounded-full", pendingOf(item) > 0 ? "bg-amber-400" : "bg-primary")} style={{ width: `${Math.min(100, Math.round(((item.receivedQuantity ?? 0) / item.quantity) * 100))}%` }} />
+                          </span>
+                          <span className={cn("text-xs", pendingOf(item) > 0 ? "text-muted-foreground" : "text-green-700 dark:text-green-400")}>
+                            recebido {qty(item.receivedQuantity ?? 0)} de {qty(item.quantity)} {item.unit ?? ""}
+                          </span>
                         </span>
                       )}
                     </div>
@@ -345,7 +366,12 @@ function PurchasePage() {
               ))}
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-              {editable ? <Button type="button" variant="outline" size="sm" onClick={() => set("items", [...draft.items, emptyItem()])}><Icon name="plus" className="w-3 h-3 mr-1" /> Adicionar item</Button> : <span />}
+              {editable ? (
+                <div className="flex flex-wrap gap-2">
+                  {!noStockItems && !!stockItems?.length && <Button type="button" variant="outline" size="sm" onClick={() => setCatalog(true)}><Icon name="layout-grid" className="w-3 h-3 mr-1" /> Adicionar do estoque</Button>}
+                  <Tip text="Serviço, frete ou item sem cadastro no estoque"><Button type="button" variant="outline" size="sm" onClick={() => set("items", [...draft.items, emptyItem()])}><Icon name="plus" className="w-3 h-3 mr-1" /> Linha livre</Button></Tip>
+                </div>
+              ) : <span />}
               <p className="text-sm">Total: <span className="text-lg font-bold tabular-nums">{money(total)}</span></p>
             </div>
           </section>
@@ -439,6 +465,7 @@ function PurchasePage() {
 
       {purchase && moving && <PurchaseMoveDialog purchase={purchase} target={moving} onClose={() => setMoving(null)} />}
       {purchase && receiving && <PurchaseReceiveDialog purchase={purchase} onClose={() => setReceiving(false)} />}
+      {catalog && draft && <StockCatalogDialog items={stockItems ?? []} chosen={chosenStock} onToggle={toggleStock} onClose={() => setCatalog(false)} />}
       {newSupplier && (
         <SupplierDialog onClose={() => setNewSupplier(false)} onCreated={(supplier) => {
           queryClient.setQueryData<PurchaseOptions>([PURCHASE_OPTIONS_KEY], (current) => (current ? { ...current, suppliers: [...current.suppliers, supplier].sort((a, b) => a.name.localeCompare(b.name)) } : current));

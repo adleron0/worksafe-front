@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import api from "@/services/api";
+import Icon from "@/components/general-components/Icon";
+import { ItemThumb } from "./stock-photos";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -14,6 +17,23 @@ import { LocationField } from "./stock-pickers";
 
 /** Quanto falta receber de uma linha do pedido. */
 export const pendingOf = (item: { quantity: number; receivedQuantity?: number }) => Math.max(0, Math.round((Number(item.quantity) - Number(item.receivedQuantity ?? 0)) * 1000) / 1000);
+
+/** Foto do recebimento (opcional): o material chegando ou a nota na mão. Vai como anexo do pedido. */
+interface ReceiptPhoto { key: string; file: File; kind: "foto" | "nota"; preview: string }
+const MAX_RECEIPT_PHOTOS = 6;
+
+/** Reduz a foto do celular para no máximo 1600 px (JPEG); se o navegador não abrir o formato, vai a original. */
+async function shrink(file: File): Promise<File> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    return blob ? new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch { return file; }
+}
 
 interface LineState { quantity: number; locationId: string; lotNumber: string; expiresAt: string; serials: string[] }
 
@@ -33,6 +53,18 @@ export function PurchaseReceiveDialog({ purchase, onClose }: { purchase: Purchas
   const [invoiceNumber, setInvoiceNumber] = useState(purchase.invoiceNumber ?? "");
   const [lines, setLines] = useState<Record<number, LineState>>(() => Object.fromEntries(pending.map((row) => [row.index, { quantity: row.left, locationId: "", lotNumber: "", expiresAt: "", serials: [] }])));
   const [error, setError] = useState("");
+  const [photos, setPhotos] = useState<ReceiptPhoto[]>([]);
+  const [photoKind, setPhotoKind] = useState<ReceiptPhoto["kind"]>("foto");
+  const fileRef = useRef<HTMLInputElement>(null);
+  // as prévias são soltas só ao fechar (e ao tirar uma foto)
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
+  useEffect(() => () => photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.preview)), []);
+  const pickPhoto = (kind: ReceiptPhoto["kind"]) => { setPhotoKind(kind); fileRef.current?.click(); };
+  const addPhotos = (files: FileList | null) => {
+    const list = Array.from(files ?? []).filter((file) => file.type.startsWith("image/")).slice(0, MAX_RECEIPT_PHOTOS - photos.length);
+    setPhotos((current) => [...current, ...list.map((file) => ({ key: `${file.name}-${file.size}-${Math.random()}`, file, kind: photoKind, preview: URL.createObjectURL(file) }))]);
+  };
   const setLine = (index: number, patch: Partial<LineState>) => setLines((current) => ({ ...current, [index]: { ...current[index], ...patch } }));
   const trackingOf = (itemId?: number | null) => itemOptions.find((option) => option.id === itemId)?.tracking ?? "quantidade";
 
@@ -53,12 +85,26 @@ export function PurchaseReceiveDialog({ purchase, onClose }: { purchase: Purchas
         };
       }),
     }),
-    onSuccess: (result) => {
+    onSuccess: async (received) => {
+      let result = received;
+      // as fotos sobem depois do recebimento: se uma falhar, o recebimento já está gravado
+      let failed = 0;
+      for (const photo of photos) {
+        try {
+          const form = new FormData();
+          form.append("kind", photo.kind);
+          form.append("file", await shrink(photo.file));
+          result = (await api.post<Purchase>(`purchase-orders/${purchase.id}/attachments`, form)).data;
+        } catch { failed += 1; }
+      }
       queryClient.setQueryData([PURCHASE_KEY, String(result.id)], result);
       for (const key of [PURCHASES_KEY, PAYABLES_KEY, STOCK_KEYS.balances, STOCK_KEYS.items, STOCK_KEYS.item, STOCK_KEYS.movements, STOCK_KEYS.overview, STOCK_KEYS.itemOptions, STOCK_KEYS.order, STOCK_KEYS.reorder]) {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
-      toast({ title: result.status === "recebido" ? `${result.number}: tudo recebido` : `${result.number}: recebimento registrado`, variant: "success" });
+      const done = result.status === "recebido" ? `${result.number}: tudo recebido` : `${result.number}: recebimento registrado`;
+      // um aviso só (o toast mostra um por vez): a falha da foto não pode sumir atrás do sucesso
+      if (failed) toast({ title: `${done}, mas ${failed === 1 ? "1 foto não subiu" : `${failed} fotos não subiram`}`, description: "Anexe de novo em Anexos, no pedido.", variant: "destructive" });
+      else toast({ title: done, variant: "success" });
       onClose();
     },
     onError: (err) => setError(errorMessage(err)),
@@ -100,9 +146,12 @@ export function PurchaseReceiveDialog({ purchase, onClose }: { purchase: Purchas
             const count = tracking === "unidade" ? Math.max(0, Math.round(line.quantity)) : 0;
             return (
               <section key={row.index} className="rounded border p-3 grid gap-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="font-medium">{row.item.description}</p>
-                  <p className="text-xs text-muted-foreground">recebido {qty(row.item.receivedQuantity ?? 0)} de {qty(row.item.quantity)} {row.item.unit ?? ""} · falta {qty(row.left)}</p>
+                <div className="flex items-center gap-3">
+                  <ItemThumb url={row.item.photoUrl ?? itemOptions.find((option) => option.id === row.item.itemId)?.photoUrl} name={row.item.description} size={44} />
+                  <div className="min-w-0">
+                    <p className="font-medium leading-tight">{row.item.description}</p>
+                    <p className="text-xs text-muted-foreground">recebido {qty(row.item.receivedQuantity ?? 0)} de {qty(row.item.quantity)} {row.item.unit ?? ""} · falta {qty(row.left)}</p>
+                  </div>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div><Label className="text-xs">Quantidade que chegou</Label>
@@ -138,10 +187,37 @@ export function PurchaseReceiveDialog({ purchase, onClose }: { purchase: Purchas
               </section>
             );
           })}
+          {pending.length > 0 && (
+            <section className="grid gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Fotos do recebimento (opcional)</p>
+              <div className="flex flex-wrap gap-2">
+                {photos.map((photo) => (
+                  <div key={photo.key} className="relative h-20 w-20 overflow-hidden rounded-lg border bg-white">
+                    <img src={photo.preview} alt={photo.kind === "nota" ? "Foto da nota" : "Foto do material"} className="h-full w-full object-cover" />
+                    <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 text-[10px] font-semibold text-white">{photo.kind === "nota" ? "Nota" : "Material"}</span>
+                    <button type="button" aria-label="Tirar esta foto" onClick={() => { URL.revokeObjectURL(photo.preview); setPhotos((current) => current.filter((p) => p.key !== photo.key)); }}
+                      className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-red-600 shadow"><Icon name="x" className="h-3.5 w-3.5" /></button>
+                  </div>
+                ))}
+                {photos.length < MAX_RECEIPT_PHOTOS && (
+                  <>
+                    <button type="button" onClick={() => pickPhoto("foto")} className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed text-xs text-muted-foreground hover:border-primary hover:text-primary">
+                      <Icon name="camera" className="h-5 w-5" /> Material
+                    </button>
+                    <button type="button" onClick={() => pickPhoto("nota")} className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed text-xs text-muted-foreground hover:border-primary hover:text-primary">
+                      <Icon name="receipt" className="h-5 w-5" /> Nota fiscal
+                    </button>
+                  </>
+                )}
+              </div>
+              <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={(event) => { addPhotos(event.target.files); event.target.value = ""; }} />
+              <p className="text-xs text-muted-foreground">Ficam nos anexos do pedido, para conferir depois o que chegou e em que estado.</p>
+            </section>
+          )}
           {error && <p className="text-red-500 text-sm">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
-            <Button type="submit" disabled={isPending || pending.length === 0}>{isPending ? "Registrando..." : "Registrar recebimento"}</Button>
+            <Button type="submit" disabled={isPending || pending.length === 0}>{isPending ? "Registrando..." : photos.length ? `Registrar recebimento e ${photos.length} foto${photos.length > 1 ? "s" : ""}` : "Registrar recebimento"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

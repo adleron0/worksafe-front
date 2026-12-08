@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatMoney } from "../-shared/financial";
 import { DueState, Payable, dueState } from "../-shared/payables";
 import { CopyButton } from "../-shared/ledger";
-import { formatDate, paymentMethodLabel } from "../_receber/-components/options";
+import { accrualLabel, formatDate, paymentMethodLabel } from "../_receber/-components/options";
 
 const STATE: Record<DueState, { label: string; tone: StatusTone }> = {
   atrasada: { label: "Atrasada", tone: "danger" },
@@ -89,6 +89,10 @@ export function payableColumns(today: string, sort?: { order?: string; onSort: (
           )}
         </div>
       ),
+    },
+    {
+      id: "accrual", header: "Competência", sortField: "accrualDate", mobile: "meta", className: "w-px whitespace-nowrap",
+      cell: (item) => <span className="tabular-nums">{accrualLabel(item.accrualDate)}</span>,
     },
     {
       id: "docs", header: "Documentos", mobile: "meta",

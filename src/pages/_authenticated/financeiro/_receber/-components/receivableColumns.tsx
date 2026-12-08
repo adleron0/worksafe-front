@@ -6,7 +6,7 @@ import StatusBadge, { StatusTone } from "@/components/general-components/StatusB
 import TagBadge from "@/components/general-components/TagBadge";
 import type { DataColumn } from "@/components/general-components/DataTable";
 import { IFinancialRecord } from "../-interfaces/entity.interface";
-import { OPEN_STATUSES, formatCurrency, formatDate, paymentMethodLabel, todayInput } from "./options";
+import { OPEN_STATUSES, accrualLabel, formatCurrency, formatDate, paymentMethodLabel, todayInput } from "./options";
 
 const STATUS: Record<string, { label: string; tone: StatusTone }> = {
   processing: { label: "Processando", tone: "info" },
@@ -103,6 +103,10 @@ export function receivableColumns(today?: string, sort?: { order?: string; onSor
           )}
         </div>
       ),
+    },
+    {
+      id: "accrual", header: "Competência", sortField: "accrualDate", mobile: "meta", className: "w-px whitespace-nowrap",
+      cell: (item) => <span className="tabular-nums">{accrualLabel(item.accrualDate)}</span>,
     },
     {
       id: "origin", header: "Origem", mobile: "meta",

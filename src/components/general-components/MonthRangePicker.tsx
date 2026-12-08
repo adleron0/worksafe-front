@@ -10,8 +10,9 @@ const FULL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho
 /** "2026-11" → "Nov/2026" */
 const label = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]}/${ym.slice(0, 4)}`;
 const ymOf = (year: number, month: number) => `${year}-${String(month + 1).padStart(2, "0")}`;
-const thisMonth = () => { const d = new Date(); return ymOf(d.getFullYear(), d.getMonth()); };
-const shift = (ym: string, months: number) => {
+export const thisMonth = () => { const d = new Date(); return ymOf(d.getFullYear(), d.getMonth()); };
+/** Soma (ou subtrai) meses de um AAAA-MM. */
+export const shift = (ym: string, months: number) => {
   const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + months, 1);
   return ymOf(d.getFullYear(), d.getMonth());
 };

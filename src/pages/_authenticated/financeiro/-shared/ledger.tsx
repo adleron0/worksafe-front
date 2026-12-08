@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import api, { get } from "@/services/api";
@@ -12,7 +12,7 @@ import Select from "@/components/general-components/Select";
 import CalendarPicker from "@/components/general-components/Calendar";
 import Icon from "@/components/general-components/Icon";
 import QuickFilter from "@/components/general-components/QuickFilter";
-import MonthRangePicker, { monthRangeText } from "@/components/general-components/MonthRangePicker";
+import MonthRangePicker from "@/components/general-components/MonthRangePicker";
 import { ApiError } from "@/general-interfaces/api.interface";
 import { cn } from "@/lib/utils";
 import AccountSelect from "./AccountSelect";
@@ -25,24 +25,44 @@ import { formatDate, paymentMethodOptions, todayInput } from "../_receber/-compo
 export type Filters = Record<string, string>;
 export type LedgerKind = "payable" | "receivable";
 
+/** Valor de `competencia` na URL quando a pessoa limpou o filtro de competência (ver todos os meses). */
+export const ALL_MONTHS = "todas";
+/** Chaves que ficam só na tela e não vão para a API. */
+const UI_ONLY = ["competencia"];
+export const currentMonth = () => todayInput().slice(0, 7);
+
 /**
  * Filtros guardados na URL: voltar para a tela, atualizar a página ou mandar
  * o link para alguém mantém o mesmo recorte.
+ *
+ * Com `monthDefault`, a página aberta sem nada na URL (pelo menu) já vem na
+ * competência do mês atual. Links que chegam com filtros (Home, esteira, "ver
+ * parcelas") são respeitados como vieram, sem o mês. Sem competência escolhida,
+ * a URL guarda `competencia=todas`, para o voltar e o recarregar não religarem o mês.
  */
-export function useUrlFilters(defaults: Filters = {}) {
+export function useUrlFilters(defaults: Filters = {}, options: { monthDefault?: boolean } = {}) {
   const raw = useSearch({ strict: false }) as Record<string, unknown>;
   const navigate = useNavigate();
+  const present = Object.entries(raw ?? {}).filter(([, value]) => value !== undefined && value !== null && value !== "");
+  const fresh = !!options.monthDefault && present.length === 0;
   const filters = useMemo(() => {
     const out: Filters = { ...defaults };
-    for (const [key, value] of Object.entries(raw ?? {})) if (value !== undefined && value !== null && value !== "") out[key] = String(value);
+    for (const [key, value] of present) out[key] = String(value);
+    if (fresh) out.accrualFrom = out.accrualTo = currentMonth();
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(raw)]);
   const replace = (next: Filters) => {
     const clean: Filters = {};
-    for (const [key, value] of Object.entries(next)) if (value !== undefined && value !== null && value !== "" && defaults[key] !== value) clean[key] = value;
+    for (const [key, value] of Object.entries(next)) if (key !== "competencia" && value !== undefined && value !== null && value !== "" && defaults[key] !== value) clean[key] = value;
+    if (options.monthDefault && !clean.accrualFrom && !clean.accrualTo) clean.competencia = ALL_MONTHS;
     navigate({ search: clean as never, replace: true } as never);
   };
+  // grava o mês atual na URL, para os próximos cliques (cartões, situação) o manterem
+  useEffect(() => {
+    if (fresh) replace(filters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fresh]);
   const set = (patch: Partial<Filters>, keepPage = false) => {
     const next: Filters = { ...filters };
     for (const [key, value] of Object.entries(patch)) {
@@ -54,8 +74,8 @@ export function useUrlFilters(defaults: Filters = {}) {
   return { filters, set, replace, clear: (keep: string[] = []) => replace(Object.fromEntries(keep.filter((k) => filters[k]).map((k) => [k, filters[k]]))) };
 }
 
-/** Converte os filtros em parâmetros de consulta (o que começa com `ui-` fica só na tela). */
-export const toParams = (filters: Filters) => Object.entries(filters).filter(([key, value]) => !key.startsWith("ui-") && value !== "").map(([key, value]) => ({ key, value }));
+/** Converte os filtros em parâmetros de consulta (o que começa com `ui-`, e a `competencia`, fica só na tela). */
+export const toParams = (filters: Filters) => Object.entries(filters).filter(([key, value]) => !key.startsWith("ui-") && !UI_ONLY.includes(key) && value !== "").map(([key, value]) => ({ key, value }));
 
 /* ------------------------------------------------------------------ períodos rápidos */
 
@@ -265,9 +285,10 @@ export function FilterPanel({ kind, filters, onApply, onClear, close }: {
 
 const FILTER_KEYS = ["dueFrom", "dueTo", "paidFrom", "paidTo", "accrualFrom", "accrualTo", "supplierId", "customerId", "chartAccountId", "costCenterId",
   "bankAccountId", "paymentMethod", "origin", "status", "gateway", "minValue", "maxValue", "receipt", "invoice"];
+/** Quantos filtros do painel estão ligados (a competência fica fora: tem o seletor próprio na barra). */
 export const countFilters = (filters: Filters) => {
-  const pairs = [["dueFrom", "dueTo"], ["paidFrom", "paidTo"], ["accrualFrom", "accrualTo"], ["minValue", "maxValue"]];
-  const inPairs = pairs.flat();
+  const pairs = [["dueFrom", "dueTo"], ["paidFrom", "paidTo"], ["minValue", "maxValue"]];
+  const inPairs = [...pairs.flat(), "accrualFrom", "accrualTo"];
   return FILTER_KEYS.filter((k) => !inPairs.includes(k) && filters[k]).length + pairs.filter(([a, b]) => filters[a] || filters[b]).length;
 };
 
@@ -286,7 +307,6 @@ export function ActiveFilters({ kind, filters, onRemove, onClear }: { kind: Ledg
   if (filters.q) chips.push({ keys: ["q"], label: `Busca: “${filters.q}”` });
   if (filters.dueFrom || filters.dueTo) chips.push({ keys: ["dueFrom", "dueTo"], label: `Vencimento ${period(filters.dueFrom, filters.dueTo)}` });
   if (filters.paidFrom || filters.paidTo) chips.push({ keys: ["paidFrom", "paidTo"], label: `${kind === "payable" ? "Pagas" : "Recebidas"} ${period(filters.paidFrom, filters.paidTo)}` });
-  if (filters.accrualFrom || filters.accrualTo) chips.push({ keys: ["accrualFrom", "accrualTo"], label: `Competência ${monthRangeText(filters.accrualFrom, filters.accrualTo)}` });
   if (filters.supplierId) chips.push({ keys: ["supplierId"], label: `Fornecedor: ${names(suppliers?.rows, filters.supplierId)}` });
   if (filters.customerId) chips.push({ keys: ["customerId"], label: `Cliente: ${names(customers?.rows, filters.customerId)}` });
   if (filters.chartAccountId) {

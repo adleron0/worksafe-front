@@ -27,6 +27,9 @@ export const formatCurrency = (value?: number | string | null) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value ?? 0));
 
 /** Mostra só o dia, sem deixar o fuso mudar a data gravada. */
+/** Competência "2026-12" → "12/2026" (vazia ou fora do formato → "—"). */
+export const accrualLabel = (value?: string | null) => (value && /^\d{4}-\d{2}/.test(value) ? `${value.slice(5, 7)}/${value.slice(0, 4)}` : "—");
+
 export const formatDate = (value?: string | null) => {
   if (!value) return "-";
   const [year, month, day] = value.slice(0, 10).split("-");

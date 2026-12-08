@@ -13,7 +13,7 @@ import StatusChips from "@/components/general-components/StatusChips";
 import ActionsMenu from "@/components/general-components/ActionsMenu";
 import ListFooter from "@/components/general-components/ListFooter";
 import DataTable, { EmptyState } from "@/components/general-components/DataTable";
-import MonthRangePicker from "@/components/general-components/MonthRangePicker";
+import MonthNavigator from "@/components/general-components/MonthNavigator";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/general-interfaces/api.interface";
 import { EntityBadge, EntityFilter, useEntities } from "@/components/general-components/EntitySelect";
@@ -45,7 +45,7 @@ interface Response { today: string; view: string; rows: IFinancialRecord[]; tota
 function Receivables() {
   const { can } = useVerify();
   const queryClient = useQueryClient();
-  const { filters, set, replace } = useUrlFilters({ view: DEFAULT_VIEW });
+  const { filters, set, replace } = useUrlFilters({ view: DEFAULT_VIEW }, { monthDefault: true });
   const [openFilters, setOpenFilters] = useState(false);
   const [bulkSettle, setBulkSettle] = useState(false);
   const view = filters.view || DEFAULT_VIEW;
@@ -105,7 +105,7 @@ function Receivables() {
   const openEdit = (item: IFinancialRecord) => navigate({ to: "/financeiro/receber/$recordId", params: { recordId: String(item.id) } });
   const openNew = () => navigate({ to: "/financeiro/receber/nova" });
   const canEditRow = (item: IFinancialRecord) => canUpdate && !item.inactiveAt;
-  const filtered = filterCount > 0 || !!filters.q || !!filters.entityId;
+  const filtered = filterCount > 0 || !!filters.q || !!filters.entityId || !!filters.accrualFrom || !!filters.accrualTo;
   const baseColumns = receivableColumns(data?.today, { order: filters.order, onSort: (order) => set({ order }) });
   const columns = multi
     ? [baseColumns[0], { id: "entity", header: "Empresa", cell: (item: IFinancialRecord) => <EntityBadge entity={item.entity ?? null} id={item.entityId} /> }, ...baseColumns.slice(1)]
@@ -120,7 +120,7 @@ function Receivables() {
       <ListCard>
         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           <StatusChips options={chips} value={chipView} onChange={pickView} className="flex-1" />
-          <MonthRangePicker className="sm:w-auto sm:min-w-44" align="end" placeholder="Competência"
+          <MonthNavigator className="sm:w-auto" placeholder="Todas as competências" labels={["Competência anterior", "Próxima competência"]}
             from={filters.accrualFrom || undefined} to={filters.accrualTo || undefined}
             onChange={(accrualFrom, accrualTo) => { selection.clear(); set({ accrualFrom, accrualTo }); }} />
           <EntityFilter value={filters.entityId ? Number(filters.entityId) : null}

@@ -115,10 +115,10 @@ export function BillDialog({ contract, installment, others = [], onClose, onDone
             })}
           </div>
           {deposit > 0 && (
-            <p className="text-xs text-muted-foreground -mt-2">Caução contratual: <b className="text-foreground tabular-nums">{money(deposit)}</b> desta nota fica retida na conta da caução do contrato (paga no fim da obra). A receber agora: <b className="text-foreground tabular-nums">{money(base - deposit)}</b>.</p>
+            <p className="text-xs text-muted-foreground -mt-2">Caução contratual: <b className="text-foreground tabular-nums">{money(deposit)}</b> desta nota fica retida na conta da caução do contrato (paga no fim da obra).</p>
           )}
           {others.length > 0 && <p className="text-xs text-muted-foreground -mt-2">Marque as outras parcelas que vão na mesma nota (NF global). Cada uma continua com o seu vencimento.</p>}
-          <RetentionFields base={base} state={retentions} onChange={setRetentions} idPrefix="billRet" />
+          <RetentionFields base={base} deposit={deposit} state={retentions} onChange={setRetentions} idPrefix="billRet" />
           {error && <p className="text-red-500 text-sm">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>

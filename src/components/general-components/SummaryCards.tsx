@@ -1,7 +1,8 @@
 import { cn } from "@/lib/utils";
 import Icon from "@/components/general-components/Icon";
 
-export interface Bucket { count: number; total: number }
+/** `gross` (opcional): o bruto, mostrado pequeno embaixo quando o total é líquido. */
+export interface Bucket { count: number; total: number; gross?: number }
 export interface SummaryCard {
   view: string;
   label: string;
@@ -10,6 +11,8 @@ export interface SummaryCard {
   tone?: string;
   /** Texto curto depois da quantidade (ex.: "11/2026"). */
   hint?: string;
+  /** O que o total soma (ex.: "líquido"): aparece ao lado da quantidade; com `bucket.gross`, o bruto vem embaixo. */
+  caption?: string;
   /** Cor da situação (CSS): pinta o ícone redondo à direita do rótulo. */
   color?: string;
   /** Ícone lucide (nome em kebab-case) no círculo à direita do rótulo. */
@@ -49,8 +52,11 @@ export default function SummaryCards({ cards, active, onPick, noun = ["conta", "
             </p>
             <p className={cn("mt-1.5 text-base sm:text-xl font-bold tabular-nums truncate", card.tone)}>{card.bucket ? brl(card.bucket.total) : "—"}</p>
             <p className="text-xs text-muted-foreground truncate">
-              {card.bucket ? `${card.bucket.count} ${card.bucket.count === 1 ? noun[0] : noun[1]}` : " "}{card.hint ? ` · ${card.hint}` : ""}
+              {card.bucket ? `${card.bucket.count} ${card.bucket.count === 1 ? noun[0] : noun[1]}` : " "}{card.caption ? ` · ${card.caption}` : ""}{card.hint ? ` · ${card.hint}` : ""}
             </p>
+            {card.bucket?.gross !== undefined && Math.abs(card.bucket.gross - card.bucket.total) > 0.004 && (
+              <p className="text-[11px] text-muted-foreground tabular-nums truncate">bruto {brl(card.bucket.gross)}</p>
+            )}
           </>
         );
         const base = "rounded-card border bg-card px-4 py-3 text-left min-w-0";

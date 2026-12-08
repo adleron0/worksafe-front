@@ -80,6 +80,7 @@ function Receivables() {
   const filterCount = countFilters(filters);
   // o cartão segue o recorte da lista; só a API antiga mandava o mês (AAAA-MM)
   const periodHint = summary?.paidPeriod && /^\d{4}-\d{2}$/.test(summary.paidPeriod) ? `${summary.paidPeriod.slice(5, 7)}/${summary.paidPeriod.slice(0, 4)}` : undefined;
+  // os cartões somam o líquido (nota − caução − retenções), como a lista; o bruto vem pequeno embaixo
   const cards = [
     { view: "atrasadas", label: "Vencidas", bucket: summary?.overdue, tone: "text-red-600 dark:text-red-400", icon: "triangle-alert", color: "#dc2626" },
     { view: "hoje", label: "Vencem hoje", bucket: summary?.dueToday, tone: "text-amber-600 dark:text-amber-400", icon: "clock", color: "#d97706" },
@@ -87,7 +88,7 @@ function Receivables() {
     { view: "depois", label: "Depois", bucket: summary?.later, icon: "calendar-clock", color: "#78716c" },
     { view: "abertas", label: "Total em aberto", bucket: summary?.open, icon: "wallet" },
     { view: "recebidas", label: "Recebidas", bucket: summary?.received, tone: "text-green-600 dark:text-green-400", hint: periodHint, icon: "circle-check", color: "#16a34a" },
-  ];
+  ].map((card) => ({ ...card, caption: "líquido" }));
   const exportNow = (ids?: number[]) => downloadXlsx("financial/receivables/export", ids ? [{ key: "ids", value: ids.join(",") }] : toParams({ ...filters, view }), "contas-a-receber.xlsx");
   const pickView = (next: string) => { selection.clear(); set({ view: next }); };
   const chipView = OPEN_VIEWS.includes(view) ? "abertas" : view;

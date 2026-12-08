@@ -125,6 +125,10 @@ export interface OriginDraft {
   originArea?: OriginArea | null;
   /** cidade onde o serviço foi prestado: a do local da OS ou, sem ela, a do cliente */
   place?: { city: string; uf: string; ibge: string; source: "os" | "cliente" } | null;
+  /** a OS tem local escrito, mas a cidade não foi reconhecida nele */
+  placeUnparsed?: boolean;
+  /** o local escrito na OS (para mostrar no aviso) */
+  placeLocation?: string | null;
 }
 
 export interface InvoiceList {

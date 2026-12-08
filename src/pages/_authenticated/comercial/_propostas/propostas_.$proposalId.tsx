@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { NewDealDialog } from "../_negociacoes/negociacoes";
 import { COMMERCIAL_ABILITY, NumField, Tip, commercialApi, dateBr, errorMessage, money, newUid, percent, MARGIN_ZONES, marginZoneOf } from "../-shared/commercial";
 import {
-  CustomerOption, DraftSection, KIND_ITEMS, KIND_LABEL, isBlankItem, PROPOSALS_KEY, PROPOSAL_KEY, Proposal, ProposalCalc, ProposalDraft, ProposalOptions, STATUS_LABEL, StatusBadge,
+  CustomerOption, DraftSection, KIND_ITEMS, KIND_LABEL, isBlankItem, isFollowUp, REVISE_WARNING, PROPOSALS_KEY, PROPOSAL_KEY, Proposal, ProposalCalc, ProposalDraft, ProposalOptions, STATUS_LABEL, StatusBadge,
 } from "../-shared/proposals";
 import { ACTIVITY_PERMISSION, ActivityPanel } from "../-shared/activities";
 import { downloadProposalPdf } from "../-shared/pdf";
@@ -71,7 +71,8 @@ function ProposalEditorPage() {
   // troca de tipo que tira itens já lançados: espera a confirmação
   const [kindChange, setKindChange] = useState<ProposalDraft["kind"] | null>(null);
   const [tab, setTab] = useState<StepKey>("proposta");
-  const [landed, setLanded] = useState(false);
+  // proposta em que a tela já escolheu o passo inicial (a revisão nova abre de novo no começo)
+  const landedRef = useRef<string | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [decision, setDecision] = useState<"aceita" | "recusada" | null>(null);
   const [newDeal, setNewDeal] = useState(false);
@@ -79,8 +80,11 @@ function ProposalEditorPage() {
   const { data: proposal, isLoading, error } = useQuery({
     queryKey: [PROPOSAL_KEY, proposalId],
     queryFn: () => commercialApi.get<Proposal>(`proposals/${proposalId}`),
-    // o rascunho da tela nasce desta resposta: não recarregar sozinho por cima do que está sendo editado
-    refetchOnWindowFocus: false, staleTime: Infinity,
+    // o rascunho da tela nasce desta resposta: não recarregar sozinho por cima do que está sendo editado.
+    // Enviada é só acompanhamento: aí atualiza ao voltar para a aba e a cada 30 s (o cliente pode abrir ou aceitar)
+    refetchOnWindowFocus: (query) => isFollowUp(query.state.data),
+    refetchInterval: (query) => (isFollowUp(query.state.data) ? 30_000 : false),
+    staleTime: Infinity,
   });
   // bots nas páginas: o bot sabe qual registro está aberto ("este", "esta")
   useBotContext({ entity: "proposta", id: Number(proposalId) || undefined, label: "Proposta", title: proposal ? `${proposal.number} · ${proposal.customer?.name ?? ""}` : undefined });
@@ -112,7 +116,7 @@ function ProposalEditorPage() {
     setCalcError("");
     setCustomer(proposal.customer);
     // proposta que já saiu do rascunho abre direto no acompanhamento
-    if (!landed) { setLanded(true); if (proposal.status !== "rascunho") setTab("envio"); }
+    if (landedRef.current !== proposalId) { landedRef.current = proposalId; setTab(proposal.status !== "rascunho" ? "envio" : "proposta"); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proposal]);
 
@@ -350,18 +354,24 @@ function ProposalEditorPage() {
             </Tip>
           )}
           {sent && canUpdate && <Button type="button" onClick={() => setDecision("aceita")}><Icon name="check" className="w-4 h-4 mr-1" /> Registrar aceite</Button>}
-          <DropdownMenu modal={false}>
+          {/* key: ao ir para a revisão nova (mesma tela, outra proposta) o menu fecha */}
+          <DropdownMenu key={proposalId} modal={false}>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="outline" className="gap-1">Mais ações <Icon name="chevron-down" className="w-4 h-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {sent && canUpdate && <DropdownMenuItem className="gap-2" onSelect={() => setDecision("recusada")}><Icon name="x" className="w-3 h-3" /> Registrar recusa</DropdownMenuItem>}
               {canCreate && (sent || proposal.status === "recusada" || proposal.status === "expirada") && (
-                <DropdownMenuItem className="gap-2" disabled={copying} onSelect={() => copy("revise")}><Icon name="git-branch" className="w-3 h-3" /> Criar revisão</DropdownMenuItem>
+                <DropdownMenuItem className="p-0" disabled={copying} onSelect={(event) => event.preventDefault()}>
+                  <ConfirmDialog title={`Criar uma revisão de ${proposal.number}?`} description={REVISE_WARNING} slideLabel="Deslize para criar a revisão"
+                    onConfirm={() => copy("revise")} titleBttn="Criar revisão" iconBttn="git-branch" />
+                </DropdownMenuItem>
               )}
               {!readOnly && dirty && (
-                <DropdownMenuItem className="gap-2" onSelect={() => { const next = toDraft(proposal); setDraft(next); setCalc(proposal.calc); setCalcError(""); setCustomer(proposal.customer); }}>
-                  <Icon name="undo-2" className="w-3 h-3" /> Descartar alterações
+                <DropdownMenuItem className="p-0" onSelect={(event) => event.preventDefault()}>
+                  <ConfirmDialog title="Descartar as alterações?" description="Tudo o que foi mudado desde o último salvamento volta a ser como estava. Não dá para desfazer."
+                    confirmLabel="Descartar" onConfirm={() => { const next = toDraft(proposal); setDraft(next); setCalc(proposal.calc); setCalcError(""); setCustomer(proposal.customer); }}
+                    titleBttn="Descartar alterações" iconBttn="undo-2" />
                 </DropdownMenuItem>
               )}
               {canCreate && <DropdownMenuItem className="gap-2" disabled={copying || dirty} onSelect={() => copy("duplicate")}><Icon name="copy" className="w-3 h-3" /> Duplicar proposta</DropdownMenuItem>}

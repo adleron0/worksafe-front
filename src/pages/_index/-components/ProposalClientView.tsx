@@ -21,6 +21,9 @@ export interface ClientProposal {
   preview?: boolean; sent?: boolean;
 }
 
+/** 409/410: a proposta não está mais como a página mostra (venceu, foi revisada ou já foi decidida). */
+const changedMeanwhile = (error: unknown) => [409, 410].includes((error as { response?: { status?: number } })?.response?.status ?? 0);
+
 const message = (error: unknown) => {
   const text = (error as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
   return Array.isArray(text) ? text.join(" ") : text || "Não foi possível concluir. Tente de novo.";
@@ -186,7 +189,8 @@ function AcceptForm({ proposalKey, data, preview, onCancel, onDone }: { proposal
   const { mutate: accept, isPending } = useMutation({
     mutationFn: async () => (await api.post(`commercial/public/proposals/${proposalKey}/accept`, { ...form, hash: data.hash })).data,
     onSuccess: onDone,
-    onError: (err) => setError(message(err)),
+    // a proposta mudou do lado de lá (venceu, foi revisada, já decidida): recarrega e mostra como ela está agora
+    onError: (err) => (changedMeanwhile(err) ? onDone() : setError(message(err))),
   });
 
   const submit = (event: React.FormEvent) => {
@@ -260,7 +264,7 @@ function RefuseForm({ proposalKey, preview, onCancel, onDone }: { proposalKey?: 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => (await api.post(`commercial/public/proposals/${proposalKey}/refuse`, { name, reason })).data,
     onSuccess: onDone,
-    onError: (err) => setError(message(err)),
+    onError: (err) => (changedMeanwhile(err) ? onDone() : setError(message(err))),
   });
   return (
     <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); if (preview) return; if (name.trim().length < 2) return setError("Informe seu nome"); setError(""); mutate(); }}>

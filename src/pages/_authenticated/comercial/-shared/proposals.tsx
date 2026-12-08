@@ -132,6 +132,12 @@ export interface TemplateOption { id: number; name: string; kind: ProposalKind |
 export interface TermOption { id: number; title: string; kind: string; body: string }
 export interface VariableOption { key: string; label: string; block?: boolean }
 
+/** Aviso antes de criar a revisão: o link que o cliente tem para de valer na hora, antes de a revisão ser enviada. */
+export const REVISE_WARNING = "O link que o cliente tem deixa de valer agora: quem abrir verá que há uma versão mais nova. A revisão nasce em rascunho e só chega ao cliente quando for enviada. Se o cliente está prestes a aceitar, espere.";
+
+/** Proposta enviada (ou visualizada): a tela é só acompanhamento e vale ir buscar o que mudou do lado do cliente. */
+export const isFollowUp = (proposal?: { status: ProposalStatus } | null) => proposal?.status === "enviada" || proposal?.status === "visualizada";
+
 export const ITEMS_MODE_OPTIONS: Array<{ id: ItemsMode; name: string }> = [
   { id: "detalhado", name: "Detalhada: cada item com quantidade e valor" },
   { id: "por_secao", name: "Por seção: só o valor de cada seção" },

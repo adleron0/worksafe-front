@@ -6,7 +6,7 @@ import ConfirmDialog from "@/components/general-components/ConfirmDialog";
 import Icon from "@/components/general-components/Icon";
 import { RowActionsTrigger } from "@/components/general-components/DataTable";
 import { COMMERCIAL_ABILITY } from "../-shared/commercial";
-import { ProposalRow, ProposalStatus } from "../-shared/proposals";
+import { ProposalRow, ProposalStatus, REVISE_WARNING } from "../-shared/proposals";
 
 /** Situações em que a proposta já tem link do cliente. */
 const LINKED: ProposalStatus[] = ["enviada", "visualizada", "aceita", "recusada", "expirada"];
@@ -23,7 +23,7 @@ export interface ProposalRowHandlers {
   act: (row: ProposalRow, action: ProposalRowAction) => void;
 }
 
-type Confirm = "link" | "email" | "cancel" | "archive";
+type Confirm = "link" | "email" | "cancel" | "archive" | "revise";
 
 /** Menu ⋯ de uma proposta: o mesmo na linha da lista e no cartão do kanban. */
 export default function ProposalRowActions({ row, handlers, onCard = false }: { row: ProposalRow; handlers: ProposalRowHandlers; onCard?: boolean }) {
@@ -33,7 +33,8 @@ export default function ProposalRowActions({ row, handlers, onCard = false }: { 
   const canUpdate = can(`update_${COMMERCIAL_ABILITY}`);
   const { open, openPanel, pdf, copyLink, send, decide, act } = handlers;
 
-  const CONFIRMS: Record<Confirm, { title: string; description: string; run: () => void }> = {
+  const CONFIRMS: Record<Confirm, { title: string; description: string; run: () => void; slide?: string }> = {
+    revise: { title: `Criar uma revisão de ${row.number}?`, description: REVISE_WARNING, run: () => act(row, "revise"), slide: "Deslize para criar a revisão" },
     link: {
       title: `Criar o link de ${row.number}?`,
       description: "O documento é congelado e a proposta ganha um link para o cliente ler e aceitar. Nenhum e-mail é enviado: o link é copiado para você mandar por onde quiser. Depois disso ela não é mais editada: para mudar algo, cria-se uma revisão.",
@@ -81,7 +82,7 @@ export default function ProposalRowActions({ row, handlers, onCard = false }: { 
           <DropdownMenuSeparator />
           {canCreate && <DropdownMenuItem className="gap-2" onSelect={() => act(row, "duplicate")}><Icon name="copy" className="w-3 h-3" /> Duplicar</DropdownMenuItem>}
           {canCreate && ["enviada", "visualizada", "recusada", "expirada"].includes(row.status) && (
-            <DropdownMenuItem className="gap-2" onSelect={() => act(row, "revise")}><Icon name="git-branch" className="w-3 h-3" /> Criar revisão</DropdownMenuItem>
+            <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("revise")}><Icon name="git-branch" className="w-3 h-3" /> Criar revisão</DropdownMenuItem>
           )}
           {canUpdate && ["rascunho", "enviada", "visualizada"].includes(row.status) && !row.inactiveAt && (
             <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("cancel")}><Icon name="ban" className="w-3 h-3" /> Cancelar proposta</DropdownMenuItem>
@@ -96,7 +97,7 @@ export default function ProposalRowActions({ row, handlers, onCard = false }: { 
       </DropdownMenu>
 
       {confirm && (
-        <ConfirmDialog open onOpenChange={(isOpen) => { if (!isOpen) setConfirm(null); }} title={CONFIRMS[confirm].title} description={CONFIRMS[confirm].description}
+        <ConfirmDialog open onOpenChange={(isOpen) => { if (!isOpen) setConfirm(null); }} title={CONFIRMS[confirm].title} description={CONFIRMS[confirm].description} slideLabel={CONFIRMS[confirm].slide}
           onConfirm={() => { CONFIRMS[confirm].run(); setConfirm(null); }} />
       )}
     </>

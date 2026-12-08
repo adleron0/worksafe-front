@@ -19,7 +19,7 @@ export interface ContractFiscalSummary {
   balance: number;
   invoices: Array<{ id: number; number: string | null; status: InvoiceStatus; provider: string; environment: string; amount: number; issuedAt: string | null; kind: string | null; mode: string | null; label: string | null; coverage: { used: number; left: number } | null }>;
   available: Array<{ id: number; number: string | null; left: number; issuedAt: string | null; environment: string }>;
-  /** NF emitida fora e registrada à mão ao faturar: conta no "Com nota" sem ser nota do sistema */
+  /** NF emitida fora registrada ao faturar que não entrou em Notas fiscais (sem serviço fiscal, faturamentos antigos): conta no "Com nota" pelo registro */
   registered?: Array<{ number: string; amount: number; issuedAt: string | null }>;
   invoicedRegistered?: number;
 }
@@ -77,7 +77,7 @@ export function ContractFiscalCard({ contractId }: { contractId: number }) {
             <li key={inv.id} className="py-1.5 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <Link to="/financeiro/notas/$invoiceId" params={{ invoiceId: String(inv.id) }} className="underline font-medium">{inv.number ? `NF ${inv.number}` : `Rascunho ${inv.id}`}</Link>
-                <span className="text-xs text-muted-foreground"> · {inv.kind ? KIND_LABEL[inv.kind] ?? inv.kind : "avulsa"}{inv.coverage ? ` · saldo ${money(inv.coverage.left)}` : ""}</span>
+                <span className="text-xs text-muted-foreground"> · {inv.kind ? KIND_LABEL[inv.kind] ?? inv.kind : "avulsa"}{inv.provider === "externa" ? " · emitida fora" : ""}{inv.coverage ? ` · saldo ${money(inv.coverage.left)}` : ""}</span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="tabular-nums">{money(inv.amount)}</span>

@@ -79,6 +79,9 @@ export function BillDialog({ contract, installment, others = [], onClose, onDone
       queryClient.invalidateQueries({ queryKey: contractFiscalKey(contract.id) });
       onDone(result);
       toast({ title: chosen.length > 1 ? `${chosen.length} contas a receber criadas` : "Conta a receber criada", description: "Já aparece em Financeiro → Contas a Receber.", variant: "success" });
+      // NF de fora que já veio do ambiente nacional com outro valor, ou que não entrou em Notas fiscais
+      const warnings = (result as Contract & { warnings?: string[] })?.warnings ?? [];
+      if (warnings.length) toast({ title: "Confira a nota fiscal", description: warnings.join(" "), variant: "alert" });
       // última parcela faturada com a OS concluída: sugere concluir o contrato (não conclui sozinho)
       if (result?.closingHint) toast({ title: "Tudo faturado. Concluir o contrato?", description: `Todas as parcelas de ${contract.number} têm nota e a obra terminou. Conclua o contrato na página dele quando quiser.` });
       onClose();

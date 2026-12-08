@@ -210,6 +210,7 @@ import { Route as AuthenticatedFinanceiroFiscalFiscalServicosNovoRouteImport } f
 import { Route as AuthenticatedFinanceiroFiscalFiscalServicosServiceIdRouteImport } from './pages/_authenticated/financeiro/_fiscal/fiscal_.servicos.$serviceId'
 import { Route as AuthenticatedConversasConversasNumerosChannelIdSaudeRouteImport } from './pages/_authenticated/conversas/_conversas/numeros_.$channelId_.saude'
 import { Route as AuthenticatedServicosOrdensOrdensDeServicoOrderIdRdoReportIdRouteImport } from './pages/_authenticated/servicos/_ordens/ordens-de-servico_.$orderId_.rdo.$reportId'
+import { Route as AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRouteImport } from './pages/_authenticated/comercial/_contratos/contratos_.$contractId_.medicoes.$measurementId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/_index',
@@ -1402,6 +1403,14 @@ const AuthenticatedServicosOrdensOrdensDeServicoOrderIdRdoReportIdRoute =
       getParentRoute: () => AuthenticatedRoute,
     } as any,
   )
+const AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRoute =
+  AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRouteImport.update(
+    {
+      id: '/comercial/_contratos/contratos_/$contractId_/medicoes/$measurementId',
+      path: '/comercial/contratos/$contractId/medicoes/$measurementId',
+      getParentRoute: () => AuthenticatedRoute,
+    } as any,
+  )
 
 export interface FileRoutesByFullPath {
   '/student': typeof StudentRouteWithChildren
@@ -1602,6 +1611,7 @@ export interface FileRoutesByFullPath {
   '/servicos/ordens-de-servico/$orderId/$section': typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdSectionRoute
   '/servicos/ordens-de-servico/$orderId/editar': typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdEditarRoute
   '/usuarios/perfis/$profileId/permissoes': typeof AuthenticatedUsuariosPerfisPerfisProfileIdPermissoesRoute
+  '/comercial/contratos/$contractId/medicoes/$measurementId': typeof AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRoute
   '/servicos/ordens-de-servico/$orderId/rdo/$reportId': typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdRdoReportIdRoute
 }
 export interface FileRoutesByTo {
@@ -1802,6 +1812,7 @@ export interface FileRoutesByTo {
   '/servicos/ordens-de-servico/$orderId/$section': typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdSectionRoute
   '/servicos/ordens-de-servico/$orderId/editar': typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdEditarRoute
   '/usuarios/perfis/$profileId/permissoes': typeof AuthenticatedUsuariosPerfisPerfisProfileIdPermissoesRoute
+  '/comercial/contratos/$contractId/medicoes/$measurementId': typeof AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRoute
   '/servicos/ordens-de-servico/$orderId/rdo/$reportId': typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdRdoReportIdRoute
 }
 export interface FileRoutesById {
@@ -2006,6 +2017,7 @@ export interface FileRoutesById {
   '/_authenticated/servicos/_ordens/ordens-de-servico_/$orderId_/$section': typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdSectionRoute
   '/_authenticated/servicos/_ordens/ordens-de-servico_/$orderId_/editar': typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdEditarRoute
   '/_authenticated/usuarios/_perfis/perfis_/$profileId/permissoes': typeof AuthenticatedUsuariosPerfisPerfisProfileIdPermissoesRoute
+  '/_authenticated/comercial/_contratos/contratos_/$contractId_/medicoes/$measurementId': typeof AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRoute
   '/_authenticated/servicos/_ordens/ordens-de-servico_/$orderId_/rdo/$reportId': typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdRdoReportIdRoute
 }
 export interface FileRouteTypes {
@@ -2209,6 +2221,7 @@ export interface FileRouteTypes {
     | '/servicos/ordens-de-servico/$orderId/$section'
     | '/servicos/ordens-de-servico/$orderId/editar'
     | '/usuarios/perfis/$profileId/permissoes'
+    | '/comercial/contratos/$contractId/medicoes/$measurementId'
     | '/servicos/ordens-de-servico/$orderId/rdo/$reportId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -2409,6 +2422,7 @@ export interface FileRouteTypes {
     | '/servicos/ordens-de-servico/$orderId/$section'
     | '/servicos/ordens-de-servico/$orderId/editar'
     | '/usuarios/perfis/$profileId/permissoes'
+    | '/comercial/contratos/$contractId/medicoes/$measurementId'
     | '/servicos/ordens-de-servico/$orderId/rdo/$reportId'
   id:
     | '__root__'
@@ -2612,6 +2626,7 @@ export interface FileRouteTypes {
     | '/_authenticated/servicos/_ordens/ordens-de-servico_/$orderId_/$section'
     | '/_authenticated/servicos/_ordens/ordens-de-servico_/$orderId_/editar'
     | '/_authenticated/usuarios/_perfis/perfis_/$profileId/permissoes'
+    | '/_authenticated/comercial/_contratos/contratos_/$contractId_/medicoes/$measurementId'
     | '/_authenticated/servicos/_ordens/ordens-de-servico_/$orderId_/rdo/$reportId'
   fileRoutesById: FileRoutesById
 }
@@ -4030,6 +4045,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdRdoReportIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/comercial/_contratos/contratos_/$contractId_/medicoes/$measurementId': {
+      id: '/_authenticated/comercial/_contratos/contratos_/$contractId_/medicoes/$measurementId'
+      path: '/comercial/contratos/$contractId/medicoes/$measurementId'
+      fullPath: '/comercial/contratos/$contractId/medicoes/$measurementId'
+      preLoaderRoute: typeof AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
@@ -4213,6 +4235,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedServicosOrdensOrdensDeServicoOrderIdSectionRoute: typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdSectionRoute
   AuthenticatedServicosOrdensOrdensDeServicoOrderIdEditarRoute: typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdEditarRoute
   AuthenticatedUsuariosPerfisPerfisProfileIdPermissoesRoute: typeof AuthenticatedUsuariosPerfisPerfisProfileIdPermissoesRoute
+  AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRoute: typeof AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRoute
   AuthenticatedServicosOrdensOrdensDeServicoOrderIdRdoReportIdRoute: typeof AuthenticatedServicosOrdensOrdensDeServicoOrderIdRdoReportIdRoute
 }
 
@@ -4546,6 +4569,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedServicosOrdensOrdensDeServicoOrderIdEditarRoute,
   AuthenticatedUsuariosPerfisPerfisProfileIdPermissoesRoute:
     AuthenticatedUsuariosPerfisPerfisProfileIdPermissoesRoute,
+  AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRoute:
+    AuthenticatedComercialContratosContratosContractIdMedicoesMeasurementIdRoute,
   AuthenticatedServicosOrdensOrdensDeServicoOrderIdRdoReportIdRoute:
     AuthenticatedServicosOrdensOrdensDeServicoOrderIdRdoReportIdRoute,
 }

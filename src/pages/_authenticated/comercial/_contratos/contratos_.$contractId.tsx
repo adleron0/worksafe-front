@@ -24,6 +24,7 @@ import {
 import { BillDialog, CustomerOrderCard, MeasurementBillDialog } from "../-shared/billing";
 import { RETENTION_TAXES, RetentionRates } from "../-shared/retentions";
 import { SwitchToMeasurementDialog, WorkMeasurementsSection } from "./-WorkMeasurements";
+import { ProgressMeasurementsSection } from "./-ProgressMeasurements";
 import { NumField } from "../-shared/commercial";
 import { DocumentPaper } from "../-shared/document";
 import { KIND_LABEL, formatCnpj } from "../-shared/proposals";
@@ -266,6 +267,10 @@ function ContractPage() {
               <p className="mt-2 text-xs text-muted-foreground">A baixa do pagamento é feita em <Link to="/financeiro/receber" className="underline">Financeiro → Contas a Receber</Link>.</p>
             )}
           </section>}
+
+          {contract.kind === "servico" && contract.billingMode === "parcelas" && contract.status !== "cancelado" && (
+            <ProgressMeasurementsSection contract={contract} canUpdate={canUpdate} />
+          )}
 
           {contract.classes.length > 0 && (
             <section className="rounded-card border bg-card p-4">

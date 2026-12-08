@@ -1,12 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { WorkLine, pctBr } from "./measurement";
+import type { ProgressLine } from "./progress-measurement";
 
 /** Boletim de medição com o relatório do período (RDOs), como a API devolve. */
 export interface WorkReport {
   id?: number; label: string; status: string; periodStart: string | null; periodEnd: string | null; notes: string | null;
+  /** obra (frentes, aprovação pelo link) | avanco (etapas e parcelas: só leitura pelo link) */
+  source?: string; workPercent?: number | null; prevWorkPercent?: number | null;
   contract: { number: string; title: string; value: number; customer: { name: string; corporateName?: string | null; cnpj?: string | null }; customerOrderNumber?: string | null };
   plan: { mobilization: { rate: number; value: number }; depositRate: number } | null;
-  lines: WorkLine[]; value: number; invoiceValue: number; depositValue: number; measuredToDate: number; balance: number;
+  lines: Array<WorkLine | ProgressLine>; value: number; invoiceValue: number; depositValue: number; measuredToDate: number; balance: number;
   decision: { decision: string; manual: boolean; name: string; role?: string | null; note?: string | null; at: string } | null;
   sentAt: string | null; decidedAt: string | null; invoiceNumber: string | null;
   order: { number: string; location: string | null } | null;
@@ -26,6 +29,7 @@ const br = (value: string | null | undefined) => (value ? value.slice(0, 10).spl
 const WEATHER: Record<string, string> = { bom: "Bom", nublado: "Nublado", chuva: "Chuva", impraticavel: "Impraticável" };
 const SHIFT: Record<string, string> = { integral: "Integral", manha: "Manhã", tarde: "Tarde", noite: "Noite" };
 const STATUS: Record<string, string> = { rascunho: "Rascunho", enviada: "Aguardando aprovação", aprovada: "Aprovado", contestada: "Contestado", faturada: "Faturado" };
+const PROGRESS_STATUS: Record<string, string> = { rascunho: "Rascunho", enviada: "Enviado ao cliente", aprovada: "Aprovado pelo cliente" };
 
 const TH: React.CSSProperties = { textAlign: "left", padding: "6px 8px", fontSize: 11, color: "#555", borderBottom: "1px solid #ddd", background: "#f6f6f6" };
 const TD: React.CSSProperties = { padding: "6px 8px", fontSize: 12, borderBottom: "1px solid #eee", verticalAlign: "top" };
@@ -40,15 +44,18 @@ const H2: React.CSSProperties = { fontSize: 14, margin: "18px 0 6px", fontWeight
  * para a impressão em PDF.
  */
 export function WorkReportPaper({ report }: { report: WorkReport }) {
-  const lines = report.lines.filter((l) => l.kind !== "caucao");
-  const deposit = report.lines.find((l) => l.kind === "caucao");
+  const progress = report.source === "avanco";
+  const lines = (report.lines as WorkLine[]).filter((l) => l.kind !== "caucao");
+  const deposit = (report.lines as WorkLine[]).find((l) => l.kind === "caucao");
+  const steps = progress ? (report.lines as ProgressLine[]).filter((l) => l.kind === "etapa") : [];
+  const parcels = progress ? (report.lines as ProgressLine[]).filter((l) => l.kind === "parcela") : [];
   return (
     <div style={{ fontFamily: "inherit", color: "#111", background: "#fff", padding: 4 }}>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 16, alignItems: "flex-start", borderBottom: `3px solid ${report.company?.color || "#149E5E"}`, paddingBottom: 10 }}>
         <div>
           {report.company?.logoUrl ? <img src={report.company.logoUrl} alt={report.company.name} style={{ maxHeight: 48, maxWidth: 180 }} /> : report.company?.name ? <p style={{ fontWeight: 700, fontSize: 16, margin: 0 }}>{report.company.name}</p> : null}
           <p style={{ fontSize: 20, fontWeight: 700, margin: "6px 0 0" }}>Boletim de medição {report.label}</p>
-          <p style={{ fontSize: 12, margin: "2px 0 0", color: "#444" }}>Período de {br(report.periodStart)} a {br(report.periodEnd)} · {STATUS[report.status] ?? report.status}</p>
+          <p style={{ fontSize: 12, margin: "2px 0 0", color: "#444" }}>Período de {br(report.periodStart)} a {br(report.periodEnd)} · {(progress ? PROGRESS_STATUS : STATUS)[report.status] ?? report.status}</p>
         </div>
         <div style={{ fontSize: 12, color: "#333", marginLeft: "auto" }}>
           <p style={{ margin: 0 }}><b>{report.contract.customer.corporateName || report.contract.customer.name}</b></p>
@@ -59,6 +66,35 @@ export function WorkReportPaper({ report }: { report: WorkReport }) {
         </div>
       </div>
 
+      {progress ? (
+        <>
+          <h2 style={H2}>Avanço da obra no período</h2>
+          {steps.length === 0 ? <p style={{ fontSize: 12, color: "#555" }}>Sem cronograma de etapas na OS.</p> : (
+            <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse", minWidth: 420 }}>
+              <thead><tr><th style={TH}>Etapa</th><th style={{ ...TH, textAlign: "right" }}>Anterior</th><th style={{ ...TH, textAlign: "right" }}>No período</th><th style={{ ...TH, textAlign: "right" }}>Acumulado</th></tr></thead>
+              <tbody>
+                {steps.map((line, index) => (
+                  <tr key={index}><td style={TD}>{line.description}</td><td style={NUM}>{pctBr(line.prevPercent)}</td><td style={NUM}>{pctBr(line.percent)}</td><td style={NUM}>{pctBr(line.accPercent)}</td></tr>
+                ))}
+                <tr><td style={{ ...TD, fontWeight: 700 }}>Avanço físico da obra</td><td style={NUM}>{pctBr(report.prevWorkPercent ?? 0)}</td><td style={NUM}>{pctBr(Math.max(0, (report.workPercent ?? 0) - (report.prevWorkPercent ?? 0)))}</td><td style={{ ...NUM, fontWeight: 700 }}>{pctBr(report.workPercent ?? 0)}</td></tr>
+              </tbody>
+            </table></div>
+          )}
+          <h2 style={H2}>Parcelas medidas neste boletim</h2>
+          <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse", minWidth: 360 }}>
+            <thead><tr><th style={TH}>Parcela</th><th style={{ ...TH, textAlign: "right" }}>Valor</th></tr></thead>
+            <tbody>
+              {parcels.length === 0 && <tr><td style={TD} colSpan={2}>Nenhuma parcela escolhida.</td></tr>}
+              {parcels.map((line, index) => <tr key={index}><td style={TD}>{line.description}</td><td style={NUM}>{money(line.value)}</td></tr>)}
+              <tr><td style={{ ...TD, fontWeight: 700 }}>Valor desta medição</td><td style={{ ...NUM, fontWeight: 700 }}>{money(report.value)}</td></tr>
+            </tbody>
+          </table></div>
+          <p style={{ fontSize: 12, margin: "8px 0 0", color: "#333" }}>
+            Contrato: {money(report.contract.value)} · medido até este boletim: {money(report.measuredToDate)} · saldo a medir: {money(report.balance)}
+          </p>
+        </>
+      ) : (
+        <>
       <h2 style={H2}>Medição do período</h2>
       <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse", minWidth: 420 }}>
         <thead><tr><th style={TH}>Item</th><th style={{ ...TH, textAlign: "right" }}>Anterior</th><th style={{ ...TH, textAlign: "right" }}>No período</th><th style={{ ...TH, textAlign: "right" }}>Acumulado</th><th style={{ ...TH, textAlign: "right" }}>Valor</th></tr></thead>
@@ -80,6 +116,8 @@ export function WorkReportPaper({ report }: { report: WorkReport }) {
       <p style={{ fontSize: 12, margin: "8px 0 0", color: "#333" }}>
         Contrato: {money(report.contract.value)} · medido até este boletim: {money(report.measuredToDate)} · saldo a medir: {money(report.balance)}
       </p>
+        </>
+      )}
       {report.notes && <p style={{ fontSize: 12, margin: "6px 0 0" }}><b>Observações:</b> {report.notes}</p>}
 
       <h2 style={H2}>Relatório do período</h2>

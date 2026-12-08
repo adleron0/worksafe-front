@@ -167,7 +167,7 @@ function ReportPage() {
   if (!can(`view_${ORDERS_ABILITY}`)) return null;
   const back = <Link to="/servicos/ordens-de-servico/$orderId" params={{ orderId }} className="text-xs text-muted-foreground hover:underline inline-flex items-center gap-1"><Icon name="arrow-left" className="w-3 h-3" /> Voltar para a ordem de serviço</Link>;
   if (error) return <div className="p-4"><p className="text-destructive font-medium">Erro: {errorMessage(error)}</p>{back}</div>;
-  if (isLoading || !report || !form) return <div className="grid gap-3 max-w-2xl mx-auto"><Skeleton className="h-16 w-full" /><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>;
+  if (isLoading || !report || !form) return <div className="grid gap-3"><Skeleton className="h-16 w-full" /><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>;
 
   const editable = report.editable && can(RDO_PERMISSION);
   // devolver para quem preencheu é do coordenador (quem altera a OS)
@@ -243,7 +243,7 @@ function ReportPage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto pb-24">
+    <div className="pb-24">
       {back}
       <div className="flex flex-wrap items-center gap-2 mt-1">
         <h1 className="text-xl font-bold">RDO de {dateBr(form.date)}</h1>
@@ -460,7 +460,7 @@ function ReportPage() {
         {shows("durante") && (
         <Section title="Fotos" hint={`Até ${MAX_PHOTOS} fotos. A legenda ajuda quem lê depois.`}>
           {form.photos.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {form.photos.map((photo, index) => (
                 <figure key={photo.url} className="grid gap-1">
                   <div className="relative">
@@ -495,7 +495,7 @@ function ReportPage() {
       {/* ações sempre à mão, no rodapé */}
       {(can(RDO_PERMISSION) || canReturn) && (
         <div className={cn("fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur px-4 py-3")}>
-          <div className="max-w-2xl mx-auto flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {editable && !isNew && (
               <ConfirmDialog title="Apagar este rascunho?" description="O RDO deste dia é apagado. Não dá para desfazer." onConfirm={() => remove()}>
                 <Button type="button" variant="ghost" className="mr-auto text-destructive">Apagar</Button>

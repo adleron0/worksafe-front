@@ -31,7 +31,7 @@ function HealthPage() {
   const h = health.data;
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className="w-full">
       <FormPageHeader backTo={PAGES.channels} backLabel="Números" title={h ? `Saúde · ${h.name}` : "Saúde do número"}
         description={h?.phone ? (h.type === "instagram" ? `@${h.phone}` : formatPhone(h.phone)) : "Conexão, uso e sinais de risco"}
         badge={h && <ChannelStatusBadge status={h.status} />} />

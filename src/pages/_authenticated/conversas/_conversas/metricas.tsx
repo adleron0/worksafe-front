@@ -39,7 +39,7 @@ function MetricsPage() {
   const set = (next: Search) => navigate({ search: (prev) => ({ ...prev, ...next }) });
 
   return (
-    <div className="mx-auto w-full max-w-6xl">
+    <div className="w-full">
       <PageHeader
         title="Métricas"
         description="Quanto tempo o cliente espera, quem atende e por onde chegam as conversas."

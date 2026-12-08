@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import PageHeader from "@/components/general-components/PageHeader";
 import TagBadge from "@/components/general-components/TagBadge";
 import GatewaysGrid from "./-gateways/-components/GatewaysGrid";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -11,14 +12,8 @@ export const Route = createFileRoute("/_authenticated/integracoes/")({
 
 function IntegrationsPage() {
   return (
-    <div className="container mx-auto py-6 px-4 lg:px-0 space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold">Integrações</h1>
-        <p className="text-muted-foreground">
-          Gerencie todas as integrações e conexões com serviços externos em um
-          só lugar.
-        </p>
-      </div>
+    <div>
+      <PageHeader title="Integrações" description="Gerencie todas as integrações e conexões com serviços externos em um só lugar." />
 
       <Tabs defaultValue="payments" className="w-full">
         <ScrollArea className="w-full whitespace-nowrap rounded-md">

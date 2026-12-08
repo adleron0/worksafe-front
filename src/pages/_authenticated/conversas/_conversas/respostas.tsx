@@ -39,7 +39,7 @@ function LibraryPage() {
   const [tagEditing, setTagEditing] = useState<ChatTag | "new" | null>(null);
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className="w-full">
       <PageHeader title="Respostas e etiquetas" description='Textos prontos para chamar com "/" dentro da conversa, e as etiquetas que organizam a caixa de entrada.' />
 
       <section className="rounded-card border bg-card">

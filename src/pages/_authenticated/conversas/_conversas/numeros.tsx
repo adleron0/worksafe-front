@@ -37,7 +37,7 @@ function ChannelsPage() {
   const closeConnect = (open: boolean) => { if (!open) { setConnecting(null); if (search.conectar) navigate({ search: {} }); } };
 
   return (
-    <div className="mx-auto w-full max-w-6xl">
+    <div className="w-full">
       <PageHeader
         title="Números"
         description="Cada número tem o seu setor, o seu bot e a sua equipe. Se um for bloqueado, os outros continuam."

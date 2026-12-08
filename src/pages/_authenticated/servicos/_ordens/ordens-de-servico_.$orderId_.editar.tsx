@@ -87,7 +87,7 @@ function EditOrderPage() {
 
   if (!can(`update_${ORDERS_ABILITY}`)) return <p className="p-4 text-sm text-muted-foreground">Você não tem permissão para alterar ordens de serviço.</p>;
   if (error) return <div className="p-4"><p className="text-destructive font-medium">Erro: {errorMessage(error)}</p></div>;
-  if (isLoading || !order || !form) return <div className="grid gap-3 max-w-3xl mx-auto"><Skeleton className="h-16 w-full" /><Skeleton className="h-64 w-full" /></div>;
+  if (isLoading || !order || !form) return <div className="grid gap-3"><Skeleton className="h-16 w-full" /><Skeleton className="h-64 w-full" /></div>;
   if (order.status === "cancelada" || order.status === "encerrada") return (
     <div className="max-w-xl mx-auto p-6 text-center text-sm">
       <p>A OS está {order.status}. Reabra para alterar.</p>
@@ -104,7 +104,7 @@ function EditOrderPage() {
   const invalid = stepError.some(Boolean) || (!!form.plannedStart && !!form.plannedEnd && form.plannedEnd < form.plannedStart);
 
   return (
-    <div className="max-w-3xl mx-auto pb-24">
+    <div className="pb-24">
       <Link to="/servicos/ordens-de-servico/$orderId" params={{ orderId }} className="text-xs text-muted-foreground hover:underline inline-flex items-center gap-1"><Icon name="arrow-left" className="w-3 h-3" /> Voltar para a OS sem salvar</Link>
       <h1 className="text-xl font-bold mt-1">Editar a {order.number}</h1>
       <p className="text-sm text-muted-foreground truncate">{order.customer?.name} · {order.title}</p>
@@ -198,7 +198,7 @@ function EditOrderPage() {
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur px-4 py-3">
-        <div className="max-w-3xl mx-auto flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-2">
           {dirty && <span className="mr-auto text-xs text-muted-foreground">Alterações não salvas</span>}
           <Button asChild variant="outline"><Link to="/servicos/ordens-de-servico/$orderId" params={{ orderId }}>Cancelar</Link></Button>
           <Button type="button" disabled={!dirty || saving || invalid} onClick={() => save(form)}>{saving ? "Salvando..." : "Salvar"}</Button>

@@ -1,5 +1,13 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import StatusBadge, { StatusTone } from "@/components/general-components/StatusBadge";
-import { stockApi } from "./stock";
+import { errorMessage } from "../../comercial/-shared/commercial";
+import { STOCK_KEYS, stockApi } from "./stock";
 
 /** Ordem de Locação (OL): tipos (espelham a API), esteira e cliente da API. */
 
@@ -87,4 +95,58 @@ const RENTAL_STAGE_TONE: Record<RentalStage, StatusTone> = {
 
 export function RentalStageBadge({ stage }: { stage: RentalStage }) {
   return <StatusBadge tone={RENTAL_STAGE_TONE[stage] ?? "neutral"} pulse={stage !== "encerrada" && stage !== "cancelada"}>{RENTAL_STAGE_LABEL[stage]}</StatusBadge>;
+}
+
+/** Depois de mudar a OL: guarda a resposta e atualiza listas, disponibilidade e estoque. */
+export function useRentalApply() {
+  const queryClient = useQueryClient();
+  return (result: Rental) => {
+    queryClient.setQueryData([RENTAL_KEYS.one, String(result.id)], result);
+    for (const key of [RENTAL_KEYS.list, RENTAL_KEYS.availability, RENTAL_KEYS.options, STOCK_KEYS.balances, STOCK_KEYS.movements, STOCK_KEYS.overview, STOCK_KEYS.unitOptions, STOCK_KEYS.itemOptions]) {
+      queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
+}
+
+/**
+ * Passagem de situação da OL que só pede observação (cancelar pede o motivo): a mesma
+ * na ficha ("Mais ações") e no painel do kanban.
+ */
+export function RentalMoveDialog({ rental, target, label, onClose, onDone }: {
+  rental: Pick<Rental, "id" | "number">; target: RentalStatus; label: string; onClose: () => void; onDone: (rental: Rental) => void;
+}) {
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const needsReason = target === "cancelada";
+  const { mutate, isPending } = useMutation({
+    mutationFn: () => rentalsApi.patch<Rental>(`${rental.id}/status`, { status: target, note: note.trim() }),
+    onSuccess: (result) => { onDone(result); toast({ title: `${result.number}: ${result.statusLabel.toLowerCase()}`, variant: "success" }); onClose(); },
+    onError: (err) => setError(errorMessage(err)),
+  });
+  const description = target === "cancelada" ? "A reserva é desfeita e as peças ficam livres para outras locações."
+    : target === "encerrada" ? "Só encerra com tudo devolvido e cobrado (períodos e avarias faturados)."
+      : `A locação volta para "${RENTAL_STATUS_LABEL[target]}".`;
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{label}: {rental.number}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-4" onSubmit={(event) => {
+          event.preventDefault();
+          if (needsReason && !note.trim()) return setError("Informe o motivo do cancelamento.");
+          setError(""); mutate();
+        }}>
+          <div><Label htmlFor="moveNote">{needsReason ? "Motivo" : "Observação (opcional)"}{needsReason && <span> *</span>}</Label>
+            <Textarea id="moveNote" className="mt-1" rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></div>
+          {error && <p className="text-red-500 text-sm">{error}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
+            <Button type="submit" variant={needsReason ? "destructive" : "default"} disabled={isPending}>{isPending ? "Salvando..." : label}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }

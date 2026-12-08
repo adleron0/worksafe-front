@@ -16,7 +16,7 @@ import { EntityBadge, EntityFilter } from "@/components/general-components/Entit
 import ViewToggle, { useStoredView } from "@/components/general-components/ViewToggle";
 import { dateBr, errorMessage, money } from "../../comercial/-shared/commercial";
 import RentalPanel from "./-components/RentalPanel";
-import { PERIOD_LABEL, RENTALS_ABILITY, RENTAL_KEYS, RENTAL_STAGES, RENTAL_STAGE_LABEL, RentalList, RentalRow, RentalStage, RentalStageBadge, rentalsApi } from "../-shared/rentals";
+import { PERIOD_LABEL, RENTALS_ABILITY, RENTAL_KEYS, RENTAL_STAGES, RENTAL_STAGE_LABEL, RentalList, RentalRow, RentalMoveDialog, RentalStage, RentalStageBadge, rentalsApi, useRentalApply } from "../-shared/rentals";
 
 export const Route = createFileRoute("/_authenticated/suprimentos/locacoes/")({
   component: RentalsPage,
@@ -39,6 +39,9 @@ function RentalsPage() {
   const [entityId, setEntityId] = useState<number | null>(null);
   // OL aberta no painel ao lado do quadro
   const [panel, setPanel] = useState<RentalRow | null>(null);
+  // cancelar pelo painel: o diálogo abre por cima e o painel mostra a OL cancelada depois
+  const [cancelling, setCancelling] = useState<RentalRow | null>(null);
+  const apply = useRentalApply();
   const kanban = view === "kanban";
 
   const params = { ...(!kanban && stage ? (stage === "cancelada" ? { status: "cancelada" } : { stage }) : {}), ...(entityId ? { entityId } : {}), ...(search.trim() ? { search: search.trim() } : {}) };
@@ -155,7 +158,9 @@ function RentalsPage() {
           <p className="text-xs text-muted-foreground">{summary.cancelada} ordem(ns) de locação cancelada(s) não aparecem aqui; na visão em lista, filtre por "Canceladas".</p>
         )}
       </ListCard>
-      <RentalPanel row={panel} onClose={() => setPanel(null)} />
+      <RentalPanel row={panel} onClose={() => setPanel(null)} canUpdate={can(`update_${RENTALS_ABILITY}`)} onCancel={setCancelling} />
+      {cancelling && <RentalMoveDialog rental={cancelling} target="cancelada" label="Cancelar a locação" onClose={() => setCancelling(null)}
+        onDone={(result) => { apply(result); setPanel((current) => (current && current.id === result.id ? { ...current, status: result.status, stage: result.stage } : current)); }} />}
     </>
   );
 }

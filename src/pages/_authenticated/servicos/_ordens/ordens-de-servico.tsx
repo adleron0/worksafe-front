@@ -146,8 +146,10 @@ function OrdersPage() {
         )}
       </ListCard>
 
-      <OrderPanel row={panel} onClose={() => setPanel(null)} canUpdate={canUpdate} onMove={(row, target) => { setPanel(null); move(row, target); }} />
-      {moving && <MoveDialog order={moving.order} target={moving.target} onClose={() => setMoving(null)} />}
+      <OrderPanel row={panel} onClose={() => setPanel(null)} canUpdate={canUpdate} onMove={move} />
+      {/* o painel fica aberto: depois da passagem ele mostra a etapa nova e o registro com o motivo */}
+      {moving && <MoveDialog order={moving.order} target={moving.target} onClose={() => setMoving(null)}
+        onDone={(result) => setPanel((current) => (current && current.id === result.id ? { ...current, status: result.status } : current))} />}
     </>
   );
 }

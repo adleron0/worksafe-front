@@ -1,20 +1,22 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import Icon from "@/components/general-components/Icon";
 import KanbanPanel, { panelEvents } from "@/components/general-components/KanbanPanel";
 import { errorMessage } from "../../../comercial/-shared/commercial";
-import { ORDER_KEY, ORDER_STATUS_LABEL, Order, OrderRow, OrderStageBadge, OrderStatus, moveLabel, nextStage, ordersApi, periodText } from "../../-shared/orders";
+import { ORDER_KEY, ORDER_MOVES, ORDER_STATUS_LABEL, Order, OrderRow, OrderStageBadge, OrderStatus, moveLabel, nextStage, ordersApi, periodText } from "../../-shared/orders";
 
 /**
  * Painel da OS, aberto ao clicar no cartão do kanban: período, responsável, avanço ou
- * mobilização, equipe e os últimos registros, com "Abrir a OS" e o próximo passo da etapa.
+ * mobilização, equipe e os últimos registros, com "Abrir a OS", o próximo passo da etapa e,
+ * no "⋯", "Cancelar a OS" (até em execução; o diálogo pede o motivo e confirma por deslize).
  */
 export default function OrderPanel({ row, onClose, canUpdate, onMove }: {
   row: OrderRow | null;
   onClose: () => void;
   canUpdate: boolean;
-  /** abre o diálogo da passagem (o mesmo do arrastar e do menu) */
+  /** abre o diálogo da passagem (o mesmo do arrastar e do menu); o painel fica aberto por baixo */
   onMove: (row: OrderRow, target: OrderStatus) => void;
 }) {
   const { data: order, isLoading, error } = useQuery({
@@ -25,6 +27,7 @@ export default function OrderPanel({ row, onClose, canUpdate, onMove }: {
   const loaded = order && row && order.id === row.id ? order : undefined;
   const next = row ? nextStage(row.status) : null;
   const canMove = canUpdate && row && next && (!loaded || loaded.nextStatuses.includes(next));
+  const canCancel = canUpdate && row && ORDER_MOVES[row.status].includes("cancelada") && (!loaded || loaded.nextStatuses.includes("cancelada"));
   const progress = row?.progress && row.progress.done !== null
     ? { label: "Avanço da obra", value: row.progress.done, hint: row.progress.planned !== null ? `${Math.round(row.progress.done)}% de ${Math.round(row.progress.planned)}% previsto` : undefined }
     : row && row.checklist.total > 0 && row.status !== "concluida" && row.status !== "encerrada"
@@ -78,6 +81,18 @@ export default function OrderPanel({ row, onClose, canUpdate, onMove }: {
             <Button type="button" size="sm" variant="outline" onClick={() => onMove(row, next)}>
               <Icon name="arrow-right" className="mr-1 h-4 w-4" /> {moveLabel(row.status, next)}
             </Button>
+          )}
+          {canCancel && (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" size="sm" variant="ghost" className="ml-auto px-2" aria-label={`Mais ações de ${row.number}`}><Icon name="ellipsis" className="h-4 w-4" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top">
+                <DropdownMenuItem className="gap-2 text-destructive focus:text-destructive" onSelect={() => onMove(row, "cancelada")}>
+                  <Icon name="ban" className="h-3 w-3" /> {moveLabel(row.status, "cancelada")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </>
       )}

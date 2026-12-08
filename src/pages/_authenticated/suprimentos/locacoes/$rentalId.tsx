@@ -20,11 +20,11 @@ import { NumField, Tip, dateBr, errorMessage, money, newUid, todayIso } from "..
 import { MeasurementBillDialog } from "../../comercial/-shared/billing";
 import { SaleResultPanel, TargetPurchasesPanel } from "../-shared/purchases";
 import { paymentMethodOptions } from "../../financeiro/_receber/-components/options";
-import { STOCK_KEYS, qty } from "../-shared/stock";
+import { qty } from "../-shared/stock";
 import { LocationField, UnitPicker, useLocationValue } from "../-shared/stock-pickers";
 import { MovementDetailDialog } from "../-shared/stock-movements";
 import {
-  CHARGE_LABEL, PERIOD_LABEL, RENTALS_ABILITY, RENTAL_KEYS, RENTAL_STATUS_LABEL, RENTAL_STEPS, Rental, RentalOptions, RentalStageBadge, RentalStatus, RentPeriod, rentalsApi,
+  CHARGE_LABEL, PERIOD_LABEL, RENTALS_ABILITY, RENTAL_KEYS, RENTAL_STATUS_LABEL, RENTAL_STEPS, Rental, RentalOptions, RentalMoveDialog, RentalStageBadge, RentalStatus, RentPeriod, rentalsApi, useRentalApply,
 } from "../-shared/rentals";
 import { useBotContext } from "@/pages/_authenticated/bots/-shared/bot-chat";
 
@@ -96,12 +96,7 @@ function RentalSheet({ rentalId }: { rentalId: string }) {
   const { data: options } = useQuery({ queryKey: [RENTAL_KEYS.options], queryFn: () => rentalsApi.get<RentalOptions>("options") });
   useEffect(() => { if (rental) setDraft(draftOf(rental)); }, [rental]);
 
-  const apply = (result: Rental) => {
-    queryClient.setQueryData([RENTAL_KEYS.one, String(result.id)], result);
-    for (const key of [RENTAL_KEYS.list, RENTAL_KEYS.availability, RENTAL_KEYS.options, STOCK_KEYS.balances, STOCK_KEYS.movements, STOCK_KEYS.overview, STOCK_KEYS.unitOptions, STOCK_KEYS.itemOptions]) {
-      queryClient.invalidateQueries({ queryKey: [key] });
-    }
-  };
+  const apply = useRentalApply();
   const status: RentalStatus = rental?.status ?? "reservada";
   const canUpdate = can(`update_${RENTALS_ABILITY}`);
   const reserved = isNew || status === "reservada";
@@ -485,7 +480,7 @@ function RentalSheet({ rentalId }: { rentalId: string }) {
           onClose={() => setDialog(null)} onDone={() => { queryClient.invalidateQueries({ queryKey: [RENTAL_KEYS.one, rentalId] }); queryClient.invalidateQueries({ queryKey: [RENTAL_KEYS.list] }); queryClient.invalidateQueries({ queryKey: ["commercialBilling"] }); }} />
       )}
       {rental && dialog === "deposit" && <DepositDialog rental={rental} onClose={() => setDialog(null)} onDone={apply} />}
-      {rental && moving && <MoveDialog rental={rental} target={moving} label={moveLabel(moving)} onClose={() => setMoving(null)} onDone={apply} />}
+      {rental && moving && <RentalMoveDialog rental={rental} target={moving} label={moveLabel(moving)} onClose={() => setMoving(null)} onDone={apply} />}
       {opened && <MovementDetailDialog id={opened} onClose={() => setOpened(null)} />}
     </>
   );
@@ -698,43 +693,6 @@ function BillDialog({ rental, onClose, onDone }: DialogProps) {
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
             <Button type="submit" disabled={isPending}>{isPending ? "Faturando..." : "Faturar"}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function MoveDialog({ rental, target, label, onClose, onDone }: DialogProps & { target: RentalStatus; label: string }) {
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const needsReason = target === "cancelada";
-  const { mutate, isPending } = useMutation({
-    mutationFn: () => rentalsApi.patch<Rental>(`${rental.id}/status`, { status: target, note: note.trim() }),
-    onSuccess: (result) => { onDone(result); toast({ title: `${result.number}: ${result.statusLabel.toLowerCase()}`, variant: "success" }); onClose(); },
-    onError: (err) => setError(errorMessage(err)),
-  });
-  const description = target === "cancelada" ? "A reserva é desfeita e as peças ficam livres para outras locações."
-    : target === "encerrada" ? "Só encerra com tudo devolvido e cobrado (períodos e avarias faturados)."
-      : `A locação volta para "${RENTAL_STATUS_LABEL[target]}".`;
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{label}: {rental.number}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <form className="grid gap-4" onSubmit={(event) => {
-          event.preventDefault();
-          if (needsReason && !note.trim()) return setError("Informe o motivo do cancelamento.");
-          setError(""); mutate();
-        }}>
-          <div><Label htmlFor="moveNote">{needsReason ? "Motivo" : "Observação (opcional)"}{needsReason && <span> *</span>}</Label>
-            <Textarea id="moveNote" className="mt-1" rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></div>
-          {error && <p className="text-red-500 text-sm">{error}</p>}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
-            <Button type="submit" disabled={isPending}>{isPending ? "Salvando..." : label}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

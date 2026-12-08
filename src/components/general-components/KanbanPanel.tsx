@@ -137,10 +137,13 @@ export function panelEvents<S extends string>(
   limit = 4,
 ): KanbanPanelEvent[] {
   const typeLabel: Record<string, string> = { criado: created, avancou: "Avançou", voltou: "Voltou", cancelado: "Cancelado", recusado: "Recusado" };
+  // fins (cancelada, recusado...) aparecem só pelo nome: a OS grava o cancelamento como "avançou"
+  const ends = ["cancelado", "cancelada", "recusado", "recusada"];
   return [...events].reverse().slice(0, limit).map((event) => ({
     id: event.id,
     // "Recusado" e "Cancelado" já dizem a etapa: sem repetir ("Recusado: Recusado")
-    title: `${typeLabel[event.type] ?? event.type}${event.to && !["criado", "cancelado", "recusado"].includes(event.type) ? `: ${statusLabel[event.to]}` : ""}`,
+    title: event.to && ends.includes(event.to) ? statusLabel[event.to]
+      : `${typeLabel[event.type] ?? event.type}${event.to && !["criado", ...ends].includes(event.type) ? `: ${statusLabel[event.to]}` : ""}`,
     meta: [panelDateTime(event.at), event.user, event.note].filter(Boolean).join(" · "),
   }));
 }

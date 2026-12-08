@@ -92,8 +92,11 @@ export default function DataTable<T>({
 
   return (
     <div className={cn("relative min-w-0", loading && rows?.length && "opacity-70 transition-opacity")} aria-busy={loading}>
-      {/* tabela sempre, também no celular: rola de lado dentro do cartão (como no Unyo) */}
-      <div className="overflow-x-auto -mx-1 px-1 [-webkit-overflow-scrolling:touch]">
+      {/* tabela sempre, também no celular: rola de lado dentro do cartão (como no Unyo).
+          `relative` aqui é obrigatório: sem ele, um filho `absolute` da tabela (o `sr-only` "Ações",
+          o input escondido do Checkbox, um selo com ponto) toma o div de fora como referência, escapa
+          do overflow e estica o <main>, e a página inteira rola de lado. */}
+      <div className="relative overflow-x-auto -mx-1 px-1 [-webkit-overflow-scrolling:touch]">
         <table className="w-full border-separate border-spacing-0 text-[13px]" style={{ minWidth }} aria-label={ariaLabel}>
           <thead>
             <tr>

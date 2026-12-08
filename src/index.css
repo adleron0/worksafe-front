@@ -211,6 +211,17 @@
   select:not(:disabled) {
     cursor: pointer;
   }
+
+  /*
+    Contêiner que rola uma tabela de lado precisa ser a referência dos filhos
+    `absolute` dela (texto `sr-only`, input escondido do Checkbox, ponto de selo).
+    Sem isso eles tomam um ancestral de fora como referência, escapam do overflow
+    e esticam o <main>: a página inteira rola de lado (Notas recebidas, 08/12/2026).
+    Fica na camada base para `absolute`/`sticky` escritos na própria tag continuarem valendo.
+  */
+  :where(.overflow-x-auto, .overflow-auto, .overflow-x-scroll, .overflow-scroll):has(> table) {
+    position: relative;
+  }
 }
 
 @layer utilities {

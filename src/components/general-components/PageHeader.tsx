@@ -17,7 +17,7 @@ export default function PageHeader({ title, description, actions, className }: {
         <h1 className="text-xl font-bold leading-tight">{title}</h1>
         {description && <p className="text-[13px] text-muted-foreground mt-0.5">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap gap-2 sm:shrink-0">{actions}</div>}
     </div>
   );
 }

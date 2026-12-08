@@ -108,10 +108,10 @@ function AllocationPage() {
       </div>
       {mode === "mapa" && <div className="mt-4"><AllocationMapView /></div>}
       {mode === "tempo" && (<>
-      <div className="my-4 grid gap-3 rounded-card border bg-card p-4 lg:grid-cols-[auto_auto_1fr_auto] lg:items-end">
+      <div className="my-4 flex flex-col gap-3 rounded-card border bg-card p-4 lg:flex-row lg:flex-wrap lg:items-end">
         <div>
           <Label className="text-xs">A partir de</Label>
-          <div className="mt-1 flex items-center gap-1">
+          <div className="mt-1 flex flex-wrap items-center gap-1">
             <Button type="button" variant="outline" size="sm" className="h-9 w-9 p-0" aria-label="Voltar uma semana" onClick={() => setFrom(addDays(from, -7))}><Icon name="chevron-left" className="w-4 h-4" /></Button>
             <CalendarPicker mode="single" name="from" className="w-40" value={from} fromYear={2024} toYear={2040} onValueChange={(_, value) => { if (value) setFrom(String(value)); }} />
             <Button type="button" variant="outline" size="sm" className="h-9 w-9 p-0" aria-label="Avançar uma semana" onClick={() => setFrom(addDays(from, 7))}><Icon name="chevron-right" className="w-4 h-4" /></Button>
@@ -122,14 +122,14 @@ function AllocationPage() {
           <Label className="text-xs">Mostrar</Label>
           <Select name="size" options={WINDOWS} state={size} modal={false} onChange={(_, value) => setSize(String(value ?? "28"))} placeholder="Período" />
         </div>
-        <div className="w-full lg:max-w-xs">
+        <div className="w-full lg:w-auto lg:flex-1 lg:min-w-48 lg:max-w-xs">
           <Label className="text-xs">Função</Label>
           <Select name="roleId" options={[...roles.entries()].map(([id, name]) => ({ id: String(id), name })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))} state={roleId} clearable modal={false} placeholder="Todas as funções"
             onChange={(_, value) => setRoleId(String(value ?? ""))} />
         </div>
         <div>
           <Label className="text-xs">Quem está livre de / até</Label>
-          <div className="mt-1 flex items-center gap-1">
+          <div className="mt-1 flex flex-wrap items-center gap-1">
             <CalendarPicker mode="single" name="freeFrom" className="w-36" value={freeFrom} placeholder="De" fromYear={2024} toYear={2040} onValueChange={(_, value) => setFreeFrom(String(value ?? ""))} />
             <CalendarPicker mode="single" name="freeTo" className="w-36" value={freeTo} placeholder="Até" fromYear={2024} toYear={2040} onValueChange={(_, value) => setFreeTo(String(value ?? ""))} />
             <div className="w-36"><Select name="freeShift" options={SHIFT_OPTIONS} state={freeShift} modal={false} onChange={(_, value) => setFreeShift(String(value ?? "integral") as Shift)} placeholder="Dia inteiro" /></div>

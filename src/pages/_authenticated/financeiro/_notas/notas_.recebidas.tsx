@@ -143,7 +143,7 @@ function ReceivedPage() {
             <div className="flex items-center justify-end gap-1">
               {r.status === "nova" && canLaunch && <Button size="sm" variant="ghost" className="h-7" onClick={() => openLaunch(r)}>Lançar</Button>}
               {r.status === "lancada" && r.payableId && <Button size="sm" variant="ghost" className="h-7" onClick={() => navigate({ to: "/financeiro/pagar/$payableId", params: { payableId: String(r.payableId) } })}>Ver conta</Button>}
-              <ActionsMenu groups={[{ label: `NFS-e ${r.number ?? ""}`, items: [
+              <ActionsMenu row label={`Ações da NFS-e ${r.number ?? ""}`} groups={[{ label: `NFS-e ${r.number ?? ""}`, items: [
                 { id: "xml", label: "Baixar XML", icon: "file-code", onSelect: () => openFile(`fiscal/received/${r.id}/xml`, `NFS-e ${r.number ?? r.id} ${r.issuerName}.xml`, true) },
                 { id: "ignore", label: "Ignorar (não vou lançar)", icon: "eye-off", hidden: r.status !== "nova", onSelect: () => ignore.mutate({ row: r }) },
                 { id: "undo", label: "Voltar para a lançar", icon: "undo-2", hidden: r.status !== "ignorada", onSelect: () => ignore.mutate({ row: r, undo: true }) },

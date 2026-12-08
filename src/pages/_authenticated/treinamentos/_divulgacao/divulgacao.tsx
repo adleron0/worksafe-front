@@ -39,12 +39,14 @@ function DivulgacaoPage() {
       </div>
 
       <Tabs defaultValue="gerar">
-        <TabsList>
-          <TabsTrigger value="gerar">Gerar</TabsTrigger>
-          <TabsTrigger value="legendas">Modelos de legenda</TabsTrigger>
-          <TabsTrigger value="identidade">Identidade visual</TabsTrigger>
-          <TabsTrigger value="config">Contatos e dados</TabsTrigger>
-        </TabsList>
+        <div className="overflow-x-auto pb-1">
+          <TabsList className="w-max">
+            <TabsTrigger value="gerar">Gerar</TabsTrigger>
+            <TabsTrigger value="legendas">Modelos de legenda</TabsTrigger>
+            <TabsTrigger value="identidade">Identidade visual</TabsTrigger>
+            <TabsTrigger value="config">Contatos e dados</TabsTrigger>
+          </TabsList>
+        </div>
         <TabsContent value="gerar" className="mt-4">
           <ClassPicker />
         </TabsContent>

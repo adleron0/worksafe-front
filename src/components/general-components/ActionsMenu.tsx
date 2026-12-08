@@ -4,6 +4,7 @@ import ConfirmDialog from "@/components/general-components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { RowActionsTrigger } from "@/components/general-components/DataTable";
 
 export interface ActionItem {
   id: string;
@@ -30,7 +31,12 @@ export interface ActionGroup {
  * Menu "⋮ Ações ▾" da listagem (padrão Unyo): ações raras e em lote num lugar só,
  * agrupadas com rótulo em caixa alta. Grupos sem item visível somem.
  */
-export default function ActionsMenu({ groups, label = "Ações" }: { groups: ActionGroup[]; label?: string }) {
+export default function ActionsMenu({ groups, label = "Ações", row }: {
+  groups: ActionGroup[];
+  label?: string;
+  /** dentro da linha da tabela: só o botão ⋯ (RowActionsTrigger), para não alargar a coluna */
+  row?: boolean;
+}) {
   const [pending, setPending] = useState<ActionItem | null>(null);
   const visible = groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.hidden) })).filter((g) => g.items.length);
   if (!visible.length) return null;
@@ -38,11 +44,11 @@ export default function ActionsMenu({ groups, label = "Ações" }: { groups: Act
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" aria-label={label}>
+          {row ? <RowActionsTrigger label={label} /> : <Button variant="outline" aria-label={label}>
             <Icon name="ellipsis-vertical" className="w-4 h-4 text-muted-foreground" />
             <span className="hidden sm:inline">{label}</span>
             <Icon name="chevron-down" className="w-3.5 h-3.5 text-muted-foreground" />
-          </Button>
+          </Button>}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-60 p-1.5">
           {visible.map((group, index) => (

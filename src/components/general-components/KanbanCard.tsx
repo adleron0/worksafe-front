@@ -78,7 +78,8 @@ export default function KanbanCard({ card, onOpen, selected = false }: KanbanCar
         {card.status?.text && <p className={cn("truncate text-xs", TONE_TEXT[tone])}>{card.status.text}</p>}
         {card.footer && <div className="mt-0.5 truncate text-xs font-semibold tabular-nums text-foreground">{card.footer}</div>}
       </div>
-      {card.actions && <div className="relative z-[2] mt-1.5 flex flex-wrap gap-1">{card.actions}</div>}
+      {/* a faixa das ações ocupa a largura e o pé do cartão (mesmo visual): clicar perto de um botão não abre o item por engano */}
+      {card.actions && <div className="relative z-[2] -mx-3 -mb-2 mt-0.5 flex flex-wrap gap-1 px-3 pb-2 pt-1">{card.actions}</div>}
       {card.menu && <div className="absolute right-1 top-1 z-[2]">{card.menu}</div>}
     </div>
   );

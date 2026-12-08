@@ -19,7 +19,7 @@ export const isWork = (row: BillingRow) => row.source === "obra";
 export const isMeasurement = (row: BillingRow) => row.source === "medicao" || row.source === "obra";
 export const installmentLabel = (row: BillingRow) => (isMeasurement(row)
   ? row.description ?? "Medição da locação"
-  : `${row.total > 1 ? `Parcela ${row.number}/${row.total}` : "Pagamento único"}${row.description ? ` · ${row.description}` : ""}`);
+  : `${row.total > 1 ? `Parcela ${row.number}/${row.total}` : "Pagamento único"}${row.description ? ` · ${row.description}` : ""}${row.billedEarly ? " · adiantada" : ""}`);
 
 /** Situação da parcela em uma frase. */
 export const billingDetail = (row: BillingRow) => (row.record

@@ -12,6 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import CalendarPicker from "@/components/general-components/Calendar";
 import ConfirmDialog from "@/components/general-components/ConfirmDialog";
 import Icon from "@/components/general-components/Icon";
+import StatusBadge from "@/components/general-components/StatusBadge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EntityBadge } from "@/components/general-components/EntitySelect";
 import { cn } from "@/lib/utils";
 import { COMMERCIAL_ABILITY, commercialApi, dateBr, errorMessage, money } from "../-shared/commercial";
@@ -28,7 +30,7 @@ import { KIND_LABEL, formatCnpj } from "../-shared/proposals";
 import { docLabel } from "@/utils/documento";
 import VagasDoItem, { useContractReservations } from "@/pages/_authenticated/treinamentos/_turmas/-empresas/VagasDoItem";
 import { useBotContext } from "@/pages/_authenticated/bots/-shared/bot-chat";
-import { ContractFiscalCard } from "../../financeiro/_notas/-shared/ContractFiscal";
+import { ContractFiscalCard, contractFiscalKey } from "../../financeiro/_notas/-shared/ContractFiscal";
 
 export const Route = createFileRoute("/_authenticated/comercial/_contratos/contratos_/$contractId")({
   component: ContractPage,
@@ -61,6 +63,8 @@ function ContractPage() {
   const apply = (result: Contract) => {
     queryClient.setQueryData([CONTRACT_KEY, contractId], result);
     queryClient.invalidateQueries({ queryKey: [CONTRACTS_KEY] });
+    // faturar e desfazer mudam o "Com nota" do card de notas (NF registrada à mão conta)
+    queryClient.invalidateQueries({ queryKey: contractFiscalKey(Number(contractId)) });
     // o que mudou aqui também muda em Contas a Receber
     queryClient.invalidateQueries({ predicate: (query) => String(query.queryKey[0] ?? "").startsWith("list") });
   };
@@ -123,10 +127,20 @@ function ContractPage() {
 
       {contract.statusNote && !active && <p className="mt-3 rounded-md border px-3 py-2 text-sm text-muted-foreground">Observação: {contract.statusNote}</p>}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 my-4">
+      {/* OS concluída e tudo faturado: só a sugestão, a conclusão continua manual */}
+      {contract.closingHint && active && (
+        <div role="status" className="mt-3 rounded-lg border border-green-300 bg-green-50 dark:bg-green-950 px-3 py-2 flex flex-col sm:flex-row sm:items-center gap-2 text-sm text-green-900 dark:text-green-100">
+          <p className="flex-1"><Icon name="circle-check" className="w-4 h-4 inline mr-1 -mt-0.5" /><b>Tudo faturado. Concluir o contrato?</b> {contract.serviceOrder ? "A OS terminou e todas as parcelas têm nota." : "Todas as parcelas têm nota."} O que falta receber continua em Contas a Receber.</p>
+          {canUpdate && <Button type="button" size="sm" onClick={() => setStatusTarget("concluido")}><Icon name="check" className="w-4 h-4 mr-1" /> Concluir o contrato</Button>}
+        </div>
+      )}
+
+      {/* a conta fecha: recebido + retido + caução a liberar + a receber = faturado */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 my-4">
         <Stat label={contract.billingMode === "periodo" ? "Valor previsto" : "Valor da venda"} value={money(contract.value)} />
-        <Stat label="Faturado (com nota)" value={money(contract.billed)} />
+        <Stat label="Faturado (com nota)" value={money(contract.billed)} hint={(contract.depositHeld ?? 0) > 0 ? `inclui ${money(contract.depositHeld)} de caução retida` : undefined} />
         <Stat label="Recebido" value={money(contract.received)} />
+        <Stat label="Retido (impostos)" value={money(contract.retained ?? 0)} hint={(contract.retained ?? 0) > 0 ? "recolhido pelo cliente" : undefined} />
         <Stat label={contract.billingMode === "medicao" ? "Saldo a medir" : "A faturar"} value={money(contract.toBill)} highlight={contract.toBill > 0.005 && active} />
       </div>
 
@@ -205,7 +219,13 @@ function ContractPage() {
               {contract.installments.map((installment) => (
                 <div key={installment.id} className="py-3 flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-4 text-sm">
                   <div className="lg:w-56">
-                    <p className="font-medium">{installment.total > 1 ? `Parcela ${installment.number}/${installment.total}` : "Pagamento único"}{installment.description ? ` · ${installment.description}` : ""}</p>
+                    <p className="font-medium">{installment.total > 1 ? `Parcela ${installment.number}/${installment.total}` : "Pagamento único"}{installment.description ? ` · ${installment.description}` : ""}
+                      {installment.billedEarly && (
+                        <Tooltip>
+                          <TooltipTrigger asChild><span tabIndex={0} className="ml-1.5 inline-flex align-middle"><StatusBadge tone="warning" pulse={false}>adiantada</StatusBadge></span></TooltipTrigger>
+                          <TooltipContent className="max-w-xs">{installment.billedEarlyReason ? `Adiantada: ${installment.billedEarlyReason}` : "Faturada antes da condição combinada"}</TooltipContent>
+                        </Tooltip>
+                      )}</p>
                     <p className="text-xs text-muted-foreground">Combinado: {dueRuleText(installment)}</p>
                     {installment.work && !installment.record && (
                       <p className={cn("text-xs", installment.work.reached ? "text-green-700 dark:text-green-400" : "text-muted-foreground")}>{workText(installment.work)}</p>
@@ -223,12 +243,14 @@ function ContractPage() {
                         {!installment.record.hasInvoiceFile && <span className="block text-xs text-muted-foreground">Arquivo da nota ainda não anexado (anexe em Contas a Receber).</span>}
                       </p>
                     ) : (
-                      <p className="text-muted-foreground">Ainda sem nota fiscal · vencimento sugerido {dateBr(installment.suggestedDue)}</p>
+                      <p className="text-muted-foreground">Ainda sem nota fiscal · vencimento sugerido {dateBr(installment.suggestedDue)}
+                        {installment.waitingFor && <span className="block text-xs">Espera {installment.waitingFor}: faturar agora é adiantar (pede o motivo).</span>}</p>
                     )}
                   </div>
                   <div className="flex gap-1 shrink-0">
                     {!installment.record && active && canBill && (
-                      <Button type="button" size="sm" onClick={() => setBilling(installment)}><Icon name="receipt" className="w-4 h-4 mr-1" /> Registrar NF</Button>
+                      <Button type="button" size="sm" variant={installment.waitingFor ? "outline" : "default"} onClick={() => setBilling(installment)}>
+                        <Icon name={installment.waitingFor ? "fast-forward" : "receipt"} className="w-4 h-4 mr-1" /> {installment.waitingFor ? "Adiantar" : "Faturar"}</Button>
                     )}
                     {installment.record && !installment.record.paid && canUnbill && (
                       <ConfirmDialog title="Desfazer o faturamento desta parcela?" description="A conta a receber desta parcela é cancelada e a parcela volta a ficar sem nota. Use quando a nota foi lançada errada."
@@ -367,11 +389,12 @@ function ContractPage() {
   );
 }
 
-function Stat({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+function Stat({ label, value, highlight, hint }: { label: string; value: string; highlight?: boolean; hint?: string }) {
   return (
     <div className={cn("rounded-lg border px-3 py-2", highlight && "border-amber-400 bg-amber-50 dark:bg-amber-950")}>
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="text-lg font-semibold tabular-nums">{value}</p>
+      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -468,6 +491,9 @@ function RetentionRatesCard({ contract, canEdit, onSaved }: { contract: Contract
       {!editing && (saved.length
         ? <p className="mt-3">{saved.map(([tax, rate]) => `${RETENTION_TAXES.find((t) => t.id === tax)?.name} ${String(rate).replace(".", ",")}%`).join(" · ")}</p>
         : <p className="mt-3 text-muted-foreground">Nenhuma retenção combinada.</p>)}
+      {!editing && saved.length > 0 && contract.retentionRatesFrom && (
+        <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Sugestão: {contract.retentionRatesFrom}. Confirme ao registrar a primeira nota ou em Editar.</p>
+      )}
       {editing && (
         <form className="mt-3 grid gap-2" onSubmit={(event) => { event.preventDefault(); mutate(); }}>
           {RETENTION_TAXES.map((tax) => (

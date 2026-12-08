@@ -76,7 +76,7 @@ function BillingPage() {
         <Button type="button" size="sm" className="h-7 gap-1 px-2" onClick={() => setBilling(row)}><Icon name="receipt" className="w-3.5 h-3.5" /> Registrar NF</Button>
       )}
       {row.stage === "aguardando" && canBill && !isMeasurement(row) && (
-        <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2" onClick={() => setBilling(row)}>Faturar mesmo assim</Button>
+        <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2" onClick={() => setBilling(row)}>Adiantar</Button>
       )}
       {row.stage === "faturada" && canUnbill && (
         <ConfirmDialog title={isMeasurement(row) ? "Desfazer esta medição?" : "Desfazer o faturamento desta parcela?"}
@@ -155,16 +155,16 @@ function BillingPage() {
       </ListCard>
 
       {billing && isWork(billing) && billing.measurementId && (
-        <WorkBillDialog contract={{ id: billing.contractId, number: billing.contractNumber, customer: billing.customer, customerOrder: billing.customerOrder, retentionRates: billing.retentionRates }}
+        <WorkBillDialog contract={{ id: billing.contractId, number: billing.contractNumber, customer: billing.customer, customerOrder: billing.customerOrder, retentionRates: billing.retentionRates, retentionRatesFrom: billing.retentionRatesFrom }}
           measurement={{ id: billing.measurementId, label: billing.description?.split(" ")[0] ?? "BM", lines: (billing.lines ?? []) as WorkLine[], invoiceValue: billing.invoiceValue ?? billing.value, depositValue: billing.depositValue ?? 0, value: billing.value }}
           onClose={() => setBilling(null)} onDone={refresh} />
       )}
       {billing && isMeasurement(billing) && !isWork(billing) && billing.rental && (
-        <MeasurementBillDialog contract={{ id: billing.contractId, number: billing.contractNumber, customer: billing.customer, customerOrder: billing.customerOrder, retentionRates: billing.retentionRates }}
+        <MeasurementBillDialog contract={{ id: billing.contractId, number: billing.contractNumber, customer: billing.customer, customerOrder: billing.customerOrder, retentionRates: billing.retentionRates, retentionRatesFrom: billing.retentionRatesFrom }}
           rental={{ id: billing.rental.id, number: billing.rental.number ?? "" }} lines={billing.lines ?? []} onClose={() => setBilling(null)} onDone={refresh} />
       )}
       {billing && !isMeasurement(billing) && (
-        <BillDialog contract={{ id: billing.contractId, number: billing.contractNumber, customer: billing.customer, customerOrder: billing.customerOrder, retentionRates: billing.retentionRates }} installment={{ ...billing, id: Number(billing.id) }}
+        <BillDialog contract={{ id: billing.contractId, number: billing.contractNumber, customer: billing.customer, customerOrder: billing.customerOrder, retentionRates: billing.retentionRates, retentionRatesFrom: billing.retentionRatesFrom }} installment={{ ...billing, id: Number(billing.id) }}
           onClose={() => setBilling(null)} onDone={refresh} />
       )}
     </>

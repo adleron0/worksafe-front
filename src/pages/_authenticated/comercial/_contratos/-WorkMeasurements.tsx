@@ -13,12 +13,12 @@ import Icon from "@/components/general-components/Icon";
 import Select from "@/components/general-components/Select";
 import { NumField, commercialApi, dateBr, errorMessage, money, todayIso } from "../-shared/commercial";
 import { Contract, PAYMENT_METHOD_OPTIONS, RECORD_STATUS_LABEL, RecordStatusBadge } from "../-shared/contracts";
-import { RetentionFields, RetentionRates, RetentionState, retentionList, retentionState, retentionSum } from "../-shared/retentions";
+import { RetentionFields, RetentionRates, RetentionState, ratesDiffer, retentionList, retentionState, retentionSum } from "../-shared/retentions";
 import {
   ContractPlan, MeasurementPlanDraft, MeasurementPlanEditor, WorkLinesTable, WorkMeasurement, WorkStatusBadge, WorkSummary, defaultPlan, pctBr,
 } from "../-shared/measurement";
 import { WorkReport, WorkReportPaper, printWorkReport } from "../-shared/measurement-report";
-import EmitNfseCallout from "../../financeiro/_notas/-shared/EmitNfseCallout";
+import EmitNfseCallout, { useCanEmitNfse } from "../../financeiro/_notas/-shared/EmitNfseCallout";
 import { contractFiscalKey, UseIssuedInvoice } from "../../financeiro/_notas/-shared/ContractFiscal";
 
 type Done = (contract: Contract) => void;
@@ -291,20 +291,26 @@ function ApproveDialog({ contract, measurement, onClose, onDone }: { contract: C
  * a nota menos a caução; retenções de imposto sobre o valor da nota.
  */
 export function WorkBillDialog({ contract, measurement, onClose, onDone }: {
-  contract: { id: number; number: string; customer: { name: string }; customerOrder?: { number: string | null } | null; retentionRates?: RetentionRates };
+  contract: { id: number; number: string; customer: { name: string }; customerOrder?: { number: string | null } | null; retentionRates?: RetentionRates; retentionRatesFrom?: string | null };
   measurement: Pick<WorkMeasurement, "id" | "label" | "lines" | "invoiceValue" | "depositValue" | "value">; onClose: () => void; onDone: Done;
 }) {
   const [form, setForm] = useState({ invoiceNumber: "", invoiceIssuedAt: todayIso(), dueDate: plusDays(30), paymentMethod: "boleto" });
   const [retentions, setRetentions] = useState<RetentionState>(() => retentionState(measurement.invoiceValue, contract.retentionRates));
+  const differs = ratesDiffer(retentions, contract.retentionRates) || !!contract.retentionRatesFrom;
+  const [saveTouched, setSaveTouched] = useState<boolean | null>(null);
+  const saveRates = saveTouched ?? differs;
   const [error, setError] = useState("");
   const queryClient = useQueryClient();
+  // dois caminhos: emitir a NFS-e pelo sistema (principal) ou registrar a nota emitida fora
+  const canEmit = useCanEmitNfse();
+  const [external, setExternal] = useState(!canEmit);
   const [covering, setCovering] = useState<{ id: number; number: string; issuedAt: string | null } | null>(null);
   const pickCovering = (inv: typeof covering) => {
     setCovering(inv);
     setForm((f) => ({ ...f, invoiceNumber: inv?.number ?? "", invoiceIssuedAt: inv?.issuedAt ? new Date(new Date(inv.issuedAt).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10) : todayIso() }));
   };
   const { mutate, isPending } = useMutation({
-    mutationFn: () => commercialApi.post<Contract>(`contracts/${contract.id}/works/${measurement.id}/bill`, { ...form, retentions: retentionList(retentions), fiscalInvoiceId: covering?.id }),
+    mutationFn: () => commercialApi.post<Contract>(`contracts/${contract.id}/works/${measurement.id}/bill`, { ...form, retentions: retentionList(retentions), fiscalInvoiceId: covering?.id, saveRates }),
     onSuccess: (result) => { queryClient.invalidateQueries({ queryKey: contractFiscalKey(contract.id) }); onDone(result); toast({ title: `${measurement.label} faturado`, description: "A conta a receber já aparece em Financeiro → Contas a Receber.", variant: "success" }); onClose(); },
     onError: (err) => setError(errorMessage(err)),
   });
@@ -314,7 +320,7 @@ export function WorkBillDialog({ contract, measurement, onClose, onDone }: {
         <DialogHeader>
           <DialogTitle>Faturar o {measurement.label}</DialogTitle>
           <DialogDescription>
-            {contract.number} · {contract.customer.name}. Emita a nota fora do sistema no valor medido e registre aqui.
+            {contract.number} · {contract.customer.name} · nota de <b>{money(measurement.invoiceValue)}</b>. Com a nota, o boletim vira conta a receber.
             {contract.customerOrder?.number && <span className="block mt-1">Pedido do cliente para citar na nota: <b className="text-foreground">{contract.customerOrder.number}</b>.</span>}
           </DialogDescription>
         </DialogHeader>
@@ -324,9 +330,10 @@ export function WorkBillDialog({ contract, measurement, onClose, onDone }: {
           if (retentionSum(retentions) >= measurement.value) return setError("As retenções passam do valor a receber");
           setError(""); mutate();
         }}>
-          <EmitNfseCallout origin={{ kind: "measurement", contractId: contract.id, measurementId: measurement.id }} onLeave={onClose} />
-          <UseIssuedInvoice contractId={contract.id} amount={measurement.invoiceValue} value={covering?.id ?? null} onChange={pickCovering} />
+          <EmitNfseCallout origin={{ kind: "measurement", contractId: contract.id, measurementId: measurement.id }} onLeave={onClose} external={external} onExternal={setExternal} />
           <WorkLinesTable lines={measurement.lines} invoiceValue={measurement.invoiceValue} depositValue={measurement.depositValue} value={measurement.value} />
+          {external && <>
+          <UseIssuedInvoice contractId={contract.id} amount={measurement.invoiceValue} value={covering?.id ?? null} onChange={pickCovering} />
           <div className="grid sm:grid-cols-2 gap-3">
             <div><Label htmlFor="workNf">Número da nota <span>*</span></Label>
               <ShadInput id="workNf" className="mt-1" value={form.invoiceNumber} maxLength={60} autoFocus disabled={!!covering} onChange={(e) => setForm((f) => ({ ...f, invoiceNumber: e.target.value }))} /></div>
@@ -337,11 +344,12 @@ export function WorkBillDialog({ contract, measurement, onClose, onDone }: {
             <div><Label>Forma de pagamento</Label>
               <div className="mt-1"><Select name="workMethod" state={form.paymentMethod} modal options={PAYMENT_METHOD_OPTIONS} onChange={(_, value) => setForm((f) => ({ ...f, paymentMethod: String(value) }))} /></div></div>
           </div>
-          <RetentionFields base={measurement.invoiceValue} receivable={measurement.value} state={retentions} onChange={setRetentions} idPrefix="workRet" />
+          <RetentionFields base={measurement.invoiceValue} receivable={measurement.value} state={retentions} onChange={setRetentions} idPrefix="workRet" save={{ checked: saveRates, onChange: setSaveTouched, differs }} />
+          </>}
           {error && <p className="text-red-500 text-sm">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={isPending}>{isPending ? "Faturando..." : "Registrar e criar a conta a receber"}</Button>
+            {external && <Button type="submit" disabled={isPending}>{isPending ? "Faturando..." : "Registrar e criar a conta a receber"}</Button>}
           </DialogFooter>
         </form>
       </DialogContent>

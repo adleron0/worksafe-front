@@ -11,13 +11,21 @@ import Icon from "@/components/general-components/Icon";
 import Select from "@/components/general-components/Select";
 import { commercialApi, dateBr, errorMessage, money, todayIso } from "./commercial";
 import { Checkbox } from "@/components/ui/checkbox";
-import { RetentionFields, RetentionRates, RetentionState, rebase, retentionList, retentionState, retentionSum } from "./retentions";
+import { RetentionFields, RetentionRates, RetentionState, ratesDiffer, rebase, retentionList, retentionState, retentionSum } from "./retentions";
 import { Contract, ContractInstallment, CustomerOrder, PAYMENT_METHOD_OPTIONS, dueRuleText } from "./contracts";
-import EmitNfseCallout from "../../financeiro/_notas/-shared/EmitNfseCallout";
+import EmitNfseCallout, { useCanEmitNfse } from "../../financeiro/_notas/-shared/EmitNfseCallout";
 import { contractFiscalKey, UseIssuedInvoice } from "../../financeiro/_notas/-shared/ContractFiscal";
 
-type BillContract = { id: number; number: string; customer: { name: string }; customerOrder?: CustomerOrder | null; retentionRates?: RetentionRates };
-type BillInstallment = Pick<ContractInstallment, "id" | "number" | "total" | "value" | "suggestedDue" | "dueRule" | "dueDate" | "dueDays" | "work" | "depositValue">;
+type BillContract = { id: number; number: string; customer: { name: string }; customerOrder?: CustomerOrder | null; retentionRates?: RetentionRates; retentionRatesFrom?: string | null };
+type BillInstallment = Pick<ContractInstallment, "id" | "number" | "total" | "value" | "suggestedDue" | "dueRule" | "dueDate" | "dueDays" | "work" | "depositValue" | "waitingFor" | "pendingBefore" | "dueWarning">;
+
+/** Motivos de adiantar uma parcela (faturar antes da condição combinada). */
+export const EARLY_REASONS = [
+  { id: "Pedido do cliente", name: "Pedido do cliente" },
+  { id: "Medição combinada com o cliente", name: "Medição combinada com o cliente" },
+  { id: "Etapa entregue antes do previsto", name: "Etapa entregue antes do previsto" },
+  { id: "outro", name: "Outro motivo" },
+];
 type Covering = { id: number; number: string; issuedAt: string | null } | null;
 const brDateOf = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10) : todayIso());
 const parcelLabel = (inst: Pick<ContractInstallment, "number" | "total">) => (inst.total > 1 ? `parcela ${inst.number}/${inst.total}` : "pagamento único");
@@ -38,8 +46,20 @@ export function BillDialog({ contract, installment, others = [], onClose, onDone
   const base = Math.round(chosen.reduce((sum, i) => sum + i.value, 0) * 100) / 100;
   const deposit = Math.round(chosen.reduce((sum, i) => sum + (i.depositValue ?? 0), 0) * 100) / 100;
   const [retentions, setRetentions] = useState<RetentionState>(() => retentionState(installment.value, contract.retentionRates));
+  // "guardar para o contrato": marcada sozinha enquanto as taxas diferem das guardadas (até a pessoa mexer)
+  const differs = ratesDiffer(retentions, contract.retentionRates) || !!contract.retentionRatesFrom;
+  const [saveTouched, setSaveTouched] = useState<boolean | null>(null);
+  const saveRates = saveTouched ?? differs;
   const [error, setError] = useState("");
   const queryClient = useQueryClient();
+  // dois caminhos: emitir a NFS-e pelo sistema (principal) ou registrar a nota emitida fora
+  const canEmit = useCanEmitNfse();
+  const [external, setExternal] = useState(!canEmit);
+  // adiantar: a parcela ainda espera a condição combinada (conclusão, % da obra) → motivo obrigatório
+  const early = chosen.filter((i) => i.waitingFor);
+  const [earlyReason, setEarlyReason] = useState("");
+  const [earlyOther, setEarlyOther] = useState("");
+  const reasonText = earlyReason === "outro" ? earlyOther.trim() : earlyReason;
   // nota do contrato já emitida, escolhida em vez de digitar o número
   const [covering, setCovering] = useState<Covering>(null);
   const pickCovering = (inv: Covering) => { setCovering(inv); setForm((f) => ({ ...f, invoiceNumber: inv?.number ?? "", invoiceIssuedAt: inv ? brDateOf(inv.issuedAt) : todayIso() })); };
@@ -52,12 +72,15 @@ export function BillDialog({ contract, installment, others = [], onClose, onDone
   const { mutate, isPending } = useMutation({
     mutationFn: () => commercialApi.post<Contract>(`contracts/${contract.id}/installments/bill`, {
       ...form, installmentIds: chosen.map((i) => i.id), dueDates: Object.fromEntries(chosen.map((i) => [i.id, dues[i.id]])), retentions: retentionList(retentions),
-      fiscalInvoiceId: covering?.id,
+      fiscalInvoiceId: covering?.id, saveRates,
+      ...(early.length ? { force: true, earlyReason: reasonText } : {}),
     }),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: contractFiscalKey(contract.id) });
       onDone(result);
       toast({ title: chosen.length > 1 ? `${chosen.length} contas a receber criadas` : "Conta a receber criada", description: "Já aparece em Financeiro → Contas a Receber.", variant: "success" });
+      // última parcela faturada com a OS concluída: sugere concluir o contrato (não conclui sozinho)
+      if (result?.closingHint) toast({ title: "Tudo faturado. Concluir o contrato?", description: `Todas as parcelas de ${contract.number} têm nota e a obra terminou. Conclua o contrato na página dele quando quiser.` });
       onClose();
     },
     onError: (err) => setError(errorMessage(err)),
@@ -67,22 +90,43 @@ export function BillDialog({ contract, installment, others = [], onClose, onDone
     if (!form.invoiceNumber.trim()) return setError("Informe o número da nota fiscal");
     if (!form.invoiceIssuedAt || chosen.some((i) => !dues[i.id])) return setError("Informe a data da nota e o vencimento");
     if (retentionSum(retentions) >= base) return setError("As retenções passam do valor da nota");
+    if (early.length && reasonText.length < 3) return setError("Diga por que esta parcela está sendo adiantada");
     setError(""); mutate();
   };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Registrar nota fiscal — {chosen.length > 1 ? `${chosen.length} parcelas` : parcelLabel(installment)}</DialogTitle>
+          <DialogTitle>{early.length ? "Adiantar o faturamento" : "Faturar"} — {chosen.length > 1 ? `${chosen.length} parcelas` : parcelLabel(installment)}</DialogTitle>
           <DialogDescription>
-            {contract.number} · {contract.customer.name} · <b>{money(base)}</b>. A nota é emitida fora do sistema; aqui você registra o número e {chosen.length > 1 ? "cada parcela vira uma conta a receber" : "a parcela vira conta a receber"}.
+            {contract.number} · {contract.customer.name} · <b>{money(base)}</b>. Com a nota, {chosen.length > 1 ? "cada parcela vira uma conta a receber" : "a parcela vira conta a receber"}.
             {contract.customerOrder?.number
               ? <span className="block mt-1">Pedido do cliente para citar na nota: <b className="text-foreground">{contract.customerOrder.number}</b>.</span>
               : <span className="block mt-1">Esta venda está sem o número do pedido do cliente.</span>}
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={submit}>
-          <EmitNfseCallout origin={{ kind: "installments", contractId: contract.id, installmentIds: chosen.map((i) => i.id) }} onLeave={onClose} />
+          {early.length > 0 && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950 px-3 py-2 grid gap-2 text-[13px] text-amber-900 dark:text-amber-100">
+              <p><Icon name="fast-forward" className="w-4 h-4 inline mr-1 -mt-0.5" />
+                <b>Faturamento adiantado.</b> {early.map((i) => `A ${parcelLabel(i)} ainda espera ${i.waitingFor}`).join("; ")}. A parcela fica marcada como adiantada, com o motivo.</p>
+              <div className="grid sm:grid-cols-2 gap-2">
+                <div><Label className="text-xs">Motivo <span>*</span></Label>
+                  <div className="mt-1"><Select name="earlyReason" state={earlyReason} modal placeholder="Escolha o motivo" options={EARLY_REASONS} onChange={(_, value) => setEarlyReason(String(value ?? ""))} /></div></div>
+                {earlyReason === "outro" && (
+                  <div><Label htmlFor="earlyOther" className="text-xs">Qual? <span>*</span></Label>
+                    <ShadInput id="earlyOther" className="mt-1 bg-background" maxLength={200} value={earlyOther} onChange={(event) => setEarlyOther(event.target.value)} /></div>
+                )}
+              </div>
+            </div>
+          )}
+          {chosen.map((i) => i.pendingBefore).filter(Boolean).slice(0, 1).map((text) => (
+            <p key={text} className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-[13px] text-amber-900 dark:text-amber-100">
+              <Icon name="triangle-alert" className="w-4 h-4 inline mr-1 -mt-0.5" />{text}
+            </p>
+          ))}
+          <EmitNfseCallout origin={{ kind: "installments", contractId: contract.id, installmentIds: chosen.map((i) => i.id) }} onLeave={onClose} external={external} onExternal={setExternal} />
+          {external && <>
           <UseIssuedInvoice contractId={contract.id} amount={base} value={covering?.id ?? null} onChange={pickCovering} />
           <div className="grid sm:grid-cols-3 gap-3">
             <div><Label htmlFor="billNumber">Número da nota <span>*</span></Label>
@@ -117,12 +161,17 @@ export function BillDialog({ contract, installment, others = [], onClose, onDone
           {deposit > 0 && (
             <p className="text-xs text-muted-foreground -mt-2">Caução contratual: <b className="text-foreground tabular-nums">{money(deposit)}</b> desta nota fica retida na conta da caução do contrato (paga no fim da obra).</p>
           )}
+          {chosen.map((i) => i.dueWarning).filter(Boolean).slice(0, 1).map((text) => (
+            <p key={text} className="text-xs text-amber-700 dark:text-amber-400 -mt-2">{text}</p>
+          ))}
           {others.length > 0 && <p className="text-xs text-muted-foreground -mt-2">Marque as outras parcelas que vão na mesma nota (NF global). Cada uma continua com o seu vencimento.</p>}
-          <RetentionFields base={base} deposit={deposit} state={retentions} onChange={setRetentions} idPrefix="billRet" />
+          <RetentionFields base={base} deposit={deposit} state={retentions} onChange={setRetentions} idPrefix="billRet"
+            save={{ checked: saveRates, onChange: setSaveTouched, differs }} />
+          </>}
           {error && <p className="text-red-500 text-sm">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={isPending}>{isPending ? "Registrando..." : chosen.length > 1 ? "Registrar e criar as contas a receber" : "Registrar e criar a conta a receber"}</Button>
+            {external && <Button type="submit" disabled={isPending}>{isPending ? "Registrando..." : chosen.length > 1 ? "Registrar e criar as contas a receber" : "Registrar e criar a conta a receber"}</Button>}
           </DialogFooter>
         </form>
       </DialogContent>
@@ -241,12 +290,17 @@ export function MeasurementBillDialog({ contract, rental, lines, onClose, onDone
   const total = Math.round(lines.reduce((sum, line) => sum + line.value, 0) * 100) / 100;
   const [form, setForm] = useState({ invoiceNumber: "", invoiceIssuedAt: todayIso(), dueDate: plusDays(7), paymentMethod: "boleto" });
   const [retentions, setRetentions] = useState<RetentionState>(() => retentionState(total, contract.retentionRates));
+  const differs = ratesDiffer(retentions, contract.retentionRates) || !!contract.retentionRatesFrom;
+  const [saveTouched, setSaveTouched] = useState<boolean | null>(null);
+  const saveRates = saveTouched ?? differs;
   const [error, setError] = useState("");
   const queryClient = useQueryClient();
+  const canEmit = useCanEmitNfse();
+  const [external, setExternal] = useState(!canEmit);
   const [covering, setCovering] = useState<Covering>(null);
   const pickCovering = (inv: Covering) => { setCovering(inv); setForm((f) => ({ ...f, invoiceNumber: inv?.number ?? "", invoiceIssuedAt: inv ? brDateOf(inv.issuedAt) : todayIso() })); };
   const { mutate, isPending } = useMutation({
-    mutationFn: () => commercialApi.post<Contract & { billed: { number: string; value: number } }>(`contracts/${contract.id}/measurements`, { rentalId: rental.id, ...form, retentions: retentionList(retentions), fiscalInvoiceId: covering?.id }),
+    mutationFn: () => commercialApi.post<Contract & { billed: { number: string; value: number } }>(`contracts/${contract.id}/measurements`, { rentalId: rental.id, ...form, retentions: retentionList(retentions), fiscalInvoiceId: covering?.id, saveRates }),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: contractFiscalKey(contract.id) });
       onDone(result);
@@ -267,12 +321,13 @@ export function MeasurementBillDialog({ contract, rental, lines, onClose, onDone
         <DialogHeader>
           <DialogTitle>Faturar a medição — {rental.number}</DialogTitle>
           <DialogDescription>
-            {contract.number} · {contract.customer.name}. A nota é emitida fora do sistema; aqui você registra o número e a medição vira conta a receber.
+            {contract.number} · {contract.customer.name}. Com a nota, a medição vira conta a receber.
             {contract.customerOrder?.number && <span className="block mt-1">Pedido do cliente para citar na nota: <b className="text-foreground">{contract.customerOrder.number}</b>.</span>}
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={submit}>
-          {total > 0 && <EmitNfseCallout origin={{ kind: "rental", contractId: contract.id, rentalId: rental.id }} onLeave={onClose} />}
+          {total > 0 && <EmitNfseCallout origin={{ kind: "rental", contractId: contract.id, rentalId: rental.id }} onLeave={onClose} external={external} onExternal={setExternal} />}
+          {(external || total <= 0) && <>
           {total > 0 && <UseIssuedInvoice contractId={contract.id} amount={total} value={covering?.id ?? null} onChange={pickCovering} />}
           <ul className="rounded border divide-y text-sm">
             {lines.map((line, index) => (
@@ -283,7 +338,7 @@ export function MeasurementBillDialog({ contract, rental, lines, onClose, onDone
             ))}
             <li className="px-3 py-1.5 flex items-center justify-between gap-3 font-semibold"><span>Total da medição</span><span className="tabular-nums">{money(total)}</span></li>
           </ul>
-          {total > 0 && <RetentionFields base={total} state={retentions} onChange={setRetentions} idPrefix="measRet" />}
+          {total > 0 && <RetentionFields base={total} state={retentions} onChange={setRetentions} idPrefix="measRet" save={{ checked: saveRates, onChange: setSaveTouched, differs }} />}
           {total > 0 && (
             <div className="grid sm:grid-cols-2 gap-3">
               <div><Label htmlFor="measurementNumber">Número da nota <span>*</span></Label>
@@ -299,10 +354,11 @@ export function MeasurementBillDialog({ contract, rental, lines, onClose, onDone
 
             </div>
           )}
+          </>}
           {error && <p className="text-red-500 text-sm">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={isPending}>{isPending ? "Faturando..." : total > 0 ? "Registrar e criar a conta a receber" : "Registrar a medição"}</Button>
+            {(external || total <= 0) && <Button type="submit" disabled={isPending}>{isPending ? "Faturando..." : total > 0 ? "Registrar e criar a conta a receber" : "Registrar a medição"}</Button>}
           </DialogFooter>
         </form>
       </DialogContent>

@@ -23,6 +23,7 @@ import { DOCS_ABILITY, EmployeeDocuments } from "../-shared/documents";
 import { EmployeeAllocation } from "../-shared/allocation";
 import { EmployeePpeTab } from "../../suprimentos/-shared/ppe";
 import { useBotContext } from "@/pages/_authenticated/bots/-shared/bot-chat";
+import { PROFESSIONALS_KEY, ProfessionalDialog, useProfessionalAccess } from "../-shared/professionals";
 
 export const Route = createFileRoute("/_authenticated/rh/_funcionarios/funcionarios_/$employeeId")({
   component: EmployeePage,
@@ -52,6 +53,8 @@ function EmployeePage() {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(isNew ? draftOf() : null);
   const [adding, setAdding] = useState(false);
+  const [newRole, setNewRole] = useState(false);
+  const { canCreate: canCreateRole } = useProfessionalAccess();
   const [error, setError] = useState("");
 
   const { data: employee, isLoading, error: loadError } = useQuery({
@@ -206,7 +209,18 @@ function EmployeePage() {
               <div>
                 <Label>Funções que exerce</Label>
                 <Select name="roles" multiple options={professionals} state={draft.roles} disabled={!editable} onChange={(_, value) => setRoles(Array.isArray(value) ? value.map(String) : value ? [String(value)] : [])} placeholder="Escolha uma ou mais" />
-                {!professionals.length && <p className="text-xs text-muted-foreground mt-1">Nenhuma função cadastrada. Cadastre os profissionais em Comercial → Base de cálculo.</p>}
+                {!professionals.length && <p className="text-xs text-muted-foreground mt-1">Nenhuma função cadastrada ainda.</p>}
+                {editable && canCreateRole && (
+                  <Button type="button" variant="link" size="sm" className="h-auto px-0 mt-1" onClick={() => setNewRole(true)}><Icon name="plus" className="w-3.5 h-3.5 mr-1" /> Nova função</Button>
+                )}
+                {newRole && (
+                  <ProfessionalDialog onClose={() => setNewRole(false)} onSaved={async (saved) => {
+                    // a função nova já entra nas opções e fica marcada para esta pessoa
+                    await queryClient.invalidateQueries({ queryKey: [EMPLOYEE_OPTIONS_KEY] });
+                    queryClient.invalidateQueries({ queryKey: [PROFESSIONALS_KEY] });
+                    if (saved.id) setRoles([...draft.roles, String(saved.id)]);
+                  }} />
+                )}
               </div>
               <div>
                 <Label>Função principal</Label>

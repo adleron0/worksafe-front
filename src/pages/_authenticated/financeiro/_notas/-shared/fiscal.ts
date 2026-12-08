@@ -123,6 +123,8 @@ export interface OriginDraft {
   origin: InvoiceOrigin;
   originLabel: string;
   originArea?: OriginArea | null;
+  /** cidade onde o serviço foi prestado: a do local da OS ou, sem ela, a do cliente */
+  place?: { city: string; uf: string; ibge: string; source: "os" | "cliente" } | null;
 }
 
 export interface InvoiceList {

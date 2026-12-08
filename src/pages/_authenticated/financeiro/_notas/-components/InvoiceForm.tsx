@@ -119,6 +119,8 @@ function stateFromDraft(draft: OriginDraft): State {
     order: draft.order ?? "",
     createReceivable: false,
     dueDate: "",
+    // local da prestação: a cidade da obra que a origem sugeriu (sem ela, a sede)
+    ...(draft.place ? { otherPlace: true, placeCity: draft.place.city, placeUf: draft.place.uf } : {}),
   };
 }
 
@@ -350,6 +352,13 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
   useEffect(() => { if (testing && !external && state.createReceivable) set("createReceivable", false); }, [testing, external, state.createReceivable]);
   const service = (allServices ?? []).find((s) => String(s.id) === state.serviceCodeId);
   const emitter = entities.find((e) => e.id === emitterId);
+  // a cidade sugerida pela origem é a da sede do CNPJ: não é "outra cidade"
+  const placeChecked = useRef(false);
+  useEffect(() => {
+    if (placeChecked.current || !draft?.place || !emitter?.cityName) return;
+    placeChecked.current = true;
+    if (fold(emitter.cityName) === fold(draft.place.city) && (emitter.uf ?? "").toUpperCase() === draft.place.uf) setState((prev) => ({ ...prev, otherPlace: false }));
+  }, [draft, emitter]);
   const lockedEmitter = !!invoice?.dpsNumber && invoice.status !== "rascunho" && invoice.status !== "rejeitada";
   const area: OriginArea | null = origin?.area ?? (service?.rental ? "locacao" : null);
   const stepOk = [
@@ -612,6 +621,11 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
             <div className="grid grid-cols-3 gap-4">
               <div className="col-span-2"><Label>Cidade da prestação</Label><Input name="placeCity" value={state.placeCity} onValueChange={(_, v) => set("placeCity", String(v))} className="mt-1" /></div>
               <div><Label>UF</Label><Select name="placeUf" options={UFS as never[]} state={state.placeUf} onChange={(_, v) => set("placeUf", pick(v))} placeholder="UF" modal /></div>
+              {draft?.place && fold(state.placeCity) === fold(draft.place.city) && (
+                <p className="col-span-3 text-[11px] text-muted-foreground -mt-2">{draft.place.source === "os"
+                  ? "Cidade do local da OS (onde o serviço foi prestado)."
+                  : "Veio do cadastro do cliente (a OS não tem cidade no local). Confira se o serviço foi prestado aqui."}</p>
+              )}
             </div>
           )}
         </FormSection>

@@ -44,7 +44,7 @@ function More({ children, lines }: { children: React.ReactNode; lines: Array<str
 export function receivableColumns(today?: string, sort?: { order?: string; onSort: (order: string) => void }): DataColumn<IFinancialRecord>[] {
   return [
     {
-      id: "customer", header: "Cliente/Aluno", mobile: "title", className: "min-w-[220px]",
+      id: "customer", header: "Cliente/Aluno", mobile: "title", className: "w-full max-w-0",
       cell: (item) => {
         const who = person(item);
         const billing = item.customer?.contacts?.find((c) => c.defaultFinancial);
@@ -52,7 +52,7 @@ export function receivableColumns(today?: string, sort?: { order?: string; onSor
         const plan = [item.chartAccount && `${item.chartAccount.code} ${item.chartAccount.name}`, item.costCenter?.name].filter(Boolean).join(" · ");
         const second = (who && item.description) || contact || plan;
         return (
-          <div className="min-w-0 max-w-[20rem]">
+          <div className="min-w-0">
             <p className="truncate">
               <span className="font-medium">{who || item.description || "Sem cliente"}</span>
               <span className="text-xs text-muted-foreground"> #{item.id}</span>
@@ -88,7 +88,7 @@ export function receivableColumns(today?: string, sort?: { order?: string; onSor
     },
     {
       id: "dates", mobile: "meta", className: "whitespace-nowrap",
-      header: sort ? <><SortButton label="Vencimento" field="dueDate" order={sort.order} onSort={sort.onSort} /> · <SortButton label="Recebimento" field="paidAt" order={sort.order} onSort={sort.onSort} /></> : "Vencimento",
+      header: sort ? <span className="inline-flex flex-col items-start"><SortButton label="Vencimento" field="dueDate" order={sort.order} onSort={sort.onSort} /><SortButton label="Recebimento" field="paidAt" order={sort.order} onSort={sort.onSort} /></span> : "Vencimento",
       cell: (item) => (
         <div>
           <p className="tabular-nums">{formatDate(item.dueDate)}</p>

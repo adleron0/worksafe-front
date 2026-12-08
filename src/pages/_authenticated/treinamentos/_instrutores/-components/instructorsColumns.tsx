@@ -8,7 +8,7 @@ import { IEntity } from "../-interfaces/entity.interface";
 
 export const instructorsColumns: DataColumn<IEntity>[] = [
   {
-    id: "name", header: "Instrutor", className: "min-w-[240px]",
+    id: "name", header: "Instrutor", className: "w-[38%] max-w-0",
     cell: (item) => (
       <More lines={[item.cpf && formatCPF(item.cpf), item.email, item.phone && formatPHONE(item.phone)]}>
         <NameCell name={item.name} image={item.imageUrl} square
@@ -17,13 +17,13 @@ export const instructorsColumns: DataColumn<IEntity>[] = [
     ),
   },
   {
-    id: "curriculum", header: "Currículo", className: "min-w-[200px]",
+    id: "curriculum", header: "Currículo", className: "w-[32%] max-w-0",
     cell: (item) => {
       const items = item.curriculum?.split("#").filter(Boolean) ?? [];
       if (!items.length) return <span className="text-muted-foreground">—</span>;
       return (
         <More lines={items.length > 2 ? items : []}>
-          <span className="flex items-center gap-1 max-w-[18rem] overflow-hidden">
+          <span className="flex items-center gap-1 min-w-0 overflow-hidden">
             {items.slice(0, 2).map((curriculo, index) => <TagBadge key={`curriculo-${index}`} className="max-w-[9rem]">{curriculo}</TagBadge>)}
             {items.length > 2 && <span className={muted}>+{items.length - 2}</span>}
           </span>
@@ -32,9 +32,9 @@ export const instructorsColumns: DataColumn<IEntity>[] = [
     },
   },
   {
-    id: "formation", header: "Formação", className: "min-w-[180px]",
+    id: "formation", header: "Formação", className: "w-[30%] max-w-0",
     cell: (item) => (
-      <div className="min-w-0 max-w-[16rem]">
+      <div className="min-w-0">
         <More lines={item.formation && item.formation.length > 40 ? [item.formation] : []}><p className="truncate">{item.formation || "—"}</p></More>
         {item.formationCode && <p className={`${muted} truncate`}>{item.formationCode}</p>}
       </div>

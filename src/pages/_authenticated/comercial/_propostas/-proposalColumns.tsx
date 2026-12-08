@@ -14,7 +14,7 @@ const createdAt = (value: string) => {
 /** Colunas da visão Lista das propostas. */
 export const proposalColumns: DataColumn<ProposalRow>[] = [
   {
-    id: "number", header: "Número", className: "w-40",
+    id: "number", header: "Número", className: "w-36",
     cell: (row) => (
       <div className="flex flex-col items-start gap-0.5">
         <span className="font-semibold tabular-nums">{row.number}</span>
@@ -24,26 +24,27 @@ export const proposalColumns: DataColumn<ProposalRow>[] = [
     ),
   },
   {
-    id: "customer", header: "Cliente e título",
+    // fica com o espaço que sobrar e corta com "…"
+    id: "customer", header: "Cliente e título", className: "w-full max-w-0",
     cell: (row) => (
-      <div className="min-w-0 max-w-[26rem]">
+      <div className="min-w-0">
         <p className="font-medium truncate">{row.customer.name}</p>
         <p className="text-xs text-muted-foreground truncate">{row.title}{row.seller ? ` · vendedor ${row.seller}` : ""}</p>
       </div>
     ),
   },
-  { id: "followUp", header: "Retorno", className: "w-44", cell: (row) => <FollowUpChip followUp={row.followUp} /> },
+  { id: "followUp", header: "Retorno", className: "w-40", cell: (row) => <FollowUpChip followUp={row.followUp} /> },
   {
-    id: "createdAt", header: "Criada", className: "w-36",
+    id: "createdAt", header: "Criada", className: "w-32",
     cell: (row) => (
       <div className="text-xs text-muted-foreground">
         <p className="tabular-nums">{createdAt(row.createdAt)}</p>
-        {row.createdBy && <p className="truncate max-w-[9rem]">por {row.createdBy}</p>}
+        {row.createdBy && <p className="truncate max-w-[8rem]">por {row.createdBy}</p>}
       </div>
     ),
   },
   {
-    id: "status", header: "Situação", className: "w-40",
+    id: "status", header: "Situação", className: "w-36",
     cell: (row) => (
       <div className="flex flex-wrap items-center gap-1">
         <StatusBadge status={row.status} expired={row.expired} />
@@ -51,6 +52,14 @@ export const proposalColumns: DataColumn<ProposalRow>[] = [
       </div>
     ),
   },
-  { id: "validUntil", header: "Validade", className: "w-28 text-muted-foreground tabular-nums", cell: (row) => dateBr(row.validUntil) },
-  { id: "total", header: "Total", align: "right", className: "w-36 font-semibold tabular-nums", cell: (row) => money(row.total) },
+  // a validade mora embaixo do total, para a tabela caber sem rolar
+  {
+    id: "total", header: "Total", align: "right", className: "w-36 tabular-nums",
+    cell: (row) => (
+      <div className="whitespace-nowrap">
+        <p className="font-semibold">{money(row.total)}</p>
+        {row.validUntil && <p className="text-xs text-muted-foreground">vale até {dateBr(row.validUntil)}</p>}
+      </div>
+    ),
+  },
 ];

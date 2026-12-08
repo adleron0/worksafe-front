@@ -12,10 +12,10 @@ const muted = "text-xs text-muted-foreground";
 export function siteProductsColumns(): DataColumn<IEntity>[] {
   return [
     {
-      id: "name", header: "Produto", className: "min-w-[240px]",
+      id: "name", header: "Produto", className: "w-[38%] max-w-0",
       cell: (item) => (
-        <div className="flex items-center gap-2.5 min-w-0 max-w-[22rem]">
-          <Avatar className="h-8 w-8 border rounded-md">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Avatar className="h-8 w-8 shrink-0 border rounded-md">
             <AvatarImage src={item.imageUrl || undefined} alt={item.name} className="object-cover" />
             <AvatarFallback className="rounded-md text-xs">{item.name[0]}</AvatarFallback>
           </Avatar>
@@ -32,15 +32,15 @@ export function siteProductsColumns(): DataColumn<IEntity>[] {
       ),
     },
     {
-      id: "features", header: "Características",
+      id: "features", header: "Características", className: "w-[32%] max-w-0",
       cell: (item) => <FeaturesCell features={item.features} />,
     },
     {
-      id: "description", header: "Descrição",
+      id: "description", header: "Descrição", className: "w-[30%] max-w-0",
       cell: (item) => item.description ? (
         <div className="flex items-start gap-1 min-w-0">
           <InfoHint label="Ver descrição inteira" lines={[item.description]} className="mt-0.5" />
-          <p className="truncate max-w-[16rem] text-muted-foreground">{item.description}</p>
+          <p className="truncate text-muted-foreground">{item.description}</p>
         </div>
       ) : <span className="text-muted-foreground">-</span>,
     },

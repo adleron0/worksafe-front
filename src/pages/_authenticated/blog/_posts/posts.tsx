@@ -152,7 +152,7 @@ function List() {
           columns={columns}
           getRowId={(item) => item.id ?? item.slug}
           ariaLabel={entity.pluralName}
-          minWidth={960}
+          minWidth={760}
           order={order}
           onSort={handleSort}
           loading={isLoading || isFetching}

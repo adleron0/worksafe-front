@@ -18,20 +18,20 @@ export const Route = createFileRoute("/_authenticated/rh/_documentos/tipos-de-do
 });
 
 const columnsOf = (folders: DocTypes["folders"]): DataColumn<DocType>[] => [
-  { id: "name", header: "Tipo", className: "min-w-[200px]", cell: (type) => <p className="font-medium truncate max-w-[18rem]">{type.name}</p> },
+  { id: "name", header: "Tipo", className: "w-[30%] max-w-0", cell: (type) => <p className="font-medium truncate">{type.name}</p> },
   {
     id: "folder", header: "Pasta",
     cell: (type) => <span className="inline-flex items-center gap-1.5 text-muted-foreground whitespace-nowrap"><Icon name="folder" className="w-3.5 h-3.5" /> {folders.find((folder) => folder.id === type.folder)?.name ?? type.folder}</span>,
   },
   {
-    id: "validity", header: "Validade",
-    cell: (type) => <span className="text-muted-foreground whitespace-nowrap">{type.expires ? `Vence${type.validityMonths ? ` em ${type.validityMonths} ${type.validityMonths === 1 ? "mês" : "meses"}` : ""} · aviso ${type.warnDays} dias antes` : "Não vence"}</span>,
+    id: "validity", header: "Validade", className: "w-[30%] max-w-0",
+    cell: (type) => <span className="text-muted-foreground">{type.expires ? `Vence${type.validityMonths ? ` em ${type.validityMonths} ${type.validityMonths === 1 ? "mês" : "meses"}` : ""} · aviso ${type.warnDays} dias antes` : "Não vence"}</span>,
   },
   {
-    id: "rules", header: "Regras",
+    id: "rules", header: "Regras", className: "w-[40%] max-w-0",
     cell: (type) => (type.required || type.inIntegration
       ? (
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {type.required && <TagBadge icon="asterisk">{type.requiredProfessionalIds.length ? `Obrigatório para ${type.requiredProfessionalIds.length} ${type.requiredProfessionalIds.length === 1 ? "função" : "funções"}` : "Obrigatório para todos"}</TagBadge>}
           {type.inIntegration && <TagBadge icon="log-in">Entra na integração</TagBadge>}
         </div>

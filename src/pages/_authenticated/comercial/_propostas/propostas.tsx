@@ -250,7 +250,7 @@ function ProposalsPage() {
 
       {!kanban && (
         <ListCard>
-          <DataTable rows={data?.rows} columns={proposalColumns} getRowId={(row) => row.id} ariaLabel="Propostas" minWidth={1000}
+          <DataTable rows={data?.rows} columns={proposalColumns} getRowId={(row) => row.id} ariaLabel="Propostas" minWidth={860}
             loading={isLoading || isFetching} error={error ? errorMessage(error) : null} onRetry={() => refetch()}
             onRowClick={(row) => open(row.id)}
             rowClassName={(row) => (row.inactiveAt ? "opacity-60" : undefined)}

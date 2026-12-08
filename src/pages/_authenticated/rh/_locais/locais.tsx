@@ -63,7 +63,7 @@ function CompanyPlaces({ canWrite }: { canWrite: boolean }) {
       <div className="grid gap-4 xl:grid-cols-2 items-start">
         <ListCard>
           {canWrite && <ListToolbar><Button onClick={openNew}><Icon name="plus" className="w-4 h-4" /> Novo local</Button></ListToolbar>}
-          <DataTable rows={data?.rows} columns={placeColumns} getRowId={(place) => place.id} ariaLabel="Locais da empresa" minWidth={480} skeletonRows={4}
+          <DataTable rows={data?.rows} columns={placeColumns} getRowId={(place) => place.id} ariaLabel="Locais da empresa" minWidth={400} skeletonRows={4}
             loading={isLoading} error={error ? errorMessage(error) : null}
             onRowClick={canWrite ? editRow : undefined}
             actions={canWrite ? (place) => <PlaceRowActions place={place} onEdit={() => editRow(place)} onInactivate={() => inactivate(place.id)} /> : undefined}
@@ -139,7 +139,7 @@ function CustomerPlaces({ canWrite }: { canWrite: boolean }) {
             </ConfirmDialog>
           )}
           <div className="max-h-[32rem] overflow-y-auto">
-            <DataTable rows={data?.rows} columns={customerPointColumns} getRowId={(customer) => customer.id} ariaLabel="Pontos dos clientes" minWidth={480} skeletonRows={4}
+            <DataTable rows={data?.rows} columns={customerPointColumns} getRowId={(customer) => customer.id} ariaLabel="Pontos dos clientes" minWidth={400} skeletonRows={4}
               loading={isLoading} error={error ? errorMessage(error) : null}
               actions={canWrite ? (customer) => (
                 <CustomerPointRowActions customer={customer} locating={locating && locatingId === customer.id} onLocate={() => locate(customer.id)} onPick={() => setPicking(customer)} />

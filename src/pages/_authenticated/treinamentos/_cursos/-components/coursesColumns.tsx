@@ -8,7 +8,7 @@ import { IEntity } from "../-interfaces/entity.interface";
 
 export const coursesColumns: DataColumn<IEntity>[] = [
   {
-    id: "name", header: "Curso", className: "min-w-[240px]",
+    id: "name", header: "Curso", className: "w-[45%] max-w-0",
     cell: (item) => {
       const flags = item.flags?.split("#").filter(Boolean) ?? [];
       return (
@@ -39,9 +39,9 @@ export const coursesColumns: DataColumn<IEntity>[] = [
     },
   },
   {
-    id: "description", header: "Descrição", className: "min-w-[260px]",
+    id: "description", header: "Descrição", className: "w-[55%] max-w-0",
     cell: (item) => item.description
-      ? <More lines={item.description.length > 70 ? [item.description] : []}><p className="text-muted-foreground truncate max-w-[28rem]">{item.description}</p></More>
+      ? <More lines={item.description.length > 70 ? [item.description] : []}><p className="text-muted-foreground truncate">{item.description}</p></More>
       : <span className="text-muted-foreground">—</span>,
   },
   {

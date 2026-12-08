@@ -10,14 +10,14 @@ const empty = <span className="text-muted-foreground">—</span>;
 
 export const customerColumns: DataColumn<IEntity>[] = [
   {
-    id: "customer", header: "Cliente", className: "min-w-[260px]",
+    id: "customer", header: "Cliente", className: "w-[45%] max-w-0",
     cell: (item) => (
       <div className="flex items-center gap-2.5 min-w-0">
         <Avatar className="size-8 rounded-md border bg-white">
           <AvatarImage src={item.imageUrl || undefined} alt={item.name} className="object-contain" />
           <AvatarFallback className="rounded-md text-xs font-medium">{item.name?.[0]}</AvatarFallback>
         </Avatar>
-        <div className="min-w-0 max-w-[20rem]">
+        <div className="min-w-0">
           <p className="truncate font-medium">{item.name}</p>
           {item.cnpj && <p className={`${muted} truncate tabular-nums`}>{formatDocumento(item.cnpj)}</p>}
         </div>
@@ -25,10 +25,10 @@ export const customerColumns: DataColumn<IEntity>[] = [
     ),
   },
   {
-    id: "address", header: "Endereço",
+    id: "address", header: "Endereço", className: "w-[20%] max-w-0",
     cell: (item) => (item.city?.name || item.state?.name
       ? (
-        <div className="min-w-0 max-w-[12rem]">
+        <div className="min-w-0">
           <p className="truncate">{item.city?.name || item.state?.name}</p>
           {item.city?.name && item.state?.name && <p className={`${muted} truncate`}>{item.state.name}</p>}
         </div>
@@ -36,10 +36,10 @@ export const customerColumns: DataColumn<IEntity>[] = [
       : empty),
   },
   {
-    id: "contacts", header: "Contatos", className: "min-w-[200px]",
+    id: "contacts", header: "Contatos", className: "w-[35%] max-w-0",
     cell: (item) => (item.phone || item.email
       ? (
-        <div className="min-w-0 max-w-[16rem]">
+        <div className="min-w-0">
           <p className="truncate tabular-nums">{item.phone ? formatPHONE(item.phone) : item.email}</p>
           {item.phone && item.email && <p className={`${muted} truncate`}>{item.email}</p>}
         </div>

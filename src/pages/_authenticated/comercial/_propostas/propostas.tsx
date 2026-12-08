@@ -15,12 +15,13 @@ import ListFooter from "@/components/general-components/ListFooter";
 import DataTable, { EmptyState } from "@/components/general-components/DataTable";
 import Select from "@/components/general-components/Select";
 import { EntityFilter } from "@/components/general-components/EntitySelect";
-import SummaryCards, { SummaryCard } from "@/components/general-components/SummaryCards";
+import StatusChips from "@/components/general-components/StatusChips";
 import { COMMERCIAL_ABILITY, commercialApi, errorMessage, money } from "../-shared/commercial";
 import { dueLabel } from "../-shared/activities";
 import { ProposalPanelSheet } from "../-shared/proposal-panel";
 import { downloadProposalPdf } from "../-shared/pdf";
 import DecisionDialog from "./-DecisionDialog";
+import ProposalSummary, { NEGOTIATION } from "./-ProposalSummary";
 import ProposalRowActions, { ProposalRowAction, ProposalRowHandlers } from "./-ProposalRowActions";
 import { proposalColumns } from "./-proposalColumns";
 import {
@@ -45,7 +46,6 @@ const STATUS_COLOR: Record<string, string> = {
 const COLUMNS: KanbanColumn[] = STATUS_OPTIONS.map(({ id, name }) => ({ id, name, value: id, color: STATUS_COLOR[id] }));
 /** Filtro de situação da lista: uma situação ou "Em negociação" (enviadas + visualizadas). */
 type StatusFilter = "" | ProposalStatus | "negociacao";
-const NEGOTIATION: ProposalStatus[] = ["enviada", "visualizada"];
 type View = "lista" | "kanban";
 const VIEW_KEY = "worksafe.comercial.propostas.view";
 const KANBAN_LIMIT = 100;
@@ -149,10 +149,13 @@ function ProposalsPage() {
   };
   const summary = data?.summary ?? {};
   const allCount = Object.entries(summary).reduce((sum, [key, value]) => sum + (key === "substituida" ? 0 : value?.count ?? 0), 0);
-  const negotiation = NEGOTIATION.reduce((acc, id) => ({ count: acc.count + (summary[id]?.count ?? 0), total: acc.total + (summary[id]?.total ?? 0) }), { count: 0, total: 0 });
-  const cards: SummaryCard[] = [
-    { view: "negociacao", label: "Em negociação", bucket: negotiation, tone: "text-primary", hint: "enviadas e visualizadas" },
-    ...STATUS_OPTIONS.map(({ id, name }) => ({ view: id, label: name, bucket: { count: summary[id]?.count ?? 0, total: summary[id]?.total ?? 0 }, color: STATUS_COLOR[id] })),
+  const negotiationCount = NEGOTIATION.reduce((acc, id) => acc + (summary[id]?.count ?? 0), 0);
+  const labels: Record<string, string> = Object.fromEntries(STATUS_OPTIONS.map(({ id, name }) => [id, name]));
+  // chips da lista: as mesmas situações dos blocos do topo, com a contagem (o resumo não depende da situação escolhida)
+  const chips = [
+    { value: "todas", label: "Todas", color: "hsl(var(--primary))", count: allCount },
+    { value: "negociacao", label: "Em negociação", color: "hsl(var(--primary))", count: negotiationCount },
+    ...STATUS_OPTIONS.map(({ id, name }) => ({ value: id, label: name, color: STATUS_COLOR[id], count: summary[id]?.count ?? 0 })),
   ];
   // clicar no cartão já marcado volta para todas as situações
   const pickStatus = (next: string) => { setStatus(next === status ? "" : (next as StatusFilter)); setPage(0); };
@@ -173,20 +176,9 @@ function ProposalsPage() {
           {canCreate && <Button onClick={() => navigate({ to: "/comercial/propostas/nova" })}><Icon name="plus" className="w-4 h-4 mr-1" /> Nova proposta</Button>}
         </>} />
 
-      <section aria-labelledby="proposals-summary-title" className="mt-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 min-h-7">
-          <h2 id="proposals-summary-title" className="text-sm font-semibold">
-            Situações <span className="font-normal text-muted-foreground">· {allCount} {allCount === 1 ? "proposta" : "propostas"}{archived ? " (com arquivadas)" : ""}</span>
-          </h2>
-          {!kanban && status && (
-            <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => pickStatus(status)}>
-              <Icon name="x" className="w-3 h-3" /> Mostrar todas as situações
-            </Button>
-          )}
-        </div>
-        <SummaryCards cards={cards} active={kanban ? undefined : status} onPick={kanban ? undefined : pickStatus} noun={["proposta", "propostas"]}
-          ariaLabel="Resumo por situação" columns="grid-cols-2 md:grid-cols-4 2xl:grid-cols-8" className="mt-2 mb-0" />
-        {kanban && <p className="mt-2 text-xs text-muted-foreground">No kanban cada situação é uma coluna. Para filtrar pelos cartões, use a visão em lista.</p>}
+      <section aria-label="Resumo das propostas" className="mt-5">
+        <ProposalSummary summary={summary} labels={labels} colors={STATUS_COLOR}
+          active={kanban ? undefined : status} onPick={kanban ? undefined : pickStatus} />
       </section>
 
       <div role="search" aria-label="Filtros" className="flex flex-col lg:flex-row lg:items-center gap-3 my-4 p-3 rounded-card border bg-card bg-muted/30">
@@ -216,6 +208,10 @@ function ProposalsPage() {
 
       {kanban && !error && (
         <div className="p-2">
+          <p className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Icon name="columns-3" className="w-3.5 h-3.5 shrink-0" />
+            Cada situação é uma coluna do quadro. Para esconder alguma, use o botão “Colunas”.
+          </p>
           <KanbanView drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.comercial.propostas.kanban.hidden"
             emptyMessage={search || kind || entityId ? "Nenhuma proposta com esses filtros." : "Nenhuma proposta ainda. Crie a primeira em \"Nova proposta\"."}
             onStatusChange={() => {
@@ -250,7 +246,9 @@ function ProposalsPage() {
 
       {!kanban && (
         <ListCard>
-          <DataTable rows={data?.rows} columns={proposalColumns} getRowId={(row) => row.id} ariaLabel="Propostas" minWidth={1000}
+          <StatusChips ariaLabel="Situação" options={chips} value={status || "todas"}
+            onChange={(next) => { setStatus(next === "todas" ? "" : (next as StatusFilter)); setPage(0); }} />
+          <DataTable rows={data?.rows} columns={proposalColumns} getRowId={(row) => row.id} ariaLabel="Propostas" minWidth={860}
             loading={isLoading || isFetching} error={error ? errorMessage(error) : null} onRetry={() => refetch()}
             onRowClick={(row) => open(row.id)}
             rowClassName={(row) => (row.inactiveAt ? "opacity-60" : undefined)}

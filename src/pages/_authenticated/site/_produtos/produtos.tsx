@@ -140,7 +140,7 @@ function List() {
           columns={columns}
           getRowId={(item) => item.id ?? item.name}
           ariaLabel={entity.pluralName}
-          minWidth={1040}
+          minWidth={760}
           loading={isLoading || isFetching}
           error={isError ? error?.response?.data?.message || "erro desconhecido" : null}
           onRetry={() => refetch()}

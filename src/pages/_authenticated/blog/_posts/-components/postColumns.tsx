@@ -28,9 +28,9 @@ const muted = "text-xs text-muted-foreground";
 export function postColumns(): DataColumn<IPost>[] {
   return [
     {
-      id: "title", header: "Post", sortField: "title", className: "min-w-[280px]",
+      id: "title", header: "Post", sortField: "title", className: "w-[55%] max-w-0",
       cell: (item) => (
-        <div className="flex items-center gap-3 min-w-0 max-w-[26rem]">
+        <div className="flex items-center gap-3 min-w-0">
           {item.coverImage ? (
             <img src={item.coverImage} alt="" className="h-9 w-14 shrink-0 object-cover rounded-md border" />
           ) : (
@@ -39,7 +39,10 @@ export function postColumns(): DataColumn<IPost>[] {
             </div>
           )}
           <div className="min-w-0">
-            <p className="font-medium truncate">{item.title}</p>
+            <p className="font-medium truncate">
+              {item.featured && <Icon name="star" className="w-3.5 h-3.5 inline mr-1 -mt-0.5 text-yellow-500 fill-yellow-500" aria-label="Destaque" />}
+              {item.title}
+            </p>
             {item.tags && item.tags.length > 0 ? (
               <div className="flex items-center gap-1 min-w-0">
                 <InfoHint label="Ver tags" lines={[`Tags: ${item.tags.map((t) => t.tag.name).join(", ")}`]} />
@@ -53,10 +56,10 @@ export function postColumns(): DataColumn<IPost>[] {
       ),
     },
     {
-      id: "author", header: "Autor", className: "whitespace-nowrap",
+      id: "author", header: "Autor", className: "w-[25%] max-w-0",
       cell: (item) => (
-        <div className="flex items-center gap-2 min-w-0 max-w-[12rem]">
-          <Avatar className="h-6 w-6 border rounded-full">
+        <div className="flex items-center gap-2 min-w-0">
+          <Avatar className="h-6 w-6 shrink-0 border rounded-full">
             <AvatarImage src={item.author?.imageUrl || undefined} alt={item.author?.name} />
             <AvatarFallback className="rounded-full uppercase text-[10px]">{item.author?.name?.[0] || "?"}</AvatarFallback>
           </Avatar>
@@ -65,20 +68,14 @@ export function postColumns(): DataColumn<IPost>[] {
       ),
     },
     {
-      id: "category", header: "Categoria", className: "whitespace-nowrap",
+      id: "category", header: "Categoria", className: "w-[20%] max-w-0",
       cell: (item) => item.category
-        ? <span className="truncate">{item.category.name}</span>
+        ? <p className="truncate">{item.category.name}</p>
         : <span className="text-muted-foreground">Sem categoria</span>,
     },
     {
       id: "publishedAt", header: "Publicação", sortField: "publishedAt", className: "whitespace-nowrap",
       cell: (item) => <span className={`tabular-nums ${item.publishedAt ? "" : "text-muted-foreground"}`}>{formatPostDate(item.publishedAt)}</span>,
-    },
-    {
-      id: "featured", header: "Destaque", align: "center",
-      cell: (item) => item.featured
-        ? <Icon name="star" className="w-4 h-4 inline text-yellow-500 fill-yellow-500" />
-        : <Icon name="star" className="w-4 h-4 inline text-muted-foreground/50" />,
     },
     {
       id: "viewCount", header: "Views", sortField: "viewCount", align: "right", className: "whitespace-nowrap",

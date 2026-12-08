@@ -29,6 +29,12 @@ interface ConfirmDialogProps {
    * a pessoa desliza para confirmar (ex.: "Deslize para fechar o RDO").
    */
   slideLabel?: string;
+  /** Textos dos botões (padrão: "Continuar" e "Cancelar"). */
+  confirmLabel?: string;
+  cancelLabel?: string;
+  /** Terceira saída, entre cancelar e confirmar (ex.: "Sair sem salvar"). Também fecha o diálogo. */
+  secondaryLabel?: string;
+  onSecondary?: () => void;
 }
 
 const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -41,6 +47,10 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   open,
   onOpenChange,
   slideLabel,
+  confirmLabel,
+  cancelLabel,
+  secondaryLabel,
+  onSecondary,
 }) => {
   const [inner, setInner] = useState(false);
   const controlled = open !== undefined;
@@ -76,12 +86,15 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         {slideLabel ? (
           <div className="grid gap-3">
             <SlideConfirm label={slideLabel} onConfirm={handleConfirm} />
-            <AlertDialogCancel className="w-full sm:w-fit sm:justify-self-end">Cancelar</AlertDialogCancel>
+            <AlertDialogCancel className="w-full sm:w-fit sm:justify-self-end">{cancelLabel ?? "Cancelar"}</AlertDialogCancel>
           </div>
         ) : (
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirm}>Continuar</AlertDialogAction>
+            <AlertDialogCancel>{cancelLabel ?? "Cancelar"}</AlertDialogCancel>
+            {secondaryLabel && onSecondary && (
+              <Button variant="outline" onClick={() => { onSecondary(); setIsOpen(false); }}>{secondaryLabel}</Button>
+            )}
+            <AlertDialogAction onClick={handleConfirm}>{confirmLabel ?? "Continuar"}</AlertDialogAction>
           </AlertDialogFooter>
         )}
       </AlertDialogContent>

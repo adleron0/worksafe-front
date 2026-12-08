@@ -67,12 +67,12 @@ function AllocationPage() {
     bars: [
       ...(data?.spans ?? []).filter((span) => span.employeeId === employee.id && span.start).map((span) => ({
         id: `os${span.orderId}`, start: span.start as string, end: span.end ?? (span.start as string), label: `${span.number}${span.customer ? ` · ${span.customer}` : ""}`, color: spanColor(span), part: PART[span.shift ?? "integral"],
-        hint: `${span.number} · ${span.title} · ${spanText(span.start, span.end)} · ${PART_LABEL[span.shift ?? "integral"]}`, onClick: () => openOrder(span.orderId),
+        hint: [span.number, span.title, spanText(span.start, span.end), PART_LABEL[span.shift ?? "integral"]].filter(Boolean).join(" · "), onClick: span.hidden ? undefined : () => openOrder(span.orderId),
       })),
       // turmas em que a pessoa dá aula ou é aluna: vêm do cadastro de turmas, pelo CPF
       ...(data?.classes ?? []).filter((item) => item.employeeId === employee.id).map((item) => ({
         id: `c${item.classId}${item.role}`, start: item.start, end: item.end, label: `${CLASS_LABEL[item.role]}: ${item.className}`, color: CLASS_COLOR[item.role], part: PART[item.shift],
-        hint: `${CLASS_LABEL[item.role]} · ${item.className} · ${spanText(item.start, item.end)}`, onClick: () => navigate({ to: "/treinamentos/turmas/$turmaId", params: { turmaId: String(item.classId) } }),
+        hint: `${CLASS_LABEL[item.role]} · ${item.className} · ${spanText(item.start, item.end)}`, onClick: item.hidden ? undefined : () => navigate({ to: "/treinamentos/turmas/$turmaId", params: { turmaId: String(item.classId) } }),
       })),
       // atividades fora de OS: aula, treinamento, atividade no CT...
       ...(data?.activities ?? []).filter((item) => item.employeeId === employee.id).map((item) => ({

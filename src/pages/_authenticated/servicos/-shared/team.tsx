@@ -23,7 +23,7 @@ const shiftsClash = (a: Shift, b: Shift) => a === "integral" || b === "integral"
 export interface TeamDocIssue { typeId: number; typeName: string; kind: "vencido" | "faltando" | "vence_antes" | "a_vencer"; expiryDate: string | null }
 export interface TeamOption {
   id: number; name: string; userId: number | null; roles: Array<{ id: number; name: string; isPrimary: boolean }>;
-  busy: Array<{ orderId: number; number: string; title: string; start: string | null; end: string | null; shift?: Shift }>;
+  busy: Array<{ orderId: number; number: string; title: string; start: string | null; end: string | null; shift?: Shift; hidden?: boolean }>;
   activities?: Array<{ activityId: number; typeName: string; start: string; end: string; shift: Shift }>;
   unavailable: Array<{ label: string; start: string; end: string | null }>;
   documents: TeamDocIssue[]; free: boolean;
@@ -191,7 +191,7 @@ export function TeamEditor({ orderId, team, onChange, editable, from, to, users,
 }
 
 /** A lista para escalar: busca, função e "só quem está livre"; marca-se quantos quiser de uma vez. */
-export function TeamPicker({ options, taken, onClose, onPick }: { options: TeamOptions; taken: Set<number>; onClose: () => void; onPick: (chosen: TeamOption[]) => void }) {
+export function TeamPicker({ options, taken, onClose, onPick, shift = "integral" }: { options: TeamOptions; taken: Set<number>; onClose: () => void; onPick: (chosen: TeamOption[]) => void; shift?: Shift }) {
   const [search, setSearch] = useState("");
   const [roleId, setRoleId] = useState("");
   const [onlyFree, setOnlyFree] = useState(false);
@@ -213,7 +213,7 @@ export function TeamPicker({ options, taken, onClose, onPick }: { options: TeamO
         </div>
         <div className="flex items-center gap-2">
           <Checkbox id="teamOnlyFree" checked={onlyFree} onCheckedChange={(checked) => setOnlyFree(checked === true)} />
-          <Label htmlFor="teamOnlyFree" className="font-normal">Só quem está livre no período</Label>
+          <Label htmlFor="teamOnlyFree" className="font-normal">{shift === "integral" ? "Só quem está livre no período" : `Só quem está livre no período (${SHIFT_LABEL[shift]})`}</Label>
         </div>
         <div className="max-h-[50vh] overflow-y-auto rounded-md border">
           {!rows.length && <p className="p-4 text-sm text-muted-foreground">{options.employees.length ? "Ninguém com esses filtros." : "Nenhum funcionário cadastrado. Cadastre em RH → Funcionários."}</p>}
@@ -227,7 +227,7 @@ export function TeamPicker({ options, taken, onClose, onPick }: { options: TeamO
                   <span className="block text-sm font-medium">{option.name}</span>
                   <span className="block text-xs text-muted-foreground">{option.roles.map((role) => role.name).join(", ") || "Sem função"}</span>
                 </span>
-                <span className="w-56 shrink-0"><Warnings option={option} /></span>
+                <span className="w-56 shrink-0"><Warnings option={option} shift={shift} /></span>
               </button>
             );
           })}

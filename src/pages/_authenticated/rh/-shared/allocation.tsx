@@ -11,6 +11,8 @@ export interface AllocationSpan {
   employeeId: number; orderId: number; number: string; title: string; status: string; role: string; start: string | null; end: string | null; customer: string | null; location: string | null;
   /** Parte do dia em que a pessoa está nesta obra. */
   shift?: "integral" | "manha" | "tarde" | "noite";
+  /** Obra de um CNPJ do grupo que o usuário não vê: só ocupa, sem abrir. */
+  hidden?: boolean;
 }
 /** Atividade fora de OS de uma pessoa (aula, treinamento, atividade no CT...). */
 export interface AllocationActivity {
@@ -20,6 +22,8 @@ export interface AllocationActivity {
 export interface AllocationClass {
   employeeId: number; classId: number; className: string; courseName: string | null; role: "instrutor" | "aluno"; location: string | null; start: string; end: string;
   shift: "integral" | "manha" | "tarde" | "noite";
+  /** Turma de um CNPJ do grupo que o usuário não vê: só ocupa, sem abrir. */
+  hidden?: boolean;
 }
 export const CLASS_COLOR = { instrutor: "#7c3aed", aluno: "#0891b2" } as const;
 export const CLASS_LABEL = { instrutor: "Aula", aluno: "Treinamento" } as const;
@@ -71,9 +75,9 @@ export function EmployeeAllocation({ employeeId }: { employeeId: number }) {
         rows={[{
           id: employee.id, title: employee.name, subtitle: employee.primaryRole ?? undefined,
           bars: [
-            ...data.spans.filter((span) => span.start).map((span) => ({ id: `os${span.orderId}`, start: span.start as string, end: span.end ?? (span.start as string), label: span.number, color: spanColor(span), part: PART[span.shift ?? "integral"], hint: `${span.number} · ${span.title}`, onClick: () => open(span.orderId) })),
+            ...data.spans.filter((span) => span.start).map((span) => ({ id: `os${span.orderId}`, start: span.start as string, end: span.end ?? (span.start as string), label: span.number, color: spanColor(span), part: PART[span.shift ?? "integral"], hint: [span.number, span.title].filter(Boolean).join(" · "), onClick: span.hidden ? undefined : () => open(span.orderId) })),
             ...(data.activities ?? []).map((item) => ({ id: `a${item.activityId}`, start: item.start, end: item.end, label: item.typeName, color: item.color, part: PART[item.shift], hint: [item.typeName, item.location].filter(Boolean).join(" · ") })),
-            ...(data.classes ?? []).map((item) => ({ id: `c${item.classId}${item.role}`, start: item.start, end: item.end, label: `${CLASS_LABEL[item.role]}: ${item.className}`, color: CLASS_COLOR[item.role], part: PART[item.shift], hint: `${CLASS_LABEL[item.role]} · ${item.className}`, onClick: () => openClass(item.classId) })),
+            ...(data.classes ?? []).map((item) => ({ id: `c${item.classId}${item.role}`, start: item.start, end: item.end, label: `${CLASS_LABEL[item.role]}: ${item.className}`, color: CLASS_COLOR[item.role], part: PART[item.shift], hint: `${CLASS_LABEL[item.role]} · ${item.className}`, onClick: item.hidden ? undefined : () => openClass(item.classId) })),
           ],
           bands: data.unavailable.map((item, index) => ({ id: index, start: item.start, end: item.end, label: item.label })),
           marks: data.worked.map((row) => ({ date: row.date, hint: `Trabalhou ${row.hours} h` })),
@@ -83,7 +87,7 @@ export function EmployeeAllocation({ employeeId }: { employeeId: number }) {
         <section className="rounded-lg border">
           <h2 className="border-b px-4 py-3 font-semibold">Turmas neste período</h2>
           {data.classes.map((item) => (
-            <button key={`${item.classId}${item.role}`} type="button" onClick={() => openClass(item.classId)} className="flex w-full flex-col gap-1 border-b px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40 lg:flex-row lg:items-center lg:gap-0">
+            <button key={`${item.classId}${item.role}`} type="button" disabled={item.hidden} onClick={() => openClass(item.classId)} className="flex w-full flex-col gap-1 border-b px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40 lg:flex-row lg:items-center lg:gap-0">
               <span className="flex min-w-0 flex-1 items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: CLASS_COLOR[item.role] }} /> <span className="font-medium">{item.className}</span> <span className="truncate text-muted-foreground">{[item.courseName, item.location].filter(Boolean).join(" · ")}</span></span>
               <span className="lg:w-56 text-muted-foreground">{spanText(item.start, item.end)}</span>
               <span className="lg:w-44 text-muted-foreground">{item.role === "instrutor" ? "dando aula" : "como aluno"}</span>
@@ -108,7 +112,7 @@ export function EmployeeAllocation({ employeeId }: { employeeId: number }) {
         <h2 className="border-b px-4 py-3 font-semibold">Obras neste período</h2>
         {!spans.length && !data.undated.length && <p className="p-6 text-sm text-muted-foreground">Não foi escalado em nenhuma obra de {dateBr(data.from)} a {dateBr(data.to)}.</p>}
         {[...spans, ...data.undated].map((span) => (
-          <button key={span.orderId} type="button" onClick={() => open(span.orderId)} className="flex w-full flex-col gap-1 border-b px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40 lg:flex-row lg:items-center lg:gap-0">
+          <button key={span.orderId} type="button" disabled={span.hidden} onClick={() => open(span.orderId)} className="flex w-full flex-col gap-1 border-b px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40 lg:flex-row lg:items-center lg:gap-0">
             <span className="flex min-w-0 flex-1 items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: orderColor(span.orderId) }} /> <span className="font-medium tabular-nums">{span.number}</span> <span className="truncate text-muted-foreground">{[span.customer, span.title].filter(Boolean).join(" · ")}</span></span>
             <span className="lg:w-44 text-muted-foreground">{span.role || "—"}</span>
             <span className="lg:w-56 text-muted-foreground">{spanText(span.start, span.end)}</span>

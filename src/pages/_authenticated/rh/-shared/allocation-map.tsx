@@ -22,7 +22,12 @@ interface MapSite { key: string; kind: "local" | "obra" | "cliente"; placeKind: 
 interface MapBrief { id: number; name: string; primaryRole: string | null; roles: Array<{ id: number; name: string }> }
 interface AllocationMap {
   today: string; date: string; sites: MapSite[]; customers: Array<{ id: number; name: string; latitude: number; longitude: number }>;
-  free: MapBrief[]; unavailable: Array<MapBrief & { label: string }>; noPoint: MapGroup[]; roles: Array<{ id: number; name: string }>;
+  free: MapBrief[];
+  /** Ocupados só em parte do dia (manhã numa obra, por exemplo): as partes em que estão livres. */
+  partlyFree?: Array<MapBrief & { shifts: string[] }>;
+  unavailable: Array<MapBrief & { label: string }>; noPoint: MapGroup[]; roles: Array<{ id: number; name: string }>;
+  /** Feriado ou recesso no dia escolhido. */
+  holidays?: Array<{ date: string; name: string; kind: string }>;
 }
 
 const SITE_COLOR = { obra: "#2563eb", cliente: "#0891b2" } as const;
@@ -49,6 +54,7 @@ export function AllocationMapView() {
   }).filter((site) => site.kind === "local" || site.people > 0), [data, roleName]);
   const inRole = <T extends MapBrief>(list: T[]) => list.filter((item) => !roleId || item.roles.some((role) => String(role.id) === roleId));
   const free = inRole(data?.free ?? []);
+  const partly = inRole(data?.partlyFree ?? []);
   const away = inRole(data?.unavailable ?? []);
   const current = sites.find((site) => site.key === selected) ?? null;
 
@@ -94,6 +100,11 @@ export function AllocationMapView() {
 
       {error && <p className="p-4 text-destructive font-medium">Erro: {errorMessage(error)}</p>}
       {isLoading && <Skeleton className="h-[32rem] w-full" />}
+      {data && !!data.holidays?.length && (
+        <p className="mb-3 flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          <Icon name="calendar-x" className="h-4 w-4 shrink-0" /> {dateBr(data.date)}: {data.holidays.map((day) => day.name).join(" · ")}
+        </p>
+      )}
       {data && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="grid gap-2">
@@ -134,6 +145,7 @@ export function AllocationMapView() {
             </section>
 
             <PeopleList title={`Livres (${free.length})`} empty="Ninguém livre neste dia." tone="text-green-700 dark:text-green-400" people={free.map((item) => ({ id: item.id, name: item.name, detail: item.primaryRole }))} onOpen={openEmployee} />
+            {partly.length > 0 && <PeopleList title={`Livres em parte do dia (${partly.length})`} empty="" tone="text-green-700 dark:text-green-400" people={partly.map((item) => ({ id: item.id, name: item.name, detail: [item.primaryRole, `livre: ${item.shifts.join(", ").toLowerCase()}`].filter(Boolean).join(" · ") }))} onOpen={openEmployee} />}
             {away.length > 0 && <PeopleList title={`Indisponíveis (${away.length})`} empty="" people={away.map((item) => ({ id: item.id, name: item.name, detail: item.label }))} onOpen={openEmployee} />}
             {data.noPoint.length > 0 && (
               <section className="rounded-lg border">

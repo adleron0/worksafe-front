@@ -21,7 +21,7 @@ const TAX_GUIDE_OPTIONS = [
   { id: "irpj", name: "IRPJ" }, { id: "csll", name: "CSLL" }, { id: "pis", name: "PIS" }, { id: "cofins", name: "COFINS" },
 ];
 import { CHART_KEY, formatMoney, useChartAccounts, useCostCenters } from "../-shared/financial";
-import { PAYABLES_KEY, PAYABLES_SUMMARY_KEY, Payable, useSuppliers } from "../-shared/payables";
+import { PAYABLES_KEY, PAYABLES_SUMMARY_KEY, Payable, useEmployeePayees, useSuppliers } from "../-shared/payables";
 import { paymentMethodOptions, toDateInput } from "../_receber/-components/options";
 import { ORDERS_ABILITY, OrderList, ordersApi } from "../../servicos/-shared/orders";
 
@@ -56,6 +56,7 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
 
   const [state, setState] = useState({
     supplierId: formData?.supplierId ? String(formData.supplierId) : "",
+    employeeId: formData?.employeeId ? String(formData.employeeId) : "",
     description: formData?.description ?? "",
     value: Number(formData?.value ?? 0),
     dueDate: duplicate ? "" : toDateInput(formData?.dueDate),
@@ -82,6 +83,7 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
     setState((prev) => ({ ...prev, [name]: Array.isArray(value) ? value[0] ?? "" : value ?? "" }));
 
   const { data: suppliers, isLoading: loadingSuppliers } = useSuppliers();
+  const { data: employees } = useEmployeePayees();
   const { data: accounts } = useChartAccounts();
   const { data: costCenters } = useCostCenters();
   const seesOrders = can(`view_${ORDERS_ABILITY}`);
@@ -114,7 +116,7 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
       showLoader("Salvando conta a pagar...");
       // "" limpa o campo na API (o FormData não envia null)
       const base: Record<string, unknown> = {
-        supplierId: state.supplierId, description: state.description.trim(), value: state.value, dueDate: state.dueDate,
+        supplierId: state.supplierId, employeeId: state.employeeId, description: state.description.trim(), value: state.value, dueDate: state.dueDate,
         paymentMethod: state.paymentMethod, documentNumber: state.documentNumber.trim(), serviceOrderId: state.serviceOrderId,
         chartAccountId: state.chartAccountId, costCenterId: state.costCenterId, observations: state.observations.trim(), taxKind: state.taxKind,
         // vazio = automático (o banco usa o CNPJ da origem ou o padrão)
@@ -132,7 +134,7 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
       if (inGroup && state.scope !== "esta") {
         // descrição, fornecedor e classificação valem para as outras parcelas; vencimento e anexos ficam só nesta
         await api.put(`financial/payables/group/${formData!.groupKey}`, {
-          scope: state.scope, fromId: formData!.id, description: base.description, supplierId: base.supplierId || null, paymentMethod: base.paymentMethod || null,
+          scope: state.scope, fromId: formData!.id, description: base.description, supplierId: base.supplierId || null, employeeId: base.employeeId || null, paymentMethod: base.paymentMethod || null,
           chartAccountId: base.chartAccountId || null, costCenterId: base.costCenterId || null, serviceOrderId: base.serviceOrderId || null, value: base.value,
         });
       }
@@ -161,6 +163,7 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
   const hint = (name: string) => errors[name] && <p className="text-red-500 text-sm mt-1">{errors[name]}</p>;
 
   const supplierName = (suppliers?.rows ?? []).find((sup: { id: number; name: string }) => String(sup.id) === state.supplierId)?.name;
+  const employeeName = (employees ?? []).find((emp) => String(emp.id) === state.employeeId)?.name;
   const modeName = MODES.find((m) => m.id === state.mode)?.name;
   const submitLabel = isEdit ? "Salvar alterações" : recurring ? "Criar despesa fixa" : several ? "Lançar parcelas" : "Lançar conta";
 
@@ -178,7 +181,7 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
             </SummaryRow>
           )}
           <SummaryRow label={several || recurring ? "1º vencimento" : "Vencimento"}>{state.dueDate ? state.dueDate.split("-").reverse().join("/") : "—"}</SummaryRow>
-          <SummaryRow label="Fornecedor">{supplierName ?? "Sem fornecedor"}</SummaryRow>
+          <SummaryRow label={employeeName && !supplierName ? "Funcionário" : "Fornecedor"}>{supplierName ?? employeeName ?? "Sem fornecedor"}</SummaryRow>
           {!isEdit && <SummaryRow label="Lançamento">{modeName}</SummaryRow>}
           {isEdit && <SummaryRow label="Situação">{paid ? "Paga" : formData?.inactiveAt ? "Excluída" : "Em aberto"}</SummaryRow>}
         </section>
@@ -228,6 +231,13 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
                 <p className="text-xs text-muted-foreground mt-1">Nenhum fornecedor cadastrado. Cadastre em Financeiro → Fornecedores.</p>
               )}
             </div>
+            {!recurring && !!employees?.length && (
+              <div>
+                <Label htmlFor="employeeId">Funcionário</Label>
+                <Select name="employeeId" options={employees as never[]} state={state.employeeId} onChange={set}
+                  placeholder="Salário, adiantamento, reembolso..." clearable modal />
+              </div>
+            )}
             <div>
               <Label htmlFor="documentNumber">Nº da nota ou documento</Label>
               <Input id="documentNumber" name="documentNumber" value={state.documentNumber} maxLength={60} onValueChange={set} className="mt-1" />

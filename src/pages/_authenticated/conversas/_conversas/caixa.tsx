@@ -440,7 +440,8 @@ function ChatPane({ id, wide, onBack, panel, onPanel }: { id: number; wide: bool
         </div>
       </div>
 
-      {data && <Composer conv={data} />}
+      {/* um compositor por conversa: o rascunho de uma nunca vai para outra */}
+      {data && <Composer key={data.id} conv={data} />}
       {handing && data && <HandToBotDialog conv={data} onClose={() => setHanding(false)} />}
       <ConfirmDialog open={hiding} onOpenChange={setHiding} title={`Ocultar ${name || "este contato"} do sistema?`}
         description="Para conversas pessoais. As mensagens dele são apagadas do sistema e as próximas não são gravadas. No celular nada muda. Dá para mostrar de novo em Números → Configurar, mas o que foi apagado não volta."
@@ -562,7 +563,11 @@ function Composer({ conv }: { conv: ConversationDetail }) {
   const { can } = useVerify();
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"reply" | "note">("reply");
-  const [text, setText] = useState("");
+  // cada aba tem o seu rascunho: o que foi escrito como nota nunca sai para o cliente ao trocar de aba
+  const [drafts, setDrafts] = useState<{ reply: string; note: string }>({ reply: "", note: "" });
+  const text = drafts[mode];
+  const setText = (value: string | ((current: string) => string), which: "reply" | "note" = mode) =>
+    setDrafts((current) => ({ ...current, [which]: typeof value === "function" ? value(current[which]) : value }));
   /** o texto da caixa veio de uma sugestão do bot (para medir o aproveitamento) */
   const [fromSuggestion, setFromSuggestion] = useState<number | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -590,19 +595,20 @@ function Composer({ conv }: { conv: ConversationDetail }) {
   // a caixa nunca fica travada: o texto sai na hora e dá para continuar digitando
   const keepFocus = () => { area.current?.focus(); setTimeout(() => area.current?.focus(), 0); };
   const done = () => { setFile(null); setRecording(false); queryClient.invalidateQueries({ queryKey: [CHAT_KEY] }); keepFocus(); };
-  const failed = (err: unknown, retry: { kind: "text" | "file"; ptt?: boolean; file?: File; body?: string }) => {
-    // não deu: o texto volta para a caixa (se a pessoa não começou outro)
-    if (retry.body) setText((current) => (current.trim() ? current : retry.body!));
+  const failed = (err: unknown, retry: { kind: "text" | "file"; ptt?: boolean; file?: File; body?: string; note?: boolean }) => {
+    // não deu: o texto volta para a caixa de onde saiu (se a pessoa não começou outro)
+    if (retry.body) setText((current) => (current.trim() ? current : retry.body!), retry.note ? "note" : "reply");
     const res = (err as { response?: { status?: number; data?: { code?: string } } }).response;
     if (res?.status === 409 && res.data?.code === "confirm_new") return setConfirmNew(retry);
-    toast({ title: isNote ? "Não foi possível salvar a nota" : "Não foi possível enviar", description: errorMessage(err), variant: "destructive" });
+    toast({ title: retry.note ? "Não foi possível salvar a nota" : "Não foi possível enviar", description: errorMessage(err), variant: "destructive" });
   };
   const send = useMutation({
-    mutationFn: ({ body, confirmed, suggestionId }: { body: string; confirmed?: boolean; suggestionId?: number | null }) => isNote
+    // `note` vai junto do pedido: o destino é decidido na hora do Enter, não depois
+    mutationFn: ({ body, note, confirmed, suggestionId }: { body: string; note?: boolean; confirmed?: boolean; suggestionId?: number | null }) => note
       ? chatApi.post(`conversations/${conv.id}/notes`, { text: body })
       : chatApi.post(`conversations/${conv.id}/messages`, { text: body, confirmedNew: confirmed, ...(suggestionId ? { suggestionId } : {}) }),
     onSuccess: done,
-    onError: (err, vars) => failed(err, { kind: "text", body: vars.body }),
+    onError: (err, vars) => failed(err, { kind: "text", body: vars.body, note: vars.note }),
   });
   const upload = useMutation({
     mutationFn: ({ upload, caption, ptt, confirmed }: { upload: File; caption: string; ptt?: boolean; confirmed?: boolean }) => {
@@ -613,7 +619,7 @@ function Composer({ conv }: { conv: ConversationDetail }) {
       if (confirmed) form.append("confirmedNew", "true");
       return chatApi.post(`conversations/${conv.id}/media`, form);
     },
-    onSuccess: () => { setText(""); done(); },
+    onSuccess: () => { setText("", "reply"); done(); },
     onError: (err, vars) => failed(err, { kind: "file", ptt: vars.ptt, file: vars.upload }),
   });
   const busy = send.isPending || upload.isPending;
@@ -631,7 +637,7 @@ function Composer({ conv }: { conv: ConversationDetail }) {
     if (!body || (!isNote && blocked)) return;
     setText("");
     keepFocus();
-    send.mutate({ body, suggestionId: isNote ? null : fromSuggestion });
+    send.mutate({ body, note: isNote, suggestionId: isNote ? null : fromSuggestion });
     setFromSuggestion(null);
   };
   const placeholder = isNote ? "Nota interna: só a equipe vê" : file ? "Legenda (opcional)" : `Mensagem para ${contactName(conv.contact)}`;
@@ -762,7 +768,7 @@ function Composer({ conv }: { conv: ConversationDetail }) {
           const retry = confirmNew;
           setConfirmNew(null);
           if (retry?.kind === "file" && retry.file) upload.mutate({ upload: retry.file, caption: retry.ptt ? "" : text.trim(), ptt: retry.ptt, confirmed: true });
-          else if (retry?.body) { setText((current) => (current.trim() === retry.body ? "" : current)); send.mutate({ body: retry.body, confirmed: true }); }
+          else if (retry?.body) { setText((current) => (current.trim() === retry.body ? "" : current), "reply"); send.mutate({ body: retry.body, confirmed: true }); }
         }} />
     </footer>
   );

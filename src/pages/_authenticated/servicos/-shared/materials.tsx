@@ -99,8 +99,8 @@ export function OrderMaterials({ orderId, orderNumber, locked }: { orderId: numb
 
         {(purchases.data || stock.data) && (
           <div className="mt-3 grid gap-2 sm:grid-cols-3 text-sm">
-            {purchases.data && <div className="rounded-md border p-2.5"><p className="text-xs text-muted-foreground">Compras comprometidas</p><p className="font-semibold tabular-nums">{money(purchases.data.committed)}</p></div>}
-            {purchases.data && <div className={cn("rounded-md border p-2.5", waiting > 0 && "border-amber-400")}><p className="text-xs text-muted-foreground">Esperando aprovação</p><p className="font-semibold tabular-nums">{waiting} pedido{waiting === 1 ? "" : "s"}{purchases.data.pending > 0 ? ` · ${money(purchases.data.pending)}` : ""}</p></div>}
+            {purchases.data && purchases.data.committed !== null && <div className="rounded-md border p-2.5"><p className="text-xs text-muted-foreground">Compras comprometidas</p><p className="font-semibold tabular-nums">{money(purchases.data.committed)}</p></div>}
+            {purchases.data && <div className={cn("rounded-md border p-2.5", waiting > 0 && "border-amber-400")}><p className="text-xs text-muted-foreground">Esperando aprovação</p><p className="font-semibold tabular-nums">{waiting} pedido{waiting === 1 ? "" : "s"}{(purchases.data.pending ?? 0) > 0 ? ` · ${money(purchases.data.pending ?? 0)}` : ""}</p></div>}
             {stock.data?.cost && <div className="rounded-md border p-2.5"><p className="text-xs text-muted-foreground">Material do estoque</p><p className="font-semibold tabular-nums">{money(stock.data.cost.total)}</p></div>}
           </div>
         )}
@@ -119,7 +119,7 @@ export function OrderMaterials({ orderId, orderNumber, locked }: { orderId: numb
                   <p className="text-xs text-muted-foreground truncate">{row.number}{row.supplier ? ` · ${row.supplier}` : ""}</p>
                 </div>
                 <Trail at={PURCHASE_TRAIL[row.status]} stopped={row.status === "recusado" ? "Recusado" : "Cancelado"} />
-                <span className="hidden sm:block text-right tabular-nums">{money(row.total)}</span>
+                <span className="hidden sm:block text-right tabular-nums">{row.total === null ? "" : money(row.total)}</span>
               </li>
             ))}
             {atOrder.map((row) => (

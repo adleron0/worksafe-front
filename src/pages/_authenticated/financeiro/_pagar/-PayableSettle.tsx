@@ -69,7 +69,7 @@ export default function PayableSettle({ item, onClose }: { item: Payable; onClos
         <DialogHeader>
           <DialogTitle>Dar baixa</DialogTitle>
           <DialogDescription>
-            {item.supplier?.name ? `${item.supplier.name} — ` : ""}{item.description} — {formatMoney(expected)}
+            {item.supplier?.name || item.employee?.name ? `${item.supplier?.name ?? item.employee?.name} — ` : ""}{item.description} — {formatMoney(expected)}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">

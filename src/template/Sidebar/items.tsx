@@ -188,12 +188,15 @@ export const groups: SidebarGroup[] = [
         icon: "id-card",
         path: "/rh",
         isProduct: "servicos",
-        ability: "funcionarios",
+        // aparece para quem enxerga qualquer parte de Pessoas (não só a lista de funcionários)
+        permissions: ["view_funcionarios", "view_alocacao", "view_documentos_funcionarios", "view_locais", "list_profissionais"],
         subitems: [
           { title: "Funcionários", ability: "funcionarios", icon: "users-round", path: "/rh/funcionarios" },
           { title: "Mapa de Alocação", ability: "alocacao", icon: "chart-gantt", path: "/rh/mapa-de-alocacao" },
+          { title: "Ausências", permissions: ["view_funcionarios", "view_alocacao"], icon: "plane", path: "/rh/ausencias" },
           { title: "Vencimentos", ability: "documentos_funcionarios", icon: "calendar-clock", path: "/rh/vencimentos" },
           { divider: "cadastros" },
+          { title: "Profissionais", permissions: ["list_profissionais", "list_comercial"], icon: "briefcase", path: "/rh/profissionais" },
           { title: "Locais", ability: "locais", icon: "map-pinned", path: "/rh/locais" },
           { title: "Tipos de Documento", ability: "documentos_funcionarios", icon: "folder-cog", path: "/rh/tipos-de-documento" },
         ],

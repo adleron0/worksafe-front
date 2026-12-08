@@ -63,9 +63,11 @@ export interface PurchaseOptions {
   suppliers: Array<{ id: number; name: string; document: string | null }>; groups: Array<{ id: string; name: string }>;
   serviceOrders: Array<{ id: number; name: string }>; rentals?: Array<{ id: number; name: string }>; classes?: Array<{ id: number; name: string }>; canApprove: boolean;
 }
+/** Compras de uma obra, OL ou turma. Na obra, sem `seesValues` (não vê custos nem compras) os valores vêm nulos. */
 export interface OrderPurchases {
-  rows: Array<{ id: number; number: string; title: string; group: string; status: PurchaseStatus; total: number; supplier: string | null }>;
-  committed: number; pending: number; byGroup: Array<{ group: string; name: string; committed: number }>;
+  seesValues?: boolean;
+  rows: Array<{ id: number; number: string; title: string; group: string; status: PurchaseStatus; total: number | null; supplier: string | null }>;
+  committed: number | null; pending: number | null; byGroup: Array<{ group: string; name: string; committed: number }>;
 }
 
 export const PURCHASES_KEY = "purchaseOrders";
@@ -364,11 +366,13 @@ export function TargetPurchasesPanel({ target, canRequest }: { target: PurchaseT
       </div>
       {data.rows.length === 0 ? <p className="mt-2 text-muted-foreground">{text.empty}</p> : (
         <>
-          <p className="mt-1 text-muted-foreground">
-            Comprometido: <span className="font-semibold text-foreground tabular-nums">{money(data.committed)}</span>
-            {data.byGroup.length > 0 && ` (${data.byGroup.map((g) => `${g.name} ${money(g.committed)}`).join(" · ")})`}
-            {data.pending > 0 && <> · esperando aprovação: <span className="tabular-nums">{money(data.pending)}</span></>}
-          </p>
+          {data.committed !== null && (
+            <p className="mt-1 text-muted-foreground">
+              Comprometido: <span className="font-semibold text-foreground tabular-nums">{money(data.committed)}</span>
+              {data.byGroup.length > 0 && ` (${data.byGroup.map((g) => `${g.name} ${money(g.committed)}`).join(" · ")})`}
+              {(data.pending ?? 0) > 0 && <> · esperando aprovação: <span className="tabular-nums">{money(data.pending ?? 0)}</span></>}
+            </p>
+          )}
           <ul className="mt-3 divide-y">
             {data.rows.map((row) => (
               <li key={row.id} {...(seesPurchases ? clickableRow() : {})} className={`py-2 flex flex-wrap items-center gap-x-3 gap-y-1 ${seesPurchases ? `-mx-2 px-2 rounded-md hover:bg-card ${tailwindUtils.cardClickable}` : ""}`}>
@@ -377,7 +381,7 @@ export function TargetPurchasesPanel({ target, canRequest }: { target: PurchaseT
                   : <span className="font-medium tabular-nums">{row.number}</span>}
                 <span className="flex-1 min-w-0 truncate text-muted-foreground">{row.title}{row.supplier ? ` · ${row.supplier}` : ""}</span>
                 <PurchaseStageBadge status={row.status} />
-                <span className="tabular-nums">{money(row.total)}</span>
+                {row.total !== null && <span className="tabular-nums">{money(row.total)}</span>}
               </li>
             ))}
           </ul>

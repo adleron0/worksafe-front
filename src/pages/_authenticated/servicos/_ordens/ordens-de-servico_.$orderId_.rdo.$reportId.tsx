@@ -144,9 +144,11 @@ function ReportPage() {
 
   // quem pode entrar na equipe do dia: os funcionários, com a disponibilidade na data do RDO
   const pickDate = form?.date ?? "";
+  // a parte do dia do RDO: quem está só de manhã em outra obra está livre para o RDO da tarde
+  const pickShift = (form?.shift || "integral") as "integral" | "manha" | "tarde" | "noite";
   const { data: teamOptions } = useQuery({
-    queryKey: [TEAM_OPTIONS_KEY, Number(orderId), { from: pickDate, to: pickDate }], enabled: picking && !!pickDate, staleTime: 60 * 1000,
-    queryFn: () => ordersApi.get<TeamOptions>(`${orderId}/team-options`, { from: pickDate, to: pickDate }),
+    queryKey: [TEAM_OPTIONS_KEY, Number(orderId), { from: pickDate, to: pickDate, shift: pickShift }], enabled: picking && !!pickDate, staleTime: 60 * 1000,
+    queryFn: () => ordersApi.get<TeamOptions>(`${orderId}/team-options`, { from: pickDate, to: pickDate, shift: pickShift }),
   });
   const { data: report, isLoading, error } = useQuery({
     queryKey: [REPORT_KEY, orderId, reportId, search.date ?? null],
@@ -557,7 +559,7 @@ function ReportPage() {
       )}
 
       {picking && teamOptions && (
-        <TeamPicker options={teamOptions} taken={linkedIds} onClose={() => setPicking(false)}
+        <TeamPicker options={teamOptions} taken={linkedIds} shift={pickShift} onClose={() => setPicking(false)}
           onPick={(chosen) => {
             setExtraRoles((current) => [...current, ...chosen.flatMap((option) => option.roles.map((role): [string, number | null] => [role.name, role.id]))]);
             setForm((current) => (current ? timed({ ...current, crew: [...current.crew, ...chosen.map((option): CrewRow => {

@@ -1,24 +1,27 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import Icon from "@/components/general-components/Icon";
 import KanbanPanel, { panelEvents } from "@/components/general-components/KanbanPanel";
 import { dateBr, errorMessage, money } from "../../../comercial/-shared/commercial";
 import {
   GROUP_LABEL, PURCHASE_KEY, PURCHASE_STATUS_LABEL, Purchase, PurchaseRow, PurchaseStageBadge, PurchaseStatus,
-  moveLabel, nextStage, purchaseWhen, purchasesApi, targetOf,
+  allowedMoves, moveLabel, nextStage, purchaseWhen, purchasesApi, targetOf,
 } from "../../-shared/purchases";
 
 /**
  * Painel do pedido de compra, aberto ao clicar no cartão do kanban: valor, prazo, destino,
- * itens e os últimos registros, com "Abrir o pedido" e o próximo passo da etapa.
+ * itens e os últimos registros, com "Abrir o pedido", o próximo passo da etapa e, no "⋯",
+ * recusar (só solicitado, com a permissão de aprovação) e cancelar (até comprado).
+ * Recebido não oferece nada destrutivo aqui: desfazer o recebimento fica na ficha.
  */
 export default function PurchasePanel({ row, onClose, canUpdate, canApprove, onMove }: {
   row: PurchaseRow | null;
   onClose: () => void;
   canUpdate: boolean;
   canApprove: boolean;
-  /** abre o diálogo da passagem (o mesmo do arrastar e do menu) */
+  /** abre o diálogo da passagem (o mesmo do arrastar e do menu); o painel fica aberto por baixo */
   onMove: (row: PurchaseRow, target: PurchaseStatus) => void;
 }) {
   const { data: purchase, isLoading, error } = useQuery({
@@ -29,6 +32,10 @@ export default function PurchasePanel({ row, onClose, canUpdate, canApprove, onM
   const loaded = purchase && row && purchase.id === row.id ? purchase : undefined;
   const next = row ? nextStage(row.status, canApprove) : null;
   const canMove = canUpdate && row && next && (!loaded || loaded.nextStatuses.includes(next));
+  // recusar e cancelar: as passagens que a API aceita daqui, conferidas com o que ela devolve
+  const stops = canUpdate && row && row.status !== "recebido"
+    ? allowedMoves(row.status, canApprove).filter((to) => (to === "recusado" || to === "cancelado") && (!loaded || loaded.nextStatuses.includes(to)))
+    : [];
   const items = loaded?.items ?? [];
   const ordered = items.reduce((sum, item) => sum + item.quantity, 0);
   const received = items.reduce((sum, item) => sum + (item.receivedQuantity ?? 0), 0);
@@ -79,6 +86,20 @@ export default function PurchasePanel({ row, onClose, canUpdate, canApprove, onM
             <Button type="button" size="sm" variant="outline" onClick={() => onMove(row, next)}>
               <Icon name="arrow-right" className="mr-1 h-4 w-4" /> {moveLabel(row.status, next)}
             </Button>
+          )}
+          {stops.length > 0 && (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" size="sm" variant="ghost" className="ml-auto px-2" aria-label={`Mais ações de ${row.number}`}><Icon name="ellipsis" className="h-4 w-4" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top">
+                {stops.map((target) => (
+                  <DropdownMenuItem key={target} className="gap-2 text-destructive focus:text-destructive" onSelect={() => onMove(row, target)}>
+                    <Icon name="ban" className="h-3 w-3" /> {moveLabel(row.status, target)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </>
       )}

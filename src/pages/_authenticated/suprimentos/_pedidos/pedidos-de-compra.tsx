@@ -202,8 +202,10 @@ function PurchasesPage() {
         )}
       </ListCard>
 
-      <PurchasePanel row={panel} onClose={() => setPanel(null)} canUpdate={canUpdate} canApprove={canApprove} onMove={(row, target) => { setPanel(null); setMoving({ purchase: row, target }); }} />
-      {moving && <PurchaseMoveDialog purchase={moving.purchase} target={moving.target} onClose={() => setMoving(null)} />}
+      <PurchasePanel row={panel} onClose={() => setPanel(null)} canUpdate={canUpdate} canApprove={canApprove} onMove={(row, target) => setMoving({ purchase: row, target })} />
+      {/* o painel fica aberto: depois da passagem ele mostra a etapa nova e o registro com o motivo */}
+      {moving && <PurchaseMoveDialog purchase={moving.purchase} target={moving.target} onClose={() => setMoving(null)}
+        onDone={(result) => setPanel((current) => (current && current.id === result.id ? { ...current, status: result.status, late: result.late } : current))} />}
     </>
   );
 }

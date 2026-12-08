@@ -14,6 +14,7 @@ import CalendarPicker from "@/components/general-components/Calendar";
 import Icon from "@/components/general-components/Icon";
 import Input from "@/components/general-components/Input";
 import Select from "@/components/general-components/Select";
+import SlideConfirm from "@/components/general-components/SlideConfirm";
 import StatusBadge, { StatusTone } from "@/components/general-components/StatusBadge";
 import { cn } from "@/lib/utils";
 import { dateBr, errorMessage, money, todayIso } from "../../comercial/-shared/commercial";
@@ -241,14 +242,18 @@ export function PurchaseMoveDialog({ purchase, target, onClose, onDone }: { purc
     },
     onError: (err) => setError(errorMessage(err)),
   });
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (needsReason && !note.trim()) return setError(target === "recusado" ? "Informe o motivo da recusa." : "Informe o motivo do cancelamento.");
-    if (buying && !purchase.supplier) return setError("Escolha o fornecedor no pedido antes de comprar.");
-    if (buying && (!Number.isInteger(count) || count < 1 || count > 60)) return setError("Informe de 1 a 60 parcelas.");
-    if (buying && !firstDueDate) return setError("Informe o vencimento da primeira parcela.");
-    setError(""); mutate();
+  // cancelar depois de comprado apaga as contas a pagar: confirma por deslize, não por clique
+  const heavy = target === "cancelado" && from === "comprado";
+  /** Confere o formulário e envia; `false` quando falta algo (a alça do deslize volta). */
+  const send = (): boolean => {
+    const fail = (message: string) => { setError(message); return false; };
+    if (needsReason && !note.trim()) return fail(target === "recusado" ? "Informe o motivo da recusa." : "Informe o motivo do cancelamento.");
+    if (buying && !purchase.supplier) return fail("Escolha o fornecedor no pedido antes de comprar.");
+    if (buying && (!Number.isInteger(count) || count < 1 || count > 60)) return fail("Informe de 1 a 60 parcelas.");
+    if (buying && !firstDueDate) return fail("Informe o vencimento da primeira parcela.");
+    setError(""); mutate(); return true;
   };
+  const submit = (event: React.FormEvent) => { event.preventDefault(); if (!heavy) send(); };
   const description = approving ? "Aprovado, o pedido pode ser comprado e o valor passa a contar como comprometido."
     : target === "recusado" ? "O pedido sai do quadro. Quem pediu vê o motivo e pode ajustar e solicitar de novo."
       : target === "cancelado" ? (from === "comprado" ? "As contas a pagar geradas por este pedido são excluídas. Se alguma já foi paga, estorne a baixa antes." : "O pedido sai do quadro e pode ser solicitado de novo depois.")
@@ -309,10 +314,17 @@ export function PurchaseMoveDialog({ purchase, target, onClose, onDone }: { purc
           <div><Label htmlFor="moveNote">{needsReason ? "Motivo" : "Observação (opcional)"}{needsReason && <span> *</span>}</Label>
             <Textarea id="moveNote" className="mt-1" rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></div>
           {error && <p className="text-red-500 text-sm">{error}</p>}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
-            <Button type="submit" disabled={isPending}>{isPending ? "Salvando..." : moveLabel(from, target)}</Button>
-          </DialogFooter>
+          {heavy ? (
+            <div className="grid gap-3">
+              <SlideConfirm label="Deslize para cancelar o pedido" pending={isPending} onConfirm={send} />
+              <Button type="button" variant="outline" className="w-full sm:w-fit sm:justify-self-end" onClick={onClose}>Voltar</Button>
+            </div>
+          ) : (
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
+              <Button type="submit" variant={needsReason ? "destructive" : "default"} disabled={isPending}>{isPending ? "Salvando..." : moveLabel(from, target)}</Button>
+            </DialogFooter>
+          )}
         </form>
       </DialogContent>
     </Dialog>

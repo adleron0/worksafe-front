@@ -139,7 +139,8 @@ export function panelEvents<S extends string>(
   const typeLabel: Record<string, string> = { criado: created, avancou: "Avançou", voltou: "Voltou", cancelado: "Cancelado", recusado: "Recusado" };
   return [...events].reverse().slice(0, limit).map((event) => ({
     id: event.id,
-    title: `${typeLabel[event.type] ?? event.type}${event.to && event.type !== "criado" ? `: ${statusLabel[event.to]}` : ""}`,
+    // "Recusado" e "Cancelado" já dizem a etapa: sem repetir ("Recusado: Recusado")
+    title: `${typeLabel[event.type] ?? event.type}${event.to && !["criado", "cancelado", "recusado"].includes(event.type) ? `: ${statusLabel[event.to]}` : ""}`,
     meta: [panelDateTime(event.at), event.user, event.note].filter(Boolean).join(" · "),
   }));
 }

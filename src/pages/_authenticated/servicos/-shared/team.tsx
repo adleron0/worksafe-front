@@ -11,7 +11,7 @@ import Input from "@/components/general-components/Input";
 import Select from "@/components/general-components/Select";
 import { cn } from "@/lib/utils";
 import { Tip, dateBr } from "../../comercial/-shared/commercial";
-import { TeamMember, ordersApi } from "./orders";
+import { ScopeSection, TeamMember, ordersApi } from "./orders";
 
 type Shift = "integral" | "manha" | "tarde" | "noite";
 const SHIFT_OPTIONS: Array<{ id: Shift; name: string }> = [{ id: "integral", name: "Dia inteiro" }, { id: "manha", name: "Só de manhã" }, { id: "tarde", name: "Só à tarde" }, { id: "noite", name: "Só à noite" }];
@@ -65,9 +65,34 @@ interface TeamEditorProps {
   orderId: number; team: TeamMember[]; onChange: (team: TeamMember[]) => void; editable: boolean;
   /** Datas da obra na tela (podem ainda não estar salvas): é para elas que a disponibilidade é calculada. */
   from: string; to: string; users: Array<{ id: number; name: string }>;
+  /** O que foi vendido: a mão de obra do escopo vira o aviso "3 escalados, 2 vendidos". */
+  scope?: ScopeSection[];
 }
 
-export function TeamEditor({ orderId, team, onChange, editable, from, to, users }: TeamEditorProps) {
+/** Profissionais vendidos na proposta: a mesma leitura da folha da OS (quantidade da mão de obra). */
+export function soldCrew(scope: ScopeSection[] | undefined) {
+  const items = (scope ?? []).flatMap((section) => section.items).filter((item) => item.type === "mao_de_obra" && item.quantity > 0);
+  return { total: items.reduce((sum, item) => sum + item.quantity, 0), roles: items.map((item) => `${String(item.quantity).replace(".", ",")} ${item.description}`) };
+}
+
+/** Escalados × vendidos. Só avisa: substituição, meio período e reforço são legítimos. */
+function CrewVsScope({ team, scope }: { team: TeamMember[]; scope?: ScopeSection[] }) {
+  const sold = soldCrew(scope);
+  if (!sold.total) return null;
+  const staffed = team.filter((member) => member.name?.trim()).length;
+  const plural = (count: number, one: string, many: string) => `${String(count).replace(".", ",")} ${count === 1 ? one : many}`;
+  const text = `${plural(staffed, "escalado", "escalados")}, ${plural(sold.total, "vendido", "vendidos")}`;
+  const vendidos = `Vendido na proposta: ${sold.roles.join("; ")}.`;
+  if (staffed === sold.total) return <p className="flex items-center gap-1 text-xs text-muted-foreground"><Icon name="circle-check" className="w-3 h-3 text-green-700 dark:text-green-400" /> {text}. {vendidos}</p>;
+  return (
+    <div role="status" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+      <Icon name="triangle-alert" className="mt-0.5 w-3.5 h-3.5 shrink-0" />
+      <p><span className="font-medium">{text}.</span> {vendidos} {staffed > sold.total ? "O custo da proposta conta só os vendidos: confira se a equipe a mais é reforço combinado." : "Falta gente para o que foi vendido."}</p>
+    </div>
+  );
+}
+
+export function TeamEditor({ orderId, team, onChange, editable, from, to, users, scope }: TeamEditorProps) {
   const [picking, setPicking] = useState(false);
   const params = { ...(from ? { from } : {}), ...(to || from ? { to: to || from } : {}) };
   const { data } = useQuery({ queryKey: [TEAM_OPTIONS_KEY, orderId, params], queryFn: () => ordersApi.get<TeamOptions>(`${orderId}/team-options`, params), staleTime: 60 * 1000 });
@@ -77,6 +102,7 @@ export function TeamEditor({ orderId, team, onChange, editable, from, to, users 
 
   return (
     <div className="mt-1 grid gap-2">
+      <CrewVsScope team={team} scope={scope} />
       {team.map((member, index) => {
         const option = member.employeeId ? optionOf.get(member.employeeId) : undefined;
         // pessoa digitada com o mesmo nome de alguém do cadastro: oferece ligar

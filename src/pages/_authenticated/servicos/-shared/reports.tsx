@@ -44,7 +44,8 @@ export interface Diary { order: ReportOrder; canWrite: boolean; rows: ReportRow[
 export interface RecentReports {
   today: string;
   running: Array<{ id: number; number: string; title: string; status: OrderStatus; customer: string; startedAt: string | null; plannedEnd: string | null; location: string | null; todayReports: Array<{ id: number; status: string; shift: string }> }>;
-  rows: Array<ReportRow & { order: { id: number; number: string; title: string; customer: string } | null }>;
+  /** `done`: avanço da obra até aquele RDO. */
+  rows: Array<ReportRow & { order: { id: number; number: string; title: string; customer: string } | null; done?: number | null }>;
 }
 
 export const DIARY_KEY = "serviceDiary";

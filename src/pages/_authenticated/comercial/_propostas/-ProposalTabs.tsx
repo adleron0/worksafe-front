@@ -9,13 +9,17 @@ import ConfirmDialog from "@/components/general-components/ConfirmDialog";
 import Icon from "@/components/general-components/Icon";
 import Select from "@/components/general-components/Select";
 import { cn } from "@/lib/utils";
-import { COMMISSION_BASES, NumField, Tip, money, newUid, percent } from "../-shared/commercial";
+import { COMMISSION_BASES, NumField, money, newUid, percent } from "../-shared/commercial";
 import ProposalSchedule from "./-ProposalSchedule";
+import { WorkProgressPart, workProgressParts, workProgressPreview } from "./-workProgress";
 import {
   CustomerOption, DUE_RULE_OPTIONS, DraftInstallment, DueRule, ProposalCalc, ProposalCommission, ProposalDraft, ProposalOptions,
 } from "../-shared/proposals";
 
 type SetDraft = (updater: (draft: ProposalDraft) => ProposalDraft) => void;
+
+/** Mesma regra do envio por e-mail (propostas_.$proposalId.tsx). */
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const Card = ({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) => (
   <section className="rounded-card border bg-card p-4">
@@ -24,11 +28,11 @@ const Card = ({ title, description, children }: { title: string; description?: s
     <div className="mt-3 grid gap-3">{children}</div>
   </section>
 );
-const F = ({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) => (
+const F = ({ label, hint, error, className, children }: { label: string; hint?: string; error?: string | null; className?: string; children: React.ReactNode }) => (
   <div className={className}>
     <Label className="text-xs">{label}</Label>
     <div className="mt-1">{children}</div>
-    {hint && <p className="text-xs text-muted-foreground mt-1">{hint}</p>}
+    {error ? <p className="text-xs text-destructive mt-1" role="alert">{error}</p> : hint && <p className="text-xs text-muted-foreground mt-1">{hint}</p>}
   </div>
 );
 
@@ -37,18 +41,24 @@ interface InfoProps {
 }
 
 /**
- * Passo 2: o cabeçalho da planilha — o que é, prazo, imprevisibilidade e
- * validade. O que quase nunca muda fica recolhido em "Mais opções".
+ * Passo 2: o cabeçalho da planilha — o que é, prazo, imprevisibilidade,
+ * validade e o contato que recebe a proposta. O que quase nunca muda fica
+ * recolhido em "Mais opções".
  */
 export function ProposalInfoStep({ draft, setDraft, options, readOnly, canSeeCosts, customer }: InfoProps) {
   const [more, setMore] = useState(false);
   const set = <K extends keyof ProposalDraft>(key: K, value: ProposalDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const textField = (key: "contactName" | "contactEmail" | "contactPhone" | "requester" | "department", label: string, max: number, placeholder?: string) => (
-    <F label={label}>
-      <ShadInput value={draft[key] ?? ""} maxLength={max} disabled={readOnly} placeholder={placeholder} aria-label={label}
+  const textField = (key: "contactName" | "contactEmail" | "contactPhone" | "requester" | "department", label: string, max: number, placeholder?: string, error?: string | null, type?: string) => (
+    <F label={label} error={error}>
+      <ShadInput value={draft[key] ?? ""} maxLength={max} disabled={readOnly} placeholder={placeholder} aria-label={label} type={type}
+        aria-invalid={error ? true : undefined} className={cn(error && "border-destructive focus-visible:ring-destructive")}
         onChange={(event) => set(key, event.target.value || null)} />
     </F>
   );
+  // erro na hora: e-mail fora do formato, ou e-mail digitado no telefone (aconteceu no teste)
+  const email = (draft.contactEmail ?? "").trim();
+  const emailError = email && !EMAIL_RE.test(email) ? "E-mail inválido: confira (ex.: nome@empresa.com.br). É para ele que vão o link e o código de confirmação." : null;
+  const phoneError = (draft.contactPhone ?? "").includes("@") ? "Isto parece um e-mail: o telefone fica aqui e o e-mail no campo ao lado." : null;
   const levels = options.defaults.contingencyLevels;
   const custom = !levels.some((l) => Math.abs(l.rate - draft.contingencyRate) < 1e-9);
   const automaticBase = (options.costBases ?? []).find((base) => base.current);
@@ -106,32 +116,38 @@ export function ProposalInfoStep({ draft, setDraft, options, readOnly, canSeeCos
         </F>
       </div>
 
+      {/* o contato fica à vista: é ele quem recebe o link e o código de confirmação */}
+      <Card title="Contato do cliente" description="Quem recebe esta proposta. O nome, o e-mail e o telefone aparecem no documento, e o link e o código de confirmação vão para este e-mail.">
+        {!readOnly && Boolean(customer.contacts?.length) && (
+          <F label="Usar um contato cadastrado" className="sm:max-w-md">
+            <Select name="contact" state="" modal={false} placeholder="Escolha para preencher os campos abaixo"
+              options={customer.contacts!.map((c) => ({ id: c.id, name: `${c.name} — ${c.email}${c.defaultCommercial ? " (comercial padrão)" : c.isCommercial ? " (comercial)" : ""}` }))}
+              onChange={(_, id) => {
+                const contact = customer.contacts!.find((c) => String(c.id) === String(id));
+                if (contact) setDraft((d) => ({ ...d, contactName: contact.name, contactEmail: contact.email, contactPhone: contact.phone }));
+              }} />
+          </F>
+        )}
+        <div className="grid sm:grid-cols-3 gap-3">
+          {textField("contactName", "Contato", 160)}
+          {textField("contactEmail", "E-mail do contato", 255, "nome@empresa.com.br", emailError, "email")}
+          {textField("contactPhone", "Telefone", 60, undefined, phoneError, "tel")}
+        </div>
+      </Card>
+
       <ProposalSchedule schedule={draft.schedule ?? { unit: "dia", steps: [] }} onChange={(schedule) => set("schedule", schedule)} kind={draft.kind} workDays={draft.workDays} readOnly={readOnly} />
 
       <div className="border-t pt-3">
         <button type="button" className="flex items-center gap-2 text-sm font-medium" aria-expanded={more} onClick={() => setMore(!more)}>
           <Icon name={more ? "chevron-down" : "chevron-right"} className="w-4 h-4" /> Mais opções
-          <span className="font-normal text-muted-foreground">contato, vendedor, {canSeeCosts ? "comissão, base de cálculo, imposto, " : ""}observações</span>
+          <span className="font-normal text-muted-foreground">solicitante, vendedor, {canSeeCosts ? "comissão, base de cálculo, imposto, " : ""}observações</span>
         </button>
       </div>
 
       {more && (
         <div className="grid lg:grid-cols-2 gap-4">
-          <Card title="Contato do cliente" description="Quem recebe esta proposta. O nome, o e-mail e o telefone daqui aparecem no documento, e é exatamente para este e-mail que o link e o código de confirmação são enviados.">
-            {!readOnly && Boolean(customer.contacts?.length) && (
-              <F label="Usar um contato cadastrado">
-                <Select name="contact" state="" modal={false} placeholder="Escolha para preencher os campos abaixo"
-                  options={customer.contacts!.map((c) => ({ id: c.id, name: `${c.name} — ${c.email}${c.defaultCommercial ? " (comercial padrão)" : c.isCommercial ? " (comercial)" : ""}` }))}
-                  onChange={(_, id) => {
-                    const contact = customer.contacts!.find((c) => String(c.id) === String(id));
-                    if (contact) setDraft((d) => ({ ...d, contactName: contact.name, contactEmail: contact.email, contactPhone: contact.phone }));
-                  }} />
-              </F>
-            )}
+          <Card title="Solicitante" description="Quem pediu a proposta, quando não é o contato que recebe.">
             <div className="grid sm:grid-cols-2 gap-3">
-              {textField("contactName", "Contato", 160)}
-              {textField("contactEmail", "E-mail do contato", 255)}
-              {textField("contactPhone", "Telefone", 60)}
               {textField("requester", "Solicitante", 160)}
               {textField("department", "Setor", 160)}
             </div>
@@ -219,28 +235,10 @@ const split = (parts: number, firstDays = 30, step = 30) => Array.from({ length:
   dueDays: firstDays + step * i, description: parts === 1 ? "Pagamento único" : `Parcela ${i + 1} de ${parts}`,
 }));
 
-const round6 = (value: number) => Math.round(value * 1e6) / 1e6;
-/** Marcos de obra a cada `step`% (o último sempre em 100%). */
-const workMarks = (step: number) => {
-  const marks: number[] = [];
-  for (let mark = step; mark < 100 - 1e-9; mark += step) marks.push(Math.round(mark * 100) / 100);
-  return [...marks, 100];
-};
-/**
- * Atalho "Por avanço da obra": `share` do total (0–1) dividido em parcelas a
- * cada `step`% da obra; o resto vira a mobilização (5 dias após o aceite). A
- * última parcela da série fecha os centavos, para a soma dar 100%.
- */
-const byWorkProgress = (share: number, step: number): DraftInstallment[] => {
-  const marks = workMarks(step);
-  // 1e-6: 0,7 / 5 dá 0,13999… em ponto flutuante e não pode virar 13,99%
-  const each = Math.floor((share * 1e4) / marks.length + 1e-6) / 1e4;
-  const series = marks.map((mark, i) => installment({
-    percent: i === marks.length - 1 ? round6(share - each * (marks.length - 1)) : each,
-    dueRule: "percentual_obra", dueDays: null, workPercent: mark, description: `Ao atingir ${String(mark).replace(".", ",")}% da obra`,
-  }));
-  return share < 1 ? [installment({ percent: round6(1 - share), dueRule: "dias_apos_aceite", dueDays: 5, description: "Mobilização" }), ...series] : series;
-};
+/** Atalho "Avanço": X% por parcela, a cada Y% da obra; o resto vai para a conclusão (conta em -workProgress.ts). */
+const byWorkProgress = (parts: WorkProgressPart[]): DraftInstallment[] => parts.map((part) => installment({
+  percent: part.percent, dueRule: "percentual_obra", dueDays: null, workPercent: part.workPercent, description: part.description,
+}));
 
 /** Passo 3: parcelas previstas. Viram contas a receber quando houver contrato. */
 export function ProposalPaymentTab({ draft, setDraft, calc, readOnly }: { draft: ProposalDraft; setDraft: SetDraft; calc?: ProposalCalc; readOnly: boolean }) {
@@ -248,13 +246,13 @@ export function ProposalPaymentTab({ draft, setDraft, calc, readOnly }: { draft:
   const update = (uid: string, patch: Partial<DraftInstallment>) => setList((list) => list.map((i) => (i.uid === uid ? { ...i, ...patch } : i)));
   const diff = calc?.installmentsDiff ?? 0;
   const [nfDays, setNfDays] = useState("30");
-  // atalho por avanço da obra: quanto do total vai para a série e de quanto em quanto
-  const [workShare, setWorkShare] = useState("70");
-  const [workStep, setWorkStep] = useState("20");
+  // atalho por avanço da obra: quanto cada parcela leva e de quanto em quanto da obra
+  const [workEach, setWorkEach] = useState("30");
+  const [workStep, setWorkStep] = useState("30");
   const service = draft.kind === "servico";
-  const shareNum = Math.min(100, Math.max(1, Number(workShare) || 0));
+  const eachNum = Math.min(100, Math.max(1, Number(workEach) || 0));
   const stepNum = Math.min(100, Math.max(1, Number(workStep) || 0));
-  const workPreview = workMarks(stepNum);
+  const workParts = workProgressParts(eachNum, stepNum);
   const ruleOptions = service ? DUE_RULE_OPTIONS : DUE_RULE_OPTIONS.filter((option) => option.id !== "percentual_obra");
   // atalho com parcelas já montadas: confirma antes de substituir
   const [pending, setPending] = useState<DraftInstallment[] | null>(null);
@@ -284,19 +282,18 @@ export function ProposalPaymentTab({ draft, setDraft, calc, readOnly }: { draft:
               {/* à vista depois da nota: o operador só informa quantos dias */}
               {service && (
                 <div className="inline-flex items-center h-8 rounded-md border bg-background shadow-xs text-xs font-medium overflow-hidden">
-                  <span className="pl-3 pr-1.5">Avanço:</span>
-                  <ShadInput value={workShare} inputMode="numeric" maxLength={3} aria-label="Percentual do total distribuído pelo avanço da obra" className="h-6 w-11 px-1 text-center text-xs"
-                    onChange={(event) => setWorkShare(event.target.value.replace(/\D/g, ""))} />
-                  <span className="px-1.5">% a cada</span>
-                  <ShadInput value={workStep} inputMode="numeric" maxLength={3} aria-label="De quanto em quanto por cento da obra" className="h-6 w-11 px-1 text-center text-xs"
+                  {/* no celular o rótulo encurta para caber numa linha; a prévia abaixo explica */}
+                  <span className="hidden sm:inline pl-3 pr-1.5 whitespace-nowrap">Avanço:</span>
+                  <ShadInput value={workEach} inputMode="numeric" maxLength={3} aria-label="Percentual do total em cada parcela" className="h-6 w-9 sm:w-11 ml-1.5 sm:ml-0 px-1 text-center text-xs"
+                    onChange={(event) => setWorkEach(event.target.value.replace(/\D/g, ""))} />
+                  <span className="px-1.5 whitespace-nowrap"><span className="sm:hidden">%/parcela, a cada</span><span className="hidden sm:inline">% por parcela, a cada</span></span>
+                  <ShadInput value={workStep} inputMode="numeric" maxLength={3} aria-label="De quanto em quanto por cento da obra" className="h-6 w-9 sm:w-11 px-1 text-center text-xs"
                     onChange={(event) => setWorkStep(event.target.value.replace(/\D/g, ""))} />
-                  <span className="px-1.5">% da obra</span>
-                  <Tip text={`${shareNum < 100 ? `${100 - shareNum}% de mobilização (5 dias após o aceite) + ` : ""}${workPreview.length} parcela${workPreview.length === 1 ? "" : "s"} de ${String(Math.round((shareNum / workPreview.length) * 100) / 100).replace(".", ",")}% aos ${workPreview.map((m) => `${String(m).replace(".", ",")}%`).join(", ")} da obra`}>
-                    <button type="button" className="h-full px-2.5 border-l hover:bg-accent" aria-label="Aplicar parcelas por avanço da obra"
-                      onClick={() => replace(byWorkProgress(shareNum / 100, stepNum))}>
-                      Aplicar
-                    </button>
-                  </Tip>
+                  <span className="px-1.5 whitespace-nowrap">% da obra</span>
+                  <button type="button" className="h-full px-2.5 border-l hover:bg-accent" aria-label="Aplicar parcelas por avanço da obra"
+                    onClick={() => replace(byWorkProgress(workParts))}>
+                    Aplicar
+                  </button>
                 </div>
               )}
               <div className="inline-flex items-center h-8 rounded-md border bg-background shadow-xs text-xs font-medium overflow-hidden">
@@ -309,6 +306,12 @@ export function ProposalPaymentTab({ draft, setDraft, calc, readOnly }: { draft:
                   Aplicar
                 </button>
               </div>
+              {/* prévia fixa: o que o atalho de avanço vai gerar, antes de aplicar */}
+              {service && (
+                <p className="basis-full text-xs text-muted-foreground lg:text-right" aria-live="polite">
+                  Avanço da obra vai gerar: <span className="font-medium text-foreground tabular-nums">{workProgressPreview(workParts)}</span>
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -364,7 +367,12 @@ export function ProposalPaymentTab({ draft, setDraft, calc, readOnly }: { draft:
 
         {!readOnly && (
           <Button type="button" variant="outline" size="sm" className="mt-2"
-            onClick={() => setList((list) => [...list, installment(list.length ? { amount: Math.max(0, diff), dueDays: (list[list.length - 1].dueDays ?? 0) + 30 } : { percent: 1 })])}>
+            onClick={() => setList((list) => {
+              // o saldo nasce em % do total, e não em valor fixo: assim acompanha um desconto que entrar depois
+              const total = calc?.totals.total ?? 0;
+              const rest = total > 0 ? Math.round((Math.max(0, diff) / total) * 1e6) / 1e6 : 0;
+              return [...list, installment(list.length ? { percent: rest, dueDays: (list[list.length - 1].dueDays ?? 0) + 30 } : { percent: 1 })];
+            })}>
             <Icon name="plus" className="w-4 h-4 mr-1" /> Adicionar parcela
           </Button>
         )}

@@ -1,4 +1,4 @@
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
 import UiStatusBadge from "@/components/general-components/StatusBadge";
 import { EntityBadge, EntitySelect } from "@/components/general-components/EntitySelect";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,7 +25,7 @@ import { CustomerOrderCard } from "../-shared/billing";
 import { OrderStageBadge, OrderStatus } from "../../servicos/-shared/orders";
 import ProposalDocumentTab, { LinkPanel, ProposalHistory } from "./-ProposalDocumentTab";
 import ProposalItemsTab from "./-ProposalItemsTab";
-import { ProposalInfoStep, ProposalPaymentTab } from "./-ProposalTabs";
+import { EMAIL_RE, ProposalInfoStep, ProposalPaymentTab } from "./-ProposalTabs";
 import { RecordFilesPanel } from "../../arquivos/-shared/record-files";
 import WizardSteps, { STEPS, StepKey, StepState } from "./-WizardSteps";
 import { RentalConditionsPanel, RentalPeriodPanel } from "./-RentalTerms";
@@ -92,8 +92,19 @@ function ProposalEditorPage() {
     enabled: Boolean(proposal),
   });
 
+  // Salvamento em andamento: o que foi enviado. Se a pessoa digitou enquanto a
+  // resposta não chegava, a resposta não pode refazer o rascunho por cima.
+  const sentRef = useRef<string | null>(null);
+  const serializedRef = useRef("");
   useEffect(() => {
     if (!proposal) return;
+    const sent = sentRef.current;
+    sentRef.current = null;
+    if (sent && serializedRef.current && serializedRef.current !== sent) {
+      // fica o que está na tela (ainda com alteração); o salvo passa a ser o que foi enviado
+      setSaved(sent);
+      return;
+    }
     const next = toDraft(proposal);
     setDraft(next);
     setSaved(JSON.stringify(payloadOf(next)));
@@ -108,6 +119,7 @@ function ProposalEditorPage() {
   const payload = useMemo(() => (draft ? payloadOf(draft) : null), [draft]);
   const serialized = useMemo(() => (payload ? JSON.stringify(payload) : ""), [payload]);
   const dirty = Boolean(draft) && serialized !== saved;
+  serializedRef.current = serialized;
   // PDF: monta a folha e abre "Salvar como PDF" do navegador
   const [printing, setPrinting] = useState(false);
   const pdf = () => {
@@ -146,13 +158,6 @@ function ProposalEditorPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serialized]);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
   const apply = (result: Proposal) => {
     queryClient.setQueryData([PROPOSAL_KEY, String(result.id)], result);
     queryClient.invalidateQueries({ queryKey: [PROPOSALS_KEY] });
@@ -160,17 +165,20 @@ function ProposalEditorPage() {
   const fail = (title: string) => (err: unknown) => toast({ title, description: errorMessage(err), variant: "destructive" });
 
   const { mutate: save, isPending: saving } = useMutation({
-    mutationFn: (extra: { refreshBase?: boolean; goTo?: StepKey; openClientView?: boolean; pdf?: boolean } | void) =>
-      commercialApi.put<Proposal>(`proposals/${proposalId}`, { ...payload, ...(extra?.refreshBase ? { refreshBase: true } : {}) }),
+    mutationFn: (extra: { refreshBase?: boolean; goTo?: StepKey; openClientView?: boolean; pdf?: boolean; leaving?: boolean } | void) => {
+      // recalcular com a base troca valores no servidor: aí a resposta vale por cima da tela
+      sentRef.current = extra?.refreshBase ? null : serialized;
+      return commercialApi.put<Proposal>(`proposals/${proposalId}`, { ...payload, ...(extra?.refreshBase ? { refreshBase: true } : {}) });
+    },
     onSuccess: (result, extra) => {
       apply(result);
       if (extra?.goTo) setTab(extra.goTo);
       if (extra?.openClientView) window.open(`/proposta/rascunho/${proposalId}`, "_blank", "noopener");
       if (extra?.pdf) pdf();
       // avançar de passo já salva: não precisa avisar a cada clique
-      if (!extra?.goTo && !extra?.openClientView && !extra?.pdf) toast({ title: extra?.refreshBase ? "Recalculada com a base atual" : "Proposta salva", variant: "success" });
+      if (!extra?.goTo && !extra?.openClientView && !extra?.pdf && !extra?.leaving) toast({ title: extra?.refreshBase ? "Recalculada com a base atual" : "Proposta salva", variant: "success" });
     },
-    onError: fail("Não foi possível salvar"),
+    onError: (err) => { sentRef.current = null; fail("Não foi possível salvar")(err); },
   });
   /** Copia o link público do cliente. Em silêncio quando faz parte de outra ação. */
   const copyLink = async (source: Proposal, quiet = false) => {
@@ -211,6 +219,16 @@ function ProposalEditorPage() {
     onError: fail("Não foi possível concluir"),
   });
 
+  // Sair da proposta (menu, Voltar, outro link) com alteração não salva pede confirmação no
+  // diálogo do sistema. Recarregar ou fechar a aba usa o aviso do navegador, só com alteração.
+  const guard = !readOnly && dirty;
+  const blocker = useBlocker({ shouldBlockFn: () => guard, enableBeforeUnload: () => guard, withResolver: true });
+  // "Salvar e sair" em andamento: ref porque o fechamento do diálogo roda antes do novo render
+  const leavingRef = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+  // troca de passo que não dá para salvar (erro de cálculo): espera a confirmação
+  const [unsavedStep, setUnsavedStep] = useState<StepKey | null>(null);
+
   if (!can(`view_${COMMERCIAL_ABILITY}`)) return null;
   if (error) return <div className="p-4"><p className="text-destructive font-medium">Erro: {errorMessage(error)}</p><Link to="/comercial/propostas" className="underline text-sm">Voltar para as propostas</Link></div>;
   if (isLoading || !proposal || !draft || !options || !customer) return <div className="grid gap-3"><Skeleton className="h-16 w-full" /><Skeleton className="h-10 w-full" /><Skeleton className="h-96 w-full" /></div>;
@@ -248,21 +266,35 @@ function ProposalEditorPage() {
   const byMeasurement = draft.kind === "servico" && draft.measurement?.mode === "medicao";
   // disponibilidade: a do cálculo ao vivo enquanto há alteração; senão a da proposta salva
   const availability = dirty ? calc?.availability ?? null : proposal.availability ?? null;
-  const checks: Array<{ step: StepKey; ok: boolean; label: string; fix: string }> = [
+  const contactEmail = (draft.contactEmail ?? "").trim();
+  const emailOk = EMAIL_RE.test(contactEmail);
+  // margem real no pior cenário (reserva toda gasta); só para quem vê custos
+  const margin = proposal.canSeeCosts ? calc?.margin ?? null : null;
+  const marginRate = margin ? margin.usedRate : null;
+  const negativeMargin = marginRate !== null && marginRate < 0;
+  // level: "block" impede o envio; "advice" só recomenda; "email" impede só o envio por e-mail
+  const checks: Array<{ step: StepKey; ok: boolean; label: string; fix: string; level?: "block" | "advice" | "email" }> = [
     { step: "proposta", ok: titled, label: "Título da proposta", fix: "Dê um título à proposta" },
-    { step: "proposta", ok: Boolean(draft.validUntil), label: "Validade da proposta", fix: "Defina até quando a proposta vale (dá urgência ao cliente e evita preço antigo)" },
+    { step: "proposta", ok: Boolean(draft.validUntil), label: "Validade da proposta", fix: "Defina até quando a proposta vale (dá urgência ao cliente e evita preço antigo)", level: "advice" },
+    { step: "proposta", ok: emailOk, label: "E-mail do contato válido", level: "email",
+      fix: contactEmail ? `"${contactEmail}" não é um e-mail válido: corrija no passo Proposta para enviar por e-mail` : "Informe o e-mail do contato para enviar por e-mail (o link pode ser criado sem ele)" },
     { step: "itens", ok: itemCount > 0 && total > 0, label: "Itens e valores", fix: itemCount === 0 ? "Adicione ao menos um item" : "O total está zerado: informe os valores" },
     ...(rentalKind ? [
-      { step: "itens" as StepKey, ok: !availability || availability.ok, label: "Disponibilidade dos equipamentos", fix: "Falta equipamento no período: confira antes de prometer ao cliente" },
+      { step: "itens" as StepKey, ok: !availability || availability.ok, label: "Disponibilidade dos equipamentos", fix: "Falta equipamento no período: confira antes de prometer ao cliente", level: "advice" as const },
     ] : byMeasurement ? [{ step: "pagamento" as StepKey, ok: !calc?.measurementPlan?.problem, label: "Plano de medição", fix: calc?.measurementPlan?.problem ?? "Revise o plano de medição" }]
       : [{ step: "pagamento" as StepKey, ok: draft.installments.length > 0 && paymentDiff < 0.005 && !calc?.installmentsProblem, label: "Condições de pagamento",
       fix: draft.installments.length === 0 ? "Defina as parcelas" : paymentDiff >= 0.005 ? "As parcelas não fecham o total da proposta" : calc?.installmentsProblem ?? "Revise as parcelas" }]),
+    ...(marginRate !== null && total > 0 ? [{ step: "itens" as StepKey, ok: marginRate >= 0.05, level: "advice" as const,
+      label: negativeMargin ? "Margem real negativa" : "Margem real",
+      fix: negativeMargin
+        ? `A margem real fica em ${percent(marginRate, 1)} se a reserva for toda gasta: prejuízo de ${money(Math.abs(margin!.used))}. Confira custos, preços e desconto.`
+        : `A margem real fica em ${percent(marginRate, 1)} se a reserva for toda gasta, abaixo de 5%: risco de prejuízo.` }] : []),
   ];
-  // validade e disponibilidade são recomendação; o resto impede o envio
-  const blocking = checks.filter((check) => !check.ok && check.label !== "Validade da proposta" && check.label !== "Disponibilidade dos equipamentos");
+  // validade, disponibilidade e margem são recomendação; o e-mail só segura o envio por e-mail; o resto impede o envio
+  const blocking = checks.filter((check) => !check.ok && (check.level ?? "block") === "block");
   const stepIndex = STEPS.findIndex((item) => item.key === tab);
   const isDraft = proposal.status === "rascunho";
-  const canEmail = proposal.emailConfigured && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.contactEmail ?? "");
+  const canEmail = proposal.emailConfigured && emailOk;
   const states = Object.fromEntries(STEPS.map((step, i): [StepKey, StepState] => {
     const missing = step.key === "envio" ? blocking.length > 0 : blocking.some((check) => check.step === step.key);
     // só cobra o que ficou para trás; o que está à frente ainda é "a fazer"
@@ -272,6 +304,8 @@ function ProposalEditorPage() {
     if (key === tab) return;
     // trocar de passo salva o rascunho (quando dá para calcular): nada se perde no caminho
     if (!readOnly && dirty && !calcError) save({ goTo: key });
+    // com erro de cálculo não dá para salvar: avisa antes de trocar
+    else if (!readOnly && dirty) setUnsavedStep(key);
     else setTab(key);
   };
   const downloadPdf = () => {
@@ -283,6 +317,9 @@ function ProposalEditorPage() {
     if (!readOnly && dirty && !calcError) save({ openClientView: true });
     else window.open(`/proposta/rascunho/${proposalId}`, "_blank", "noopener");
   };
+  const marginWarning = negativeMargin && margin
+    ? `Atenção: a margem real está em ${percent(marginRate!, 1)}. Se a reserva for toda gasta, a proposta dá prejuízo de ${money(Math.abs(margin.used))}. `
+    : "";
   const activity = <ActivityPanel proposalId={proposal.id} canEdit={can(ACTIVITY_PERMISSION)} defaultContact={draft.contactName} compact />;
 
   return (
@@ -413,6 +450,11 @@ function ProposalEditorPage() {
             <p className="text-sm text-muted-foreground">{rentalKind && tab === "pagamento" ? "Como a locação é cobrada, a caução e a entrega. Cada período vencido vira uma medição no A Faturar." : STEPS[stepIndex].description}</p>
           </div>
 
+          <ConfirmDialog open={Boolean(unsavedStep)} onOpenChange={(open) => { if (!open) setUnsavedStep(null); }}
+            title={`Ir para ${unsavedStep ? STEPS.find((step) => step.key === unsavedStep)?.title ?? "o passo" : "o passo"} sem salvar?`}
+            description={`A proposta não pode ser salva agora porque não dá para calcular: ${calcError || "erro no cálculo"}. O que você alterou continua na tela, mas ainda não está salvo: corrija e salve antes de sair da proposta.`}
+            confirmLabel="Trocar sem salvar" cancelLabel="Ficar e corrigir"
+            onConfirm={() => { if (unsavedStep) setTab(unsavedStep); setUnsavedStep(null); }} />
           <ConfirmDialog open={Boolean(kindChange)} onOpenChange={(open) => { if (!open) setKindChange(null); }}
             title={`Trocar para proposta de ${kindChange ? KIND_LABEL[kindChange].toLowerCase() : ""}?`}
             description={kindChange ? `${droppedBy(kindChange) === 1 ? "1 item sai" : `${droppedBy(kindChange)} itens saem`} da proposta, porque esse tipo não os aceita. Para vender os dois, faça uma proposta de cada tipo.` : ""}
@@ -464,6 +506,8 @@ function ProposalEditorPage() {
                         </span>
                         <span className="flex-1 min-w-0">
                           <span className="font-medium">{check.label}</span>
+                          {!check.ok && check.level === "advice" && <span className="ml-1.5 text-xs text-muted-foreground">recomendação, não impede o envio</span>}
+                          {!check.ok && check.level === "email" && <span className="ml-1.5 text-xs text-muted-foreground">impede só o envio por e-mail</span>}
                           {!check.ok && <span className="block text-muted-foreground">{check.fix}</span>}
                         </span>
                         {!check.ok && <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => goTo(check.step)}>Resolver</Button>}
@@ -483,21 +527,24 @@ function ProposalEditorPage() {
                   {!readOnly && (<>
                     <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
                       <Button type="button" variant="outline" onClick={openClientView} disabled={saving}><Icon name="eye" className="w-4 h-4 mr-1" /> Ver como o cliente vai ver</Button>
-                      <ConfirmDialog title={`Criar o link de ${proposal.number}?`}
-                        description="O documento é congelado e a proposta ganha um link para o cliente ler e aceitar. Nenhum e-mail é enviado: o link é copiado para você mandar por onde quiser. Depois disso ela não é mais editada: para mudar algo, cria-se uma revisão."
+                      <ConfirmDialog title={negativeMargin ? `Criar o link de ${proposal.number} com margem negativa?` : `Criar o link de ${proposal.number}?`}
+                        description={`${marginWarning}O documento é congelado e a proposta ganha um link para o cliente ler e aceitar. Nenhum e-mail é enviado: o link é copiado para você mandar por onde quiser. Depois disso ela não é mais editada: para mudar algo, cria-se uma revisão.`}
+                        slideLabel={negativeMargin ? "Deslize para criar mesmo assim" : undefined}
                         onConfirm={() => setStatus({ status: "enviada" })}>
                         <Button type="button" variant="outline" disabled={changing || saving || dirty || blocking.length > 0}><Icon name="copy" className="w-4 h-4 mr-1" /> Criar e copiar o link</Button>
                       </ConfirmDialog>
-                      <ConfirmDialog title={`Enviar ${proposal.number} por e-mail?`}
-                        description={`O documento é congelado e o link da proposta é enviado para ${draft.contactEmail || "o contato do cliente"}. Depois de enviada ela não é mais editada: para mudar algo, cria-se uma revisão.`}
+                      <ConfirmDialog title={negativeMargin ? `Enviar ${proposal.number} com margem negativa?` : `Enviar ${proposal.number} por e-mail?`}
+                        description={`${marginWarning}O documento é congelado e o link da proposta é enviado para ${draft.contactEmail || "o contato do cliente"}. Depois de enviada ela não é mais editada: para mudar algo, cria-se uma revisão.`}
+                        slideLabel={negativeMargin ? "Deslize para enviar mesmo assim" : undefined}
                         onConfirm={() => setStatus({ status: "enviada", notify: true })}>
                         <Button type="button" disabled={changing || saving || dirty || blocking.length > 0 || !canEmail}><Icon name="send" className="w-4 h-4 mr-1" /> Enviar por e-mail</Button>
                       </ConfirmDialog>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {!proposal.emailConfigured ? "O envio de e-mail pelo sistema não está configurado: crie o link e mande pelo seu e-mail ou WhatsApp."
-                        : !draft.contactEmail ? "Para enviar por e-mail, informe o e-mail do contato do cliente no passo Proposta, em Mais opções."
-                          : <>O e-mail vai para <b className="text-foreground">{draft.contactEmail}</b>, o contato do cliente desta proposta. Para mandar para outro endereço, troque no passo Proposta, em Mais opções.</>}
+                        : !contactEmail ? "Para enviar por e-mail, informe o e-mail do contato do cliente no passo Proposta."
+                          : !emailOk ? <>O e-mail <b className="text-foreground">{contactEmail}</b> não é válido: corrija no passo Proposta para enviar por e-mail.</>
+                          : <>O e-mail vai para <b className="text-foreground">{contactEmail}</b>, o contato do cliente desta proposta. Para mandar para outro endereço, troque no passo Proposta.</>}
                     </p>
                   </>)}
                   {!readOnly && (dirty || blocking.length > 0) && (
@@ -548,6 +595,26 @@ function ProposalEditorPage() {
 
       <RecordFilesPanel entity="proposal" entityId={proposal.id} className="mt-4" title="Arquivos da proposta" hint="Pedido do cliente, memoriais, fotos da visita e o que mais for desta proposta. Quem vê a proposta vê os arquivos." />
 
+      <ConfirmDialog
+        open={blocker.status === "blocked" && !leaving}
+        onOpenChange={(open) => { if (!open && !leavingRef.current && blocker.status === "blocked") blocker.reset(); }}
+        title="Sair sem salvar a proposta?"
+        description={calcError
+          ? `Há alterações que ainda não foram salvas, e agora não dá para salvar porque o cálculo falhou: ${calcError}. Se sair, elas são descartadas.`
+          : "Há alterações nesta proposta que ainda não foram salvas. Se sair sem salvar, elas são descartadas."}
+        cancelLabel="Continuar editando"
+        secondaryLabel={calcError ? undefined : "Sair sem salvar"}
+        onSecondary={() => { if (blocker.status === "blocked") { leavingRef.current = true; blocker.proceed(); } }}
+        confirmLabel={calcError ? "Sair sem salvar" : "Salvar e sair"}
+        onConfirm={() => {
+          if (blocker.status !== "blocked") return;
+          leavingRef.current = true;
+          if (calcError) { blocker.proceed(); return; }
+          setLeaving(true);
+          const done = (go: boolean) => { leavingRef.current = false; setLeaving(false); if (go) blocker.proceed(); else blocker.reset(); };
+          save({ leaving: true }, { onSuccess: () => done(true), onError: () => done(false) });
+        }}
+      />
       {newDeal && <NewDealDialog proposalIds={[proposal.id]} onClose={() => setNewDeal(false)} onCreated={(deal) => navigate({ to: "/comercial/negociacoes/$dealId", params: { dealId: String(deal.id) } })} />}
       {decision && (
         <DecisionDialog decision={decision} number={proposal.number} pending={changing} onClose={() => setDecision(null)}

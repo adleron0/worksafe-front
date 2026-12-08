@@ -1,4 +1,5 @@
 import { NumField, money } from "./commercial";
+import { Checkbox } from "@/components/ui/checkbox";
 
 /**
  * Impostos retidos pelo cliente na nota (ISS, INSS, IR, PIS, COFINS, CSLL).
@@ -57,13 +58,24 @@ export function rebase(state: RetentionState, base: number): RetentionState {
 
 export const retentionList = (state: RetentionState) =>
   RETENTION_TAXES.map((t) => ({ tax: t.id, rate: state[t.id].rate, value: state[t.id].value })).filter((r) => (r.value ?? 0) > 0);
+/** As alíquotas do faturamento diferem das guardadas no contrato? (só conta o que foi informado por alíquota) */
+export function ratesDiffer(state: RetentionState, saved: RetentionRates = {}): boolean {
+  return RETENTION_TAXES.some((t) => {
+    const row = state[t.id];
+    const has = (row.value ?? 0) > 0;
+    if (!has) return (saved[t.id] ?? 0) > 0;
+    if (row.rate === null) return false; // digitada só como valor: não vira taxa
+    return Math.abs((saved[t.id] ?? 0) - row.rate) > 0.0001;
+  });
+}
+
 export const retentionSum = (state: RetentionState) => round2(retentionList(state).reduce((sum, r) => sum + (r.value ?? 0), 0));
 
 /**
  * Campos das retenções: alíquota (%) ou valor (R$) por imposto. Vazio = o
  * cliente não reteve aquele imposto.
  */
-export function RetentionFields({ base, receivable, deposit, state, onChange, idPrefix = "ret" }: {
+export function RetentionFields({ base, receivable, deposit, state, onChange, idPrefix = "ret", save }: {
   /** valor da nota (base do imposto) */
   base: number;
   /** o que fica a receber antes das retenções (na obra, a nota menos a caução) */
@@ -71,6 +83,8 @@ export function RetentionFields({ base, receivable, deposit, state, onChange, id
   /** caução contratual retida desta nota (vai para a conta da caução, paga no fim da obra) */
   deposit?: number;
   state: RetentionState; onChange: (state: RetentionState) => void; idPrefix?: string;
+  /** "Guardar estas retenções para o contrato": a caixa e o seu valor (vem marcada quando as taxas diferem das guardadas) */
+  save?: { checked: boolean; onChange: (checked: boolean) => void; differs: boolean };
 }) {
   const total = retentionSum(state);
   const gross = deposit !== undefined ? round2(base - deposit) : receivable ?? base;
@@ -105,6 +119,12 @@ export function RetentionFields({ base, receivable, deposit, state, onChange, id
         </p>
         {total >= gross && <p className="text-sm text-red-600">As retenções passam do valor a receber.</p>}
       </div>
+      {save && (save.differs || save.checked) && (
+        <label className="flex items-start gap-2 text-[13px]">
+          <Checkbox checked={save.checked} onCheckedChange={(v) => save.onChange(v === true)} className="mt-0.5" aria-label="Guardar estas retenções para o contrato" />
+          <span>Guardar estas retenções para o contrato <span className="text-muted-foreground">(as próximas notas já vêm com elas; valor digitado sem alíquota não é guardado)</span></span>
+        </label>
+      )}
     </section>
   );
 }

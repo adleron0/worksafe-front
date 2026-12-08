@@ -24,10 +24,12 @@ export const Route = createFileRoute("/_authenticated/financeiro/_conciliacao/co
 });
 
 interface Candidate { type: "payable" | "receivable"; mode: "baixar" | "vincular"; id: number; label: string; who: string; value: number; date: string }
-interface Line { fitId: string; date: string; amount: number; memo: string; type: string; status: "conciliado" | "sugerido" | "sem_par" | "antes_inicio"; candidates: Candidate[] }
+/** O mesmo movimento já lançado por outro extrato (OFX e PDF do mesmo mês, releitura do PDF). */
+interface Duplicate { type: "payable" | "receivable" | "transfer"; id: number; label: string; who: string; value: number; date: string; how: string }
+interface Line { fitId: string; date: string; amount: number; memo: string; type: string; status: "conciliado" | "sugerido" | "sem_par" | "antes_inicio" | "repetido"; candidates: Candidate[]; duplicate?: Duplicate }
 interface Preview {
   bankAccountId: number; start: string | null; period: { from: string; to: string };
-  totals: { lines: number; reconciled: number; suggested: number; unmatched: number; beforeStart: number };
+  totals: { lines: number; reconciled: number; suggested: number; unmatched: number; beforeStart: number; duplicates?: number };
   /** saldo do extrato (LEDGERBAL) x saldo do sistema no fim do mesmo dia */
   balance: { date: string; statement: number | null; system: number; opening: number };
   items: Line[];
@@ -40,6 +42,8 @@ interface Draft extends Preview {
   bankAccount: { id: number; name: string };
   check: { opening: number; closing: number; credits: number; debits: number; difference: number; ok: boolean };
   items: Array<Line & { proposed: Proposal | null }>;
+  /** outro extrato desta conta, já lançado, que cobre parte do mesmo período */
+  overlaps?: Array<{ id: number; status: string; source: string; fileName: string | null; period: { from: string; to: string } }>;
 }
 interface DraftRow { id: number; bankAccount: string; status: Draft["status"]; source: string; fileName: string | null; periodFrom: string; periodTo: string; difference: number }
 const DRAFT_STATUS: Record<Draft["status"], string> = { rascunho: "aguardando revisão", nao_confere: "soma não confere", parcial: "lançado em parte", lancado: "lançado", descartado: "descartado" };
@@ -49,6 +53,7 @@ const STATUS = {
   sugerido: { text: "Par encontrado", tone: "info" },
   sem_par: { text: "Sem par", tone: "warning" },
   antes_inicio: { text: "Antes da data inicial", tone: "neutral" },
+  repetido: { text: "Possível repetição", tone: "danger" },
 } as const;
 const SETTLED = (status: Line["status"]) => status === "conciliado" || status === "antes_inicio";
 
@@ -225,9 +230,16 @@ function Reconciliation() {
             <StatusBadge tone="info" pulse={false}>{preview.totals.suggested} com par</StatusBadge>
             <StatusBadge tone="warning" pulse={false}>{preview.totals.unmatched} sem par</StatusBadge>
             {preview.totals.beforeStart > 0 && <StatusBadge tone="neutral" pulse={false}>{preview.totals.beforeStart} antes da data inicial</StatusBadge>}
+            {(preview.totals.duplicates ?? 0) > 0 && <StatusBadge tone="danger" pulse={false}>{preview.totals.duplicates} possível(is) repetição(ões)</StatusBadge>}
             <Button variant="link" size="sm" className="px-0" onClick={() => setHideDone((v) => !v)}>{hideDone ? "Mostrar as já resolvidas" : "Esconder as já resolvidas"}</Button>
             {can(`update_${FINANCIAL_ABILITY}`) && <Button className="ml-auto" disabled={applying || !pending || (!!draft && (!draft.check.ok || draft.status === "lancado" || draft.status === "descartado"))} onClick={() => apply()}>{draft ? "Lançar" : "Conciliar"} {pending} linha(s)</Button>}
           </div>
+          {!!draft?.overlaps?.length && (
+            <p className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200 p-3 mb-3 text-sm">
+              <Icon name="triangle-alert" className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>Já existe extrato desta conta lançado no mesmo período ({draft.overlaps.map((o) => `${formatDate(o.period.from)} a ${formatDate(o.period.to)}`).join(", ")}). Confira se não é o mesmo mês entrando duas vezes.</span>
+            </p>
+          )}
           {!preview.start && (
             <p className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200 p-3 mb-3 text-sm">
               <Icon name="flag" className="w-4 h-4 mt-0.5 shrink-0" />
@@ -269,6 +281,11 @@ function Reconciliation() {
                   {line.status === "antes_inicio" && <p className="w-full xl:w-auto xl:flex-1 text-xs text-muted-foreground">Já está dentro do saldo inicial. Nada a fazer.</p>}
                   {!SETTLED(line.status) && (
                     <div className="w-full xl:w-auto xl:flex-1 flex flex-col gap-2 min-w-0">
+                      {line.duplicate && (
+                        <p className="text-xs text-red-700 dark:text-red-300 break-words">
+                          Parece já lançada: {line.duplicate.how} · {line.duplicate.label}{line.duplicate.who ? ` · ${line.duplicate.who}` : ""} · {formatMoney(line.duplicate.value)} em {formatDate(line.duplicate.date)}. Só lance se for outro movimento.
+                        </p>
+                      )}
                       <Select name={`choice-${line.fitId}`} options={options} state={choice.action} onChange={(_, v) => setChoice(line.fitId, { action: String(v) })} />
                       {choice.action === "criar" && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

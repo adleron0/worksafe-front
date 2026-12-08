@@ -20,6 +20,15 @@ export interface ContractInstallment {
   work?: WorkState;
   /** caução contratual retida (ou a reter) na nota desta parcela */
   depositValue?: number | null;
+  /** sem nota e a condição combinada ainda não aconteceu: o que ela espera (faturar agora = adiantar) */
+  waitingFor?: string | null;
+  /** aviso de ordem: parcela anterior ainda sem nota ("A parcela 1/3 (entrada) ainda não foi faturada") */
+  pendingBefore?: string | null;
+  /** aviso do vencimento sugerido (ex.: sem prazo combinado, vence na data da nota) */
+  dueWarning?: string | null;
+  /** faturada antes da condição combinada, com o motivo */
+  billedEarly?: boolean;
+  billedEarlyReason?: string | null;
   record: { id: number; status: string; dueDate: string | null; paidAt: string | null; invoiceNumber: string | null; invoiceIssuedAt: string | null; hasInvoiceFile: boolean; paid: boolean; netValue?: number | null } | null;
 }
 
@@ -44,6 +53,14 @@ export interface Contract {
   billingMode?: "parcelas" | "periodo" | "medicao";
   /** alíquotas que o cliente costuma reter na nota, em % (sugestão ao faturar) */
   retentionRates?: RetentionRates;
+  /** as alíquotas ainda não foram confirmadas: de onde vieram (outro contrato do cliente, serviço fiscal) */
+  retentionRatesFrom?: string | null;
+  /** impostos retidos pelo cliente nas notas desta venda (ISS, INSS…): fecham a conta do recebido */
+  retained?: number;
+  /** caução retida nas notas e ainda não recebida */
+  depositHeld?: number;
+  /** OS concluída e todas as parcelas com nota: a página sugere concluir o contrato (não conclui sozinho) */
+  closingHint?: boolean;
   /** serviço: avanço da obra pelos RDOs fechados da OS */
   workProgress?: { percent: number | null; date: string | null } | null;
   /** caução contratual das parcelas */
@@ -85,6 +102,7 @@ export interface BillingRow extends Omit<ContractInstallment, "id"> {
   stage: BillingStage; contractId: number; contractNumber: string; contractStatus: ContractStatus; kind: ProposalKind; title: string;
   proposal: { id: number; number: string } | null; customer: { id: number; name: string }; waitingFor: string | null; customerOrder: CustomerOrder;
   retentionRates?: RetentionRates;
+  retentionRatesFrom?: string | null;
 }
 export interface BillingQueue { rows: BillingRow[]; summary: Record<BillingStage, { count: number; total: number }>; recentDays: number }
 export const BILLING_KEY = "commercialBilling";

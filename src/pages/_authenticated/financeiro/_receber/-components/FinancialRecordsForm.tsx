@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { get, post, put } from "@/services/api";
@@ -51,6 +52,8 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
   // Cobrança de gateway espelha o provedor: aqui só entram NF e anotações.
   const gatewayOwned = isEdit && formData?.gateway !== "manual";
   const settled = formData?.status === "received";
+  // conta que veio do faturamento de um contrato: cliente e valor vêm de lá (corrige-se desfazendo o faturamento)
+  const fromContract = isEdit && !!formData?.contractId;
 
   const [state, setState] = useState<FormState>({
     customerId: formData?.customerId ? String(formData.customerId) : "",
@@ -178,7 +181,9 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
           {state.installmentNumber && state.installmentTotal && <SummaryRow label="Parcela">{state.installmentNumber} de {state.installmentTotal}</SummaryRow>}
           <SummaryRow label="Situação">{statusLabel}</SummaryRow>
           {gatewayOwned && formData?.entity && <SummaryRow label="Empresa"><EntityBadge entity={formData.entity} /></SummaryRow>}
-          {isEdit && <SummaryRow label="Origem">{formData?.gateway === "manual" ? "Manual" : formData?.gateway.toUpperCase()}</SummaryRow>}
+          {isEdit && <SummaryRow label="Origem">{fromContract
+            ? <Link to="/comercial/contratos/$contractId" params={{ contractId: String(formData!.contractId) }} className="underline">Contrato</Link>
+            : formData?.gateway === "manual" ? "Manual" : formData?.gateway.toUpperCase()}</SummaryRow>}
         </section>
 
         <div className="flex flex-col gap-2">
@@ -193,13 +198,20 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
           </p>
         )}
 
+        {fromContract && (
+          <p className="text-sm rounded-card border border-sky-300 bg-sky-50 dark:bg-sky-950 p-3 text-sky-900 dark:text-sky-100">
+            Esta conta veio do faturamento de um contrato: cliente e valor vêm da nota registrada lá. Para corrigir, desfaça o faturamento da parcela no{" "}
+            <Link to="/comercial/contratos/$contractId" params={{ contractId: String(formData!.contractId) }} className="underline font-medium">contrato</Link> e registre de novo.
+          </p>
+        )}
+
         {!gatewayOwned && (
           <FormSection title="Dados da conta" description="De quem, o que é, quanto e quando.">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="customerId">Cliente <span>*</span></Label>
                 <Select name="customerId" options={(customers?.rows ?? []) as never[]} state={state.customerId} onChange={set}
-                  placeholder="Selecione o cliente" isLoading={loadingCustomers} modal />
+                  placeholder="Selecione o cliente" isLoading={loadingCustomers} disabled={fromContract} modal />
                 {hint("customerId")}
               </div>
               <div>
@@ -212,8 +224,8 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <Label htmlFor="value">Valor <span>*</span></Label>
-                <Input id="value" name="value" format="currency" value={state.value} onValueChange={set} disabled={settled} className="mt-1" />
-                {settled && <p className="text-xs text-muted-foreground mt-1">Estorne a baixa para alterar o valor.</p>}
+                <Input id="value" name="value" format="currency" value={state.value} onValueChange={set} disabled={settled || fromContract} className="mt-1" />
+                {settled && !fromContract && <p className="text-xs text-muted-foreground mt-1">Estorne a baixa para alterar o valor.</p>}
                 {hint("value")}
               </div>
               <div>

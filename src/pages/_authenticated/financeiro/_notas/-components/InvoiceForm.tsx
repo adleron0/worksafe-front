@@ -359,6 +359,14 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
     placeChecked.current = true;
     if (fold(emitter.cityName) === fold(draft.place.city) && (emitter.uf ?? "").toUpperCase() === draft.place.uf) setState((prev) => ({ ...prev, otherPlace: false }));
   }, [draft, emitter]);
+  // a cidade da prestação é duvidosa quando veio do cadastro do cliente ou o local da OS não diz a cidade
+  const placeDoubt = !!draft && (draft.place?.source === "cliente" || !!draft.placeUnparsed);
+  // obra (07.02): o ISS é devido no local da obra, então a cidade é confirmada na revisão
+  const isWork = !!service?.nationalCode && service.nationalCode.replace(/\D/g, "").startsWith("0702");
+  const placeText = state.otherPlace && state.placeCity ? `${state.placeCity}/${state.placeUf}` : emitter?.cityName ? `${emitter.cityName}/${emitter.uf ?? ""} (sede)` : "a sede do CNPJ";
+  const [placeConfirmed, setPlaceConfirmed] = useState(false);
+  useEffect(() => { setPlaceConfirmed(false); }, [state.otherPlace, state.placeCity, state.placeUf, state.serviceCodeId]);
+  const needsPlaceConfirm = isWork && !external && !!origin;
   const lockedEmitter = !!invoice?.dpsNumber && invoice.status !== "rascunho" && invoice.status !== "rejeitada";
   const area: OriginArea | null = origin?.area ?? (service?.rental ? "locacao" : null);
   const stepOk = [
@@ -413,7 +421,7 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
         {step === STEPS.length - 1 && (external ? (
           <Button type="button" disabled={registering || !state.number || !ready} onClick={() => register()}>Registrar nota emitida fora</Button>
         ) : (
-          <SlideConfirm label={testing ? "Deslize para emitir (teste)" : "Deslize para emitir a nota"} pending={saving} disabled={!canEmitNow} onConfirm={() => { save(true); }} />
+          <SlideConfirm label={testing ? "Deslize para emitir (teste)" : "Deslize para emitir a nota"} pending={saving} disabled={!canEmitNow || (needsPlaceConfirm && !placeConfirmed)} onConfirm={() => { save(true); }} />
         ))}
         {step < STEPS.length - 1 && <Button type="button" onClick={() => setStep(step + 1)}>Continuar <Icon name="arrow-right" className="w-4 h-4" /></Button>}
         {!external && <Button type="button" variant="outline" disabled={saving || !ready} onClick={() => save(false)}>Salvar rascunho</Button>}
@@ -621,11 +629,22 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
             <div className="grid grid-cols-3 gap-4">
               <div className="col-span-2"><Label>Cidade da prestação</Label><Input name="placeCity" value={state.placeCity} onValueChange={(_, v) => set("placeCity", String(v))} className="mt-1" /></div>
               <div><Label>UF</Label><Select name="placeUf" options={UFS as never[]} state={state.placeUf} onChange={(_, v) => set("placeUf", pick(v))} placeholder="UF" modal /></div>
-              {draft?.place && fold(state.placeCity) === fold(draft.place.city) && (
-                <p className="col-span-3 text-[11px] text-muted-foreground -mt-2">{draft.place.source === "os"
-                  ? "Cidade do local da OS (onde o serviço foi prestado)."
-                  : "Veio do cadastro do cliente (a OS não tem cidade no local). Confira se o serviço foi prestado aqui."}</p>
+              {draft?.place?.source === "os" && fold(state.placeCity) === fold(draft.place.city) && (
+                <p className="col-span-3 text-[11px] text-muted-foreground -mt-2">Cidade do local da OS (onde o serviço foi prestado).</p>
               )}
+            </div>
+          )}
+          {placeDoubt && (
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-[13px] text-amber-900 dark:text-amber-100">
+              <Icon name="triangle-alert" className="w-4 h-4 mt-0.5 shrink-0" />
+              <div className="min-w-0">
+                <p className="font-semibold">Confira a cidade da obra. O local da OS não diz a cidade.</p>
+                <p>
+                  {draft?.placeLocation ? <>Local da OS: “{draft.placeLocation}”. </> : null}
+                  {draft?.place?.source === "cliente" ? `Por isso veio a cidade do cadastro do cliente (${draft.place.city}/${draft.place.uf}).` : "Por isso a nota está com a sede do CNPJ."}
+                  {isWork ? " Na obra (07.02) o ISS é devido no município da obra." : ""}
+                </p>
+              </div>
             </div>
           )}
         </FormSection>
@@ -721,6 +740,7 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
               { idx: 1, label: "Competência", value: dateBr(state.competence) },
               { idx: 1, label: "Discriminação", value: state.description || "—", long: true },
               { idx: 2, label: "Valores", value: calc ? `${money(calc.gross)} · líquido ${money(calc.net)}${calc.retainedTotal ? ` (retido ${money(calc.retainedTotal)})` : ""}` : money(state.grossValue) },
+              { idx: 1, label: "Prestado em", value: preview?.placeLabel ?? placeText },
               { idx: 2, label: "ISS", value: service?.nonIss ? "não incide (locação / reforma)" : calc?.issWithheld ? `retido pelo cliente · ${rateText(calc.issRate)}%` : "pelo Simples (sem destaque)" },
               { idx: 2, label: "Cobrança", value: testing && !external ? "nenhuma (testes)" : origin ? (origin.kind === "contract" ? "pelo saldo do contrato" : origin.kind === "subscriptions" ? "já paga" : "pelo faturamento da origem") : state.createReceivable ? `conta a receber · vence ${dateBr(state.dueDate)}` : "sem conta a receber" },
             ].map((row) => (
@@ -731,6 +751,12 @@ export default function InvoiceForm({ invoice, external = false, draft }: { invo
               </div>
             ))}
           </div>
+          {needsPlaceConfirm && (
+            <label className={cn("flex items-start gap-2 rounded-lg border px-3 py-2 text-[13px]", placeDoubt ? "border-amber-300 bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-100" : "bg-muted/40")}>
+              <Checkbox checked={placeConfirmed} onCheckedChange={(v) => setPlaceConfirmed(v === true)} className="mt-0.5" aria-label="Confirmar a cidade da obra" />
+              <span>Confirmo que a obra foi em <b>{preview?.placeLabel ?? placeText}</b>. Serviço de obra (07.02): o ISS é devido no município da obra.</span>
+            </label>
+          )}
         </FormSection>
       </>}
 

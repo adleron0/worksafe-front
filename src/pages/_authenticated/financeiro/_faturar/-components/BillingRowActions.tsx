@@ -9,7 +9,7 @@ import { isMeasurement, isWork } from "./billingColumns";
 
 /**
  * Ações de uma parcela na lista: "Registrar NF" fica à mostra quando já pode faturar;
- * "Faturar mesmo assim" e "Desfazer" (com confirmação) moram no menu ⋯.
+ * "Adiantar o faturamento" e "Desfazer" (com confirmação) moram no menu ⋯.
  */
 export default function BillingRowActions({ row, canBill, canUnbill, onBill, onUnbill }: {
   row: BillingRow; canBill: boolean; canUnbill: boolean; onBill: () => void; onUnbill: () => void;
@@ -26,7 +26,7 @@ export default function BillingRowActions({ row, canBill, canUnbill, onBill, onU
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild><RowActionsTrigger label={`Ações de ${row.customer.name}`} /></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {canForce && <DropdownMenuItem className="gap-2" onSelect={onBill}><Icon name="receipt" className="w-3.5 h-3.5" /> Faturar mesmo assim</DropdownMenuItem>}
+            {canForce && <DropdownMenuItem className="gap-2" onSelect={onBill}><Icon name="fast-forward" className="w-3.5 h-3.5" /> Adiantar o faturamento</DropdownMenuItem>}
             {canUndo && <DropdownMenuItem className="gap-2" onSelect={() => setConfirm(true)}><Icon name="undo-2" className="w-3.5 h-3.5" /> Desfazer</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>

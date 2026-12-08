@@ -19,6 +19,9 @@ export interface ContractFiscalSummary {
   balance: number;
   invoices: Array<{ id: number; number: string | null; status: InvoiceStatus; provider: string; environment: string; amount: number; issuedAt: string | null; kind: string | null; mode: string | null; label: string | null; coverage: { used: number; left: number } | null }>;
   available: Array<{ id: number; number: string | null; left: number; issuedAt: string | null; environment: string }>;
+  /** NF emitida fora registrada ao faturar que não entrou em Notas fiscais (sem serviço fiscal, faturamentos antigos): conta no "Com nota" pelo registro */
+  registered?: Array<{ number: string; amount: number; issuedAt: string | null }>;
+  invoicedRegistered?: number;
 }
 
 export const contractFiscalKey = (contractId: number) => ["fiscalContractSummary", contractId];
@@ -45,7 +48,7 @@ export function ContractFiscalCard({ contractId }: { contractId: number }) {
   const { data } = useContractFiscal(contractId);
   if (!can("view_nfse") || !data) return null;
   const emit = (mode: "total" | "saldo" | "livre") => navigate({ to: "/financeiro/notas/nova", search: { origem: "contract", contrato: String(contractId), modo: mode } as never });
-  const nothingYet = data.invoices.every((i) => i.status !== "autorizada");
+  const nothingYet = data.invoices.every((i) => i.status !== "autorizada") && !data.registered?.length;
   return (
     <section className="rounded-card border bg-card p-4 text-sm" aria-label="Notas fiscais do contrato">
       <h2 className="font-semibold text-base flex items-center gap-1.5"><Icon name="file-badge" className="w-4 h-4" /> Notas fiscais</h2>
@@ -55,13 +58,26 @@ export function ContractFiscalCard({ contractId }: { contractId: number }) {
         <div className="rounded-lg border px-2 py-1.5 bg-primary-soft"><p className="text-[11px] text-muted-foreground">Saldo a notar</p><p className="font-semibold tabular-nums">{money(data.balance)}</p></div>
       </div>
       {data.invoicedTest > 0 && <p className="text-[11px] text-muted-foreground mt-1">Inclui {money(data.invoicedTest)} em notas de teste (sem valor fiscal).</p>}
-      {data.invoices.length > 0 && (
+      {(data.invoicedRegistered ?? 0) > 0 && <p className="text-[11px] text-muted-foreground mt-1">Inclui {money(data.invoicedRegistered!)} em notas emitidas fora e registradas ao faturar.</p>}
+      {(data.invoices.length > 0 || (data.registered?.length ?? 0) > 0) && (
         <ul className="mt-3 divide-y">
+          {data.registered?.map((reg) => (
+            <li key={`reg-${reg.number}`} className="py-1.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="font-medium">NF {reg.number}</span>
+                <span className="text-xs text-muted-foreground"> · emitida fora{reg.issuedAt ? ` em ${dateBr(reg.issuedAt)}` : ""}</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="tabular-nums">{money(reg.amount)}</span>
+                <StatusBadge tone="neutral" pulse={false}>Registrada</StatusBadge>
+              </div>
+            </li>
+          ))}
           {data.invoices.map((inv) => (
             <li key={inv.id} className="py-1.5 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <Link to="/financeiro/notas/$invoiceId" params={{ invoiceId: String(inv.id) }} className="underline font-medium">{inv.number ? `NF ${inv.number}` : `Rascunho ${inv.id}`}</Link>
-                <span className="text-xs text-muted-foreground"> · {inv.kind ? KIND_LABEL[inv.kind] ?? inv.kind : "avulsa"}{inv.coverage ? ` · saldo ${money(inv.coverage.left)}` : ""}</span>
+                <span className="text-xs text-muted-foreground"> · {inv.kind ? KIND_LABEL[inv.kind] ?? inv.kind : "avulsa"}{inv.provider === "externa" ? " · emitida fora" : ""}{inv.coverage ? ` · saldo ${money(inv.coverage.left)}` : ""}</span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="tabular-nums">{money(inv.amount)}</span>

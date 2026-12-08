@@ -101,10 +101,14 @@ function ProgressMeasurementPage() {
     onError: fail("Não foi possível salvar"),
   });
   const { mutate: setStatus, isPending: changing } = useMutation({
-    mutationFn: (body: { status: ProgressStatus; name?: string; role?: string; note?: string; at?: string | null }) => commercialApi.patch<ProgressMeasurement>(`${base}/${id}/status`, body),
+    mutationFn: (body: { status: ProgressStatus; name?: string; role?: string; note?: string; at?: string | null }) => commercialApi.patch<ProgressMeasurement & { agreedDone?: string | null }>(`${base}/${id}/status`, body),
     onSuccess: (saved) => {
       refresh(saved); setApproving(false);
-      toast({ title: saved.status === "aprovada" ? "Aprovação registrada" : saved.status === "enviada" ? "Marcado como enviado" : "Voltou para rascunho", variant: "success" });
+      toast({
+        title: saved.status === "aprovada" ? "Aprovação registrada" : saved.status === "enviada" ? "Marcado como enviado" : "Voltou para rascunho",
+        description: saved.agreedDone ? `A medição combinada de ${dateBr(saved.agreedDone)} foi dada como feita e saiu da venda.` : undefined,
+        variant: "success",
+      });
     },
     onError: fail("Não foi possível mudar a situação"),
   });
@@ -209,14 +213,13 @@ function ProgressMeasurementPage() {
           {steps.length > 0 && (
             <div className="grid gap-2">
               {steps.map((s) => (
-                <div key={s.step} className="grid grid-cols-[minmax(0,1fr)_110px] sm:grid-cols-[minmax(0,1fr)_140px_120px] items-center gap-2">
+                <div key={s.step} className="grid grid-cols-[minmax(0,1fr)_110px] items-center gap-2">
                   <div className="min-w-0">
-                    <p className="text-sm truncate">{s.title}</p>
-                    <p className="text-xs text-muted-foreground">anterior {pctBr(s.prevPercent)}{s.reportedPercent !== null ? ` · RDO ${pctBr(s.reportedPercent)}` : ""}</p>
+                    <p className="text-sm break-words">{s.title}</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">anterior {pctBr(s.prevPercent)}{s.reportedPercent !== null ? ` · RDO ${pctBr(s.reportedPercent)}` : ""} · no período {pctBr(Math.max(0, s.accPercent - s.prevPercent))}</p>
                   </div>
                   <NumField ariaLabel={`% acumulado de ${s.title}`} kind="number" suffix="%" value={s.accPercent} disabled={!editable}
                     onChange={(v) => set({ steps: { ...form.steps, [s.step]: Math.min(100, Math.max(0, v)) } })} />
-                  <p className="hidden sm:block text-xs text-muted-foreground text-right tabular-nums">no período {pctBr(Math.max(0, s.accPercent - s.prevPercent))}</p>
                 </div>
               ))}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm">

@@ -133,7 +133,7 @@ export function BillDialog({ contract, installment, others = [], onClose, onDone
           <UseIssuedInvoice contractId={contract.id} amount={base} value={covering?.id ?? null} onChange={pickCovering} />
           <div className="grid sm:grid-cols-3 gap-3">
             <div><Label htmlFor="billNumber">Número da nota <span>*</span></Label>
-              <ShadInput id="billNumber" className="mt-1" value={form.invoiceNumber} maxLength={60} autoFocus disabled={!!covering} onChange={(event) => setForm((f) => ({ ...f, invoiceNumber: event.target.value }))} /></div>
+              <ShadInput id="billNumber" className="mt-1" value={form.invoiceNumber} maxLength={20} autoFocus disabled={!!covering} onChange={(event) => setForm((f) => ({ ...f, invoiceNumber: event.target.value }))} /></div>
             <div><Label>Data da nota <span>*</span></Label>
               <CalendarPicker mode="single" name="invoiceIssuedAt" className="mt-1 w-full" value={form.invoiceIssuedAt} disabled={!!covering} fromYear={2024} toYear={2040}
                 onValueChange={(_, value) => setForm((f) => ({ ...f, invoiceIssuedAt: value ?? "" }))} /></div>

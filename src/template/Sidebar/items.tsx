@@ -58,6 +58,7 @@ export const groups: SidebarGroup[] = [
           { title: "Respostas e etiquetas", permissions: ["view_conversas", "todas_conversas", "canais_conversas"], icon: "zap", path: "/conversas/respostas" },
           { title: "Métricas", permissions: ["todas_conversas", "canais_conversas"], icon: "chart-column", path: "/conversas/metricas" },
           { title: "Números", permissions: ["canais_conversas"], icon: "smartphone", path: "/conversas/numeros" },
+          { title: "Setores", permissions: ["canais_conversas"], icon: "users-round", path: "/conversas/setores" },
         ],
       },
       {

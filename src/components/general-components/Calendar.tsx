@@ -83,7 +83,7 @@ const CalendarPicker = ({
   // For multiple mode
   const [dates, setDates] = useState<Date[]>([]);
 
-  // For natural mode
+  // Popover aberto (controlado: a data única e o modo natural fecham ao escolher)
   const [open, setOpen] = useState(false);
   const [inputValue, setInputValue] = useState("");
   const [month, setMonth] = useState<Date | undefined>(date);
@@ -192,6 +192,8 @@ const CalendarPicker = ({
   // Handlers for each mode
   const handleSingleDateSelect = (selectedDate: Date | undefined) => {
     setDate(selectedDate);
+    // data única: escolheu o dia, fecha (trocar mês ou ano pelos seletores não passa por aqui)
+    if (selectedDate) setOpen(false);
 
     // Update via onValueChange callback
     if (onValueChange) {
@@ -597,7 +599,7 @@ const CalendarPicker = ({
   // Original render for other modes
   return (
     <div className="relative">
-      <Popover modal={true}>
+      <Popover modal={true} open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
             variant={buttonVariant}

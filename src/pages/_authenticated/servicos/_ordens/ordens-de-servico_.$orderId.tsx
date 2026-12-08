@@ -88,9 +88,13 @@ function OrderPage() {
 
   // pendências que pedem ação, no topo
   const pending: Array<{ text: string; to?: string; tone: "warn" | "danger" }> = [];
-  if (beforeStart && pendingChecks > 0) pending.push({ text: `Mobilização: ${pendingChecks} item${pendingChecks === 1 ? "" : "s"} a conferir`, tone: "warn" });
-  if (order.status === "em_execucao" && todayDay && todayDay.state === "sem_rdo") pending.push({ text: "RDO de hoje não lançado", to: "diario", tone: "danger" });
-  if (missing > (todayDay?.state === "sem_rdo" ? 1 : 0)) pending.push({ text: `${missing} dia${missing === 1 ? "" : "s"} de obra sem RDO`, to: "diario", tone: "danger" });
+  if (beforeStart && pendingChecks > 0) pending.push({ text: `Mobilização: ${pendingChecks} ${pendingChecks === 1 ? "item" : "itens"} a conferir`, tone: "warn" });
+  // obra com tudo feito (100%): não cobra o RDO de hoje, falta só concluir a OS
+  const allDone = (timeline?.done ?? 0) >= 100;
+  if (order.status === "em_execucao" && todayDay && todayDay.state === "sem_rdo" && !allDone) pending.push({ text: "RDO de hoje não lançado", to: "diario", tone: "danger" });
+  const todayMissing = todayDay?.state === "sem_rdo";
+  const missingShown = allDone && todayMissing ? missing - 1 : missing;
+  if (missingShown > (todayMissing && !allDone ? 1 : 0)) pending.push({ text: `${missingShown} dia${missingShown === 1 ? "" : "s"} de obra sem RDO`, to: "diario", tone: "danger" });
   if (waiting > 0) pending.push({ text: `${waiting} pedido${waiting === 1 ? "" : "s"} de compra esperando aprovação`, to: "materiais", tone: "warn" });
   if (!order.customerOrder?.number && order.status === "a_liberar") pending.push({ text: "Esperando o pedido do cliente (o Comercial informa)", tone: "warn" });
   if (!order.plannedStart && beforeStart) pending.push({ text: "Sem data de início", tone: "warn" });

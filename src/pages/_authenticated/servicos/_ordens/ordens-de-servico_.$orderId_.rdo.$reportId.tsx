@@ -101,6 +101,25 @@ function ConditionField({ label, value, note, disabled, placeholder, onValue, on
   );
 }
 
+const FINDINGS_KEY = "serviceReportFindings";
+
+/** O que conferir neste RDO. Só avisa: quem preenche corrige, quem revisa decide. */
+function Findings({ items }: { items: string[] }) {
+  const [all, setAll] = useState(false);
+  // gente em duas obras ao mesmo tempo vem primeiro: é o que mais pesa na revisão
+  const sorted = [...items.filter((text) => text.includes("no mesmo dia")), ...items.filter((text) => !text.includes("no mesmo dia"))];
+  const shown = all ? sorted : sorted.slice(0, 3);
+  return (
+    <div role="status" className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+      <p className="flex items-center gap-1.5 font-medium"><Icon name="list-checks" className="w-4 h-4 shrink-0" /> {items.length === 1 ? "1 ponto para conferir" : `${items.length} pontos para conferir`}</p>
+      <ul className="mt-1 list-disc pl-5 text-xs grid gap-0.5">{shown.map((text, index) => <li key={index}>{text}</li>)}</ul>
+      {sorted.length > 3 && (
+        <button type="button" className="mt-1 text-xs underline" onClick={() => setAll((current) => !current)}>{all ? "Mostrar menos" : `Ver todos (${sorted.length})`}</button>
+      )}
+    </div>
+  );
+}
+
 /** RDO de um dia de obra, pensado para o celular: uma coluna, campos grandes, botões fixos embaixo. */
 function ReportPage() {
   const { orderId, reportId } = Route.useParams();
@@ -118,6 +137,10 @@ function ReportPage() {
   const [form, setForm] = useState<Form | null>(null);
   const [uploading, setUploading] = useState(false);
   const [noting, setNoting] = useState<"reopen" | "return" | null>(null);
+  // RDO novo com algo digitado e outro dia escolhido: pergunta antes de trocar pelo modelo daquele dia
+  const [askDate, setAskDate] = useState<string | null>(null);
+  // o calendário guarda o dia clicado por dentro: cancelar a troca o remonta com a data que ficou
+  const [dateKey, setDateKey] = useState(0);
 
   // quem pode entrar na equipe do dia: os funcionários, com a disponibilidade na data do RDO
   const pickDate = form?.date ?? "";
@@ -131,6 +154,11 @@ function ReportPage() {
     // o modelo em branco não é guardado: abrir de novo traz a equipe e o avanço atuais
     gcTime: isNew ? 0 : undefined,
   });
+  // pontos para conferir, calculados pela API (o mesmo que o bot lê): falta preencher, horas fora do comum, gente em duas obras no mesmo dia...
+  const { data: findings } = useQuery({
+    queryKey: [FINDINGS_KEY, reportId], enabled: !isNew && !!report, staleTime: 30 * 1000,
+    queryFn: () => reportsApi.get<string[]>(`service-reports/${reportId}/findings`),
+  });
   // bots nas páginas: o bot sabe qual registro está aberto ("este", "esta")
   useBotContext({ entity: "rdo", id: Number(reportId) || undefined, label: "RDO", title: report ? `RDO de ${report.date.slice(0, 10).split("-").reverse().join("/")} · OS ${report.order?.number ?? orderId}` : undefined });
   useEffect(() => { if (report) { setForm(formOf(report)); setMoment((current) => current ?? momentOf(report)); } }, [report]);
@@ -140,6 +168,7 @@ function ReportPage() {
     queryClient.invalidateQueries({ queryKey: [RECENT_REPORTS_KEY] });
     queryClient.invalidateQueries({ queryKey: [ORDERS_KEY] });
     queryClient.invalidateQueries({ queryKey: [ORDER_KEY, orderId] });
+    queryClient.invalidateQueries({ queryKey: [FINDINGS_KEY] });
   };
   const fail = (title: string) => (err: unknown) => toast({ title, description: errorMessage(err), variant: "destructive" });
   /** Salva (criando no primeiro salvamento) e, se pedido, fecha em seguida. */
@@ -174,6 +203,14 @@ function ReportPage() {
   const canReturn = !isNew && can(`update_${ORDERS_ABILITY}`) && !report.returned;
   const dirty = isNew || JSON.stringify(form) !== JSON.stringify(formOf(report));
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => (current ? { ...current, [key]: value } : current));
+  /** Recarrega o modelo do RDO novo para outro dia: a equipe e as etapas previstas são as daquele dia, não as de hoje. */
+  const loadDate = (date: string) => navigate({ to: "/servicos/ordens-de-servico/$orderId/rdo/$reportId", params: { orderId, reportId }, search: { date }, replace: true });
+  const changeDate = (date: string) => {
+    if (!date || date === form.date) return;
+    if (!isNew) return set("date", date);
+    const typed = JSON.stringify({ ...form, date: report.date }) !== JSON.stringify(formOf(report));
+    if (typed) setAskDate(date); else loadDate(date);
+  };
   const hoursPerDay = report.hoursPerDay ?? 8;
   /** Horas de cada pessoa pela entrada e saída (a dela, ou a do dia); sem as duas horas, fica o que estava digitado. */
   const timed = (value: Form): Form => ({
@@ -244,6 +281,10 @@ function ReportPage() {
 
   return (
     <div className="pb-24">
+      <ConfirmDialog open={!!askDate} onOpenChange={(open) => { if (!open) { setAskDate(null); setDateKey((key) => key + 1); } }}
+        title={`Trocar o RDO para ${dateBr(askDate)}?`}
+        description={`A equipe, o avanço e as etapas previstas passam a ser as de ${dateBr(askDate)}, e o que já foi digitado aqui se perde. Para manter o que digitou, cancele, salve o rascunho e troque a data depois: o RDO salvo acompanha a data escolhida.`}
+        onConfirm={() => { const date = askDate; setAskDate(null); if (date) loadDate(date); }} />
       {back}
       <div className="flex flex-wrap items-center gap-2 mt-1">
         <h1 className="text-xl font-bold">RDO de {dateBr(form.date)}</h1>
@@ -262,6 +303,8 @@ function ReportPage() {
           RDO fechado{report.closedBy ? ` por ${report.closedBy}` : ""}{report.closedAt ? ` em ${new Date(report.closedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : ""}: somente leitura.
         </p>
       )}
+
+      {!isNew && !!findings?.length && <Findings items={findings} />}
 
       {editable && (
         <nav className="sticky top-0 z-10 -mx-1 mt-3 bg-background/95 backdrop-blur px-1 py-2" aria-label="Momentos do RDO">
@@ -285,8 +328,8 @@ function ReportPage() {
         <Section title="O dia">
           <div className="grid grid-cols-2 gap-3">
             <div><Label className="text-xs">Data</Label>
-              <CalendarPicker mode="single" name="reportDate" className="mt-1 w-full" value={form.date} disabled={!editable} fromYear={2024} toYear={2040}
-                onValueChange={(_, value) => set("date", String(value ?? "") || form.date)} /></div>
+              <CalendarPicker key={dateKey} mode="single" name="reportDate" className="mt-1 w-full" value={form.date} disabled={!editable} fromYear={2024} toYear={2040}
+                onValueChange={(_, value) => changeDate(String(value ?? ""))} /></div>
             <div><Label className="text-xs">Turno</Label>
               <Select name="shift" state={form.shift} disabled={!editable} modal={false} options={SHIFT_OPTIONS} onChange={(_, value) => setTimes({ shift: String(value || "integral") })} /></div>
           </div>

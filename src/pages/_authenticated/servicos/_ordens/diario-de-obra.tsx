@@ -12,7 +12,7 @@ import DataTable, { EmptyState } from "@/components/general-components/DataTable
 import { dateBr, errorMessage } from "../../comercial/-shared/commercial";
 import { ORDERS_ABILITY, RDO_PERMISSION } from "../-shared/orders";
 import { recentReportColumns } from "./-components/recentReportColumns";
-import { RECENT_REPORTS_KEY, RecentReports, reportsApi } from "../-shared/reports";
+import { RECENT_REPORTS_KEY, RecentReports, ReportStatusBadge, WEATHER_OPTIONS, hoursText, reportsApi } from "../-shared/reports";
 
 export const Route = createFileRoute("/_authenticated/servicos/_ordens/diario-de-obra")({
   component: DiaryPage,
@@ -63,13 +63,53 @@ function DiaryPage() {
           </div>
 
           <h2 className="mt-6 mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Últimos RDOs</h2>
-          <ListCard>
+          {/* no celular (abaixo de 600px) a tabela vira cartões: a tabela de 820px estourava a tela */}
+          <ListCard className="hidden min-[600px]:flex">
             <DataTable rows={data.rows} columns={recentReportColumns} getRowId={(row) => row.id} ariaLabel="Últimos RDOs" minWidth={820}
               onRowClick={(row) => navigate({ to: "/servicos/ordens-de-servico/$orderId/rdo/$reportId", params: { orderId: String(row.orderId), reportId: String(row.id) } })}
               empty={<EmptyState title="Nenhum RDO lançado ainda." />} />
           </ListCard>
+          <div className="grid gap-2 min-[600px]:hidden">
+            {data.rows.length === 0 && <p className="rounded-card border bg-card p-4 text-sm text-muted-foreground">Nenhum RDO lançado ainda.</p>}
+            {data.rows.map((row) => <RecentReportCard key={row.id} row={row} />)}
+          </div>
         </>
       )}
     </>
+  );
+}
+
+const WEATHER_ICON = Object.fromEntries(WEATHER_OPTIONS.map((option) => [option.id, option.icon]));
+
+/** Um RDO em cartão, para o celular: dia, obra, avanço e situação; o toque abre o RDO. */
+function RecentReportCard({ row }: { row: RecentReports["rows"][number] }) {
+  const done = row.done ?? null;
+  return (
+    <Link to="/servicos/ordens-de-servico/$orderId/rdo/$reportId" params={{ orderId: String(row.orderId), reportId: String(row.id) }}
+      className={`block rounded-card border bg-card p-3 ${tailwindUtils.cardClickable}`}>
+      <div className="flex items-start justify-between gap-2">
+        <p className="flex items-center gap-1.5 font-medium tabular-nums">
+          <Icon name={WEATHER_ICON[row.weather] ?? "sun"} className="w-4 h-4 shrink-0 text-muted-foreground" /> {dateBr(row.date)}
+          {row.shift !== "integral" && <span className="text-xs font-normal text-muted-foreground">· {row.shiftLabel}</span>}
+        </p>
+        <ReportStatusBadge status={row.status} returned={!!row.returned} />
+      </div>
+      {row.order && (
+        <p className="mt-1 text-sm truncate"><span className="tabular-nums text-muted-foreground">{row.order.number}</span> · {row.order.customer}</p>
+      )}
+      {row.order?.title && <p className="text-xs text-muted-foreground truncate">{row.order.title}</p>}
+      <div className="mt-2 flex items-center gap-2">
+        {done !== null ? (
+          <>
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Avanço da obra" aria-valuenow={Math.round(done)} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, done))}%` }} />
+            </div>
+            <span className="text-xs tabular-nums text-muted-foreground shrink-0">{String(Math.round(done))}% da obra</span>
+          </>
+        ) : <span className="flex-1" />}
+        <span className="text-xs tabular-nums text-muted-foreground shrink-0">{row.people} {row.people === 1 ? "pessoa" : "pessoas"} · {hoursText(row.hours)}</span>
+      </div>
+      {row.returned?.note && <p className="mt-1 text-xs text-red-700 dark:text-red-400 line-clamp-2">Corrigir: {row.returned.note}</p>}
+    </Link>
   );
 }

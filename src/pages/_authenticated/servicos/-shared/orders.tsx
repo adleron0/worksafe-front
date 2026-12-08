@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/services/api";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import CalendarPicker from "@/components/general-components/Calendar";
+import Icon from "@/components/general-components/Icon";
 import SlideConfirm from "@/components/general-components/SlideConfirm";
 import StatusBadge, { StatusTone } from "@/components/general-components/StatusBadge";
 import { dateBr, errorMessage, todayIso } from "../../comercial/-shared/commercial";
@@ -55,7 +56,14 @@ export interface Order {
   events: OrderEvent[];
 }
 export interface OrderSchedule { unit: "dia" | "semana" | "mes"; steps: Array<{ title: string; start: number; duration: number; details?: string | null }> }
-export interface OrderOptions { users: Array<{ id: number; name: string }> }
+export interface OrderOptions {
+  users: Array<{ id: number; name: string }>;
+  /** Só com `orderId`: a equipe salva separada entre quem tem usuário (pode ser responsável) e quem não tem. */
+  responsibles?: {
+    team: Array<{ userId: number; name: string; role: string; employeeId: number | null }>;
+    withoutUser: Array<{ name: string; role: string; employeeId: number | null }>;
+  };
+}
 
 export const ORDERS_KEY = "serviceOrders";
 export const ORDER_KEY = "serviceOrder";
@@ -125,7 +133,8 @@ export function periodText(row: Pick<OrderRow, "plannedStart" | "plannedEnd" | "
   return "Sem data marcada";
 }
 
-type Movable = Pick<Order, "id" | "number" | "status" | "plannedStart" | "plannedEnd" | "startedAt">;
+/** A conferência vem inteira da folha da OS; da lista vem só a contagem, e o diálogo busca os itens. */
+type Movable = Pick<Order, "id" | "number" | "status" | "plannedStart" | "plannedEnd" | "startedAt"> & { checklist?: ChecklistItem[] | { done: number; total: number } };
 
 /**
  * Passagem de etapa: pede só o que aquela passagem exige (a data para agendar,
@@ -144,6 +153,14 @@ export function MoveDialog({ order, target, onClose, onDone }: { order: Movable;
   const starting = target === "em_execucao" && forward;
   const finishing = target === "concluida" && forward;
   const cancelling = target === "cancelada";
+  // iniciar com a mobilização incompleta: a API aceita (decisão do dono), mas o diálogo lista o que falta e pede o deslize
+  const fullChecklist = Array.isArray(order.checklist) ? order.checklist : null;
+  const countOnly = !fullChecklist && order.checklist && "done" in order.checklist ? order.checklist : null;
+  const { data: loaded } = useQuery({
+    queryKey: [ORDER_KEY, String(order.id)], enabled: starting && !fullChecklist && (!countOnly || countOnly.done < countOnly.total),
+    queryFn: () => ordersApi.get<Order>(String(order.id)),
+  });
+  const missingChecks = starting ? (fullChecklist ?? loaded?.checklist ?? []).filter((item) => !item.done) : [];
 
   const { mutate, isPending } = useMutation({
     mutationFn: () => ordersApi.patch<Order>(`${order.id}/status`, {
@@ -175,7 +192,8 @@ export function MoveDialog({ order, target, onClose, onDone }: { order: Movable;
   };
   const submit = (event: React.FormEvent) => { event.preventDefault(); send(); };
   // passagens que pesam (liberam faturamento, congelam o resultado, tiram a OS do quadro) pedem o deslize, não um clique
-  const slide = finishing ? "Deslize para concluir o serviço" : target === "encerrada" ? "Deslize para encerrar a OS" : cancelling ? "Deslize para cancelar a OS" : null;
+  const slide = finishing ? "Deslize para concluir o serviço" : target === "encerrada" ? "Deslize para encerrar a OS" : cancelling ? "Deslize para cancelar a OS"
+    : missingChecks.length ? "Deslize para iniciar mesmo assim" : null;
   const description = scheduling ? "Marque quando a equipe começa. A OS passa a aparecer como agendada."
     : starting ? "Registre o dia em que a equipe começou de fato."
       : finishing ? "Registre o dia em que o serviço foi entregue. Isso libera para faturar as parcelas combinadas para depois da conclusão."
@@ -208,6 +226,14 @@ export function MoveDialog({ order, target, onClose, onDone }: { order: Movable;
             <div><Label>{starting ? "Dia em que começou" : "Dia em que terminou"}</Label>
               <CalendarPicker mode="single" name="moveDate" className="mt-1 w-full sm:w-1/2" value={date} fromYear={2024} toYear={2040}
                 onValueChange={(_, value) => setDate(String(value ?? "") || todayIso())} /></div>
+          )}
+          {missingChecks.length > 0 && (
+            <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              <p className="flex items-center gap-1.5 font-medium"><Icon name="triangle-alert" className="w-4 h-4 shrink-0" /> A mobilização não foi toda conferida</p>
+              <p className="mt-1 text-xs">Falta{missingChecks.length === 1 ? "" : "m"} {missingChecks.length} {missingChecks.length === 1 ? "item" : "itens"}:</p>
+              <ul className="mt-1 list-disc pl-5 text-xs">{missingChecks.map((item, index) => <li key={item.id ?? index}>{item.title}</li>)}</ul>
+              <p className="mt-1 text-xs">Dá para iniciar assim mesmo; o que falta continua na folha da OS para marcar depois.</p>
+            </div>
           )}
           {finishing && (
             <div><Label htmlFor="conclusionNotes">Como foi a entrega (opcional)</Label>

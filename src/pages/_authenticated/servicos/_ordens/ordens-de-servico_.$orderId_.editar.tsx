@@ -47,6 +47,34 @@ function Section({ id, title, hint, children }: { id?: string; title: string; hi
   );
 }
 
+/**
+ * Quem pode ser o responsável: primeiro a equipe da tela (mesmo antes de salvar)
+ * que tem usuário no sistema, depois os demais usuários. O usuário do funcionário
+ * já salvo na equipe vem da API (o login pode ter sido ligado depois da escala).
+ */
+function responsibleChoices(team: TeamMember[], options: OrderOptions | undefined, current: Order["responsible"]) {
+  const users = options?.users ?? [];
+  const active = new Set(users.map((user) => user.id));
+  const saved = new Map<number, number | null>();
+  for (const item of options?.responsibles?.withoutUser ?? []) if (item.employeeId) saved.set(item.employeeId, null);
+  for (const item of options?.responsibles?.team ?? []) if (item.employeeId) saved.set(item.employeeId, item.userId);
+  const listed = new Set<number>();
+  const fromTeam: Array<{ id: string; name: string }> = [];
+  const withoutUser: string[] = [];
+  for (const member of team) {
+    if (!member.name?.trim()) continue;
+    const userId = member.employeeId && saved.has(member.employeeId) ? saved.get(member.employeeId) ?? null : member.userId ?? null;
+    if (!userId || !active.has(userId)) { withoutUser.push(member.name); continue; }
+    if (listed.has(userId)) continue;
+    listed.add(userId);
+    fromTeam.push({ id: String(userId), name: `${member.name}${member.role ? ` · ${member.role}` : ""} (equipe)` });
+  }
+  const others = users.filter((user) => !listed.has(user.id)).map((user) => ({ id: String(user.id), name: user.name }));
+  // responsável que saiu (usuário inativo) continua aparecendo para não sumir da tela
+  const kept = current && !active.has(current.id) ? [{ id: String(current.id), name: `${current.name} (inativo)` }] : [];
+  return { options: [...fromTeam, ...others, ...kept], fromTeam: fromTeam.length > 0, withoutUser };
+}
+
 /** Editar a OS em tela própria: o que sai na folha (agenda, equipe, o que fazer, mobilização, segurança). */
 function EditOrderPage() {
   const { orderId } = Route.useParams();
@@ -57,7 +85,7 @@ function EditOrderPage() {
   const [newCheck, setNewCheck] = useState("");
   const [pickingPoint, setPickingPoint] = useState(false);
   const { data: order, isLoading, error } = useQuery({ queryKey: [ORDER_KEY, orderId], queryFn: () => ordersApi.get<Order>(orderId) });
-  const { data: options } = useQuery({ queryKey: ["serviceOrderOptions"], staleTime: 5 * 60 * 1000, queryFn: () => ordersApi.get<OrderOptions>("options") });
+  const { data: options } = useQuery({ queryKey: ["serviceOrderOptions", orderId], staleTime: 60 * 1000, queryFn: () => ordersApi.get<OrderOptions>("options", { orderId }) });
   useEffect(() => { if (order && !form) setForm(formOf(order)); }, [order, form]);
   // chegou por um atalho (#equipe, #cronograma): rola até a parte
   useEffect(() => {
@@ -102,6 +130,7 @@ function EditOrderPage() {
   const unitLabel = UNIT_OPTIONS.find((option) => option.id === form.unit)?.name.toLowerCase() ?? "dias";
   const stepError = form.steps.map((step) => (!step.title.trim() ? "Informe o nome" : !(Number(step.start) >= 1) || !Number.isInteger(Number(step.start)) ? "Início a partir de 1" : !(Number(step.duration) >= 1) || !Number.isInteger(Number(step.duration)) ? "Duração a partir de 1" : null));
   const invalid = stepError.some(Boolean) || (!!form.plannedStart && !!form.plannedEnd && form.plannedEnd < form.plannedStart);
+  const responsible = responsibleChoices(form.team, options, order.responsible);
 
   return (
     <div className="pb-24">
@@ -120,8 +149,12 @@ function EditOrderPage() {
           {form.plannedStart && form.plannedEnd && form.plannedEnd < form.plannedStart && <p className="text-xs text-red-600">O término não pode ser antes do início.</p>}
           {order.startedAt && <p className="text-xs text-muted-foreground">Começou de fato em {dateBr(order.startedAt)}{order.finishedAt ? ` e terminou em ${dateBr(order.finishedAt)}` : ""}. O cronograma conta a partir do início real.</p>}
           <div><Label className="text-xs">Responsável</Label>
-            <Select name="responsibleUserId" state={form.responsibleUserId} clearable placeholder="Ninguém definido" modal={false}
-              options={(options?.users ?? []).map((user) => ({ id: String(user.id), name: user.name }))} onChange={(_, value) => set("responsibleUserId", String(value ?? ""))} /></div>
+            <Select name="responsibleUserId" state={form.responsibleUserId} clearable searchable placeholder="Ninguém definido" modal={false}
+              options={responsible.options} onChange={(_, value) => set("responsibleUserId", String(value ?? ""))} />
+            <p className="mt-1 text-xs text-muted-foreground">
+              {responsible.fromTeam ? "Quem está na equipe aparece primeiro." : "Escale a equipe e o encarregado aparece aqui primeiro."}
+              {responsible.withoutUser.length > 0 && <> Na equipe sem usuário no sistema: {responsible.withoutUser.join(", ")}. Para escolher, ligue um login no cadastro do funcionário (RH → Funcionários).</>}
+            </p></div>
           <div><Label htmlFor="location" className="text-xs">Local do serviço</Label>
             <ShadInput id="location" className="mt-1" maxLength={300} value={form.location} onChange={(event) => set("location", event.target.value)} /></div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -138,7 +171,7 @@ function EditOrderPage() {
         </Section>
 
         <Section id="equipe" title="Equipe" hint="Quem vai para a obra. Sai na folha com nome e função.">
-          <TeamEditor orderId={order.id} team={form.team} onChange={(team) => set("team", team)} editable from={form.plannedStart || order.startedAt || ""} to={form.plannedEnd || order.finishedAt || ""} users={options?.users ?? []} />
+          <TeamEditor orderId={order.id} team={form.team} onChange={(team) => set("team", team)} editable from={form.plannedStart || order.startedAt || ""} to={form.plannedEnd || order.finishedAt || ""} users={options?.users ?? []} scope={order.scope} />
         </Section>
 
         <Section id="cronograma" title="O que fazer — etapas do cronograma"

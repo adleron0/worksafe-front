@@ -48,7 +48,7 @@ export function payableColumns(today: string, sort?: { order?: string; onSort: (
             </p>
             <More lines={[plan]}>
               <p className={`${muted} truncate`}>
-                {item.supplier?.name ?? "Sem fornecedor"} <span className="opacity-70">· #{item.id}</span>
+                {item.supplier?.name ?? item.employee?.name ?? "Sem fornecedor"} <span className="opacity-70">· #{item.id}</span>
                 {item.serviceOrder && (
                   <> · <Link to="/servicos/ordens-de-servico/$orderId" params={{ orderId: String(item.serviceOrder.id) }} className="underline hover:text-foreground">{item.serviceOrder.number}</Link></>
                 )}

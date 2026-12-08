@@ -14,7 +14,8 @@ import { ApiError } from "@/general-interfaces/api.interface";
 import { cn } from "@/lib/utils";
 import AccountSelect from "../-shared/AccountSelect";
 import { FINANCIAL_ABILITY, formatMoney, useBankAccounts, useChartAccounts } from "../-shared/financial";
-import { PAYABLES_KEY, useSuppliers } from "../-shared/payables";
+import { PAYABLES_KEY, useEmployeePayees, useSuppliers } from "../-shared/payables";
+import { ClosingPanel, RulesDialog } from "./-ReconciliationExtras";
 import { useCustomerOptions } from "../-shared/ledger";
 import { formatDate } from "../_receber/-components/options";
 
@@ -23,10 +24,24 @@ export const Route = createFileRoute("/_authenticated/financeiro/_conciliacao/co
   validateSearch: (search: Record<string, unknown>): { rascunho?: number } => (Number(search.rascunho) > 0 ? { rascunho: Number(search.rascunho) } : {}),
 });
 
-interface Candidate { type: "payable" | "receivable"; mode: "baixar" | "vincular"; id: number; label: string; who: string; value: number; date: string }
+interface Candidate {
+  type: "payable" | "receivable"; mode: "baixar" | "vincular"; id: number; label: string; who: string; value: number; date: string;
+  /** várias contas pagas num movimento só (a soma bate) */
+  ids?: number[];
+  /** juros/multa (+) ou desconto (−) sobre o valor da conta */
+  adjustment?: number;
+  /** retenção sugerida (nota com ISS retido, contrato com retenção) que explica o valor menor */
+  retentions?: Array<{ tax: string; value: number }>;
+}
+interface Party { kind: "supplier" | "customer" | "employee"; id: number; name: string; how: string }
+interface Rule { id: number; action: string; source: string; hits: number; description: string | null; chartAccountId: number | null; costCenterId: number | null; supplierId: number | null; customerId: number | null; employeeId: number | null; otherBankAccountId: number | null }
 /** O mesmo movimento já lançado por outro extrato (OFX e PDF do mesmo mês, releitura do PDF). */
 interface Duplicate { type: "payable" | "receivable" | "transfer"; id: number; label: string; who: string; value: number; date: string; how: string }
-interface Line { fitId: string; date: string; amount: number; memo: string; type: string; status: "conciliado" | "sugerido" | "sem_par" | "antes_inicio" | "repetido"; candidates: Candidate[]; duplicate?: Duplicate }
+interface Line { fitId: string; date: string; amount: number; memo: string; type: string; status: "conciliado" | "sugerido" | "sem_par" | "antes_inicio" | "repetido"; candidates: Candidate[]; duplicate?: Duplicate;
+  /** dois pares parecidos, nenhum certo: o sistema não escolhe */
+  ambiguous?: boolean;
+  party?: Party; transfer?: { otherBankAccountId: number; name: string; reason: string }; rule?: Rule;
+}
 interface Preview {
   bankAccountId: number; start: string | null; period: { from: string; to: string };
   totals: { lines: number; reconciled: number; suggested: number; unmatched: number; beforeStart: number; duplicates?: number };
@@ -34,8 +49,37 @@ interface Preview {
   balance: { date: string; statement: number | null; system: number; opening: number };
   items: Line[];
 }
-interface Choice { action: string; chartAccountId?: string; description?: string; otherBankAccountId?: string; supplierId?: number; customerId?: number; costCenterId?: number }
-interface Proposal { action: string; type?: "payable" | "receivable"; targetId?: number; chartAccountId?: number; costCenterId?: number; supplierId?: number; customerId?: number; otherBankAccountId?: number; description?: string }
+interface Choice { action: string; chartAccountId?: string; description?: string; otherBankAccountId?: string; supplierId?: number; customerId?: number; costCenterId?: number; employeeId?: number }
+interface Proposal { action: string; type?: "payable" | "receivable"; targetId?: number; targetIds?: number[]; chartAccountId?: number; costCenterId?: number; supplierId?: number; customerId?: number; employeeId?: number; otherBankAccountId?: number; description?: string }
+const TAX: Record<string, string> = { iss: "ISS", ir: "IR", pis: "PIS", cofins: "COFINS", csll: "CSLL", inss: "INSS" };
+const PARTY: Record<Party["kind"], string> = { supplier: "Fornecedor", customer: "Cliente", employee: "Funcionário" };
+
+/** Texto da opção de um par: várias contas, juros/desconto e retenção aparecem no próprio rótulo. */
+function candidateName(c: Candidate) {
+  const many = (c.ids?.length ?? 0) > 1 ? `${c.ids!.length} contas: ` : "";
+  const extra = c.retentions?.length ? ` · com retenção de ${c.retentions.map((t) => `${TAX[t.tax] ?? t.tax.toUpperCase()} ${formatMoney(t.value)}`).join(" + ")}`
+    : c.adjustment ? ` · ${c.adjustment > 0 ? "juros/multa" : "desconto"} de ${formatMoney(Math.abs(c.adjustment))}` : "";
+  return `${c.mode === "baixar" ? "Baixar" : "Já baixada:"} ${many}${c.label}${c.who ? ` · ${c.who}` : ""} · ${formatMoney(c.value)} · ${c.mode === "baixar" ? "venc." : "paga em"} ${formatDate(c.date)}${extra}`;
+}
+
+/** O que o sistema já sabe da linha vira a escolha inicial: par certo, transferência, regra aprendida ou o favorecido achado. */
+function guess(line: Line): Choice {
+  const base = { description: line.memo };
+  if (line.status === "sugerido" && !line.ambiguous) return { ...base, action: "cand:0" };
+  if (line.status !== "sem_par" && line.status !== "sugerido") return { ...base, action: "ignorar" };
+  if (line.transfer) return { ...base, action: "transferir", otherBankAccountId: String(line.transfer.otherBankAccountId) };
+  const party = line.party ? { [`${line.party.kind}Id`]: line.party.id } : {};
+  if (line.rule && line.rule.action !== "ignorar") {
+    const r = line.rule;
+    return {
+      ...base, action: r.action, description: r.description ?? line.memo,
+      chartAccountId: r.chartAccountId ? String(r.chartAccountId) : undefined, otherBankAccountId: r.otherBankAccountId ? String(r.otherBankAccountId) : undefined,
+      costCenterId: r.costCenterId ?? undefined, supplierId: r.supplierId ?? undefined, customerId: r.customerId ?? undefined, employeeId: r.employeeId ?? undefined, ...party,
+    };
+  }
+  if (line.party) return { ...base, action: "criar", ...party };
+  return { ...base, action: "ignorar" };
+}
 /** Extrato lido pelo assistente (PDF) ou mandado pelo MCP: mesma conciliação, com a soma conferida e a ação proposta por linha. */
 interface Draft extends Preview {
   id: number; status: "rascunho" | "nao_confere" | "parcial" | "lancado" | "descartado"; source: string; fileName: string | null;
@@ -68,6 +112,9 @@ function Reconciliation() {
   const { data: accounts } = useChartAccounts();
   const { data: customers } = useCustomerOptions();
   const { data: suppliers } = useSuppliers();
+  const { data: employees } = useEmployeePayees();
+  const [showClosing, setShowClosing] = useState(false);
+  const [showRules, setShowRules] = useState(false);
   const [bankAccountId, setBankAccountId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -96,13 +143,13 @@ function Reconciliation() {
       const p = line.proposed;
       if (!p) return [line.fitId, { action: "ignorar", description: line.memo }];
       if ((p.action === "baixar" || p.action === "vincular") && p.targetId) {
-        const index = line.candidates.findIndex((c) => c.id === p.targetId && c.type === p.type);
+        const index = line.candidates.findIndex((c) => c.id === p.targetId && c.type === p.type && (!p.targetIds || p.targetIds.length < 2 || (c.ids?.length ?? 0) === p.targetIds.length));
         if (index >= 0) return [line.fitId, { action: `cand:${index}`, description: line.memo }];
       }
       return [line.fitId, {
         action: ["criar", "transferir", "ignorar"].includes(p.action) ? p.action : "ignorar", description: p.description ?? line.memo,
         chartAccountId: p.chartAccountId ? String(p.chartAccountId) : undefined, otherBankAccountId: p.otherBankAccountId ? String(p.otherBankAccountId) : undefined,
-        supplierId: p.supplierId, customerId: p.customerId, costCenterId: p.costCenterId,
+        supplierId: p.supplierId, customerId: p.customerId, costCenterId: p.costCenterId, employeeId: p.employeeId,
       }];
     })));
   }, [draft]);
@@ -112,7 +159,7 @@ function Reconciliation() {
     onError: (err: ApiError) => toast({ title: "Não foi possível descartar", description: err.response?.data?.message, variant: "destructive" }),
   });
 
-  const initialChoices = (data: Preview) => Object.fromEntries(data.items.map((line) => [line.fitId, { action: line.status === "sugerido" ? "cand:0" : "ignorar", description: line.memo }]));
+  const initialChoices = (data: Preview) => Object.fromEntries(data.items.map((line) => [line.fitId, guess(line)]));
   const { mutate: read, isPending: reading } = useMutation({
     mutationFn: async () => {
       const form = new FormData();
@@ -134,9 +181,15 @@ function Reconciliation() {
         const choice = choices[line.fitId] ?? { action: "ignorar" };
         if (choice.action.startsWith("cand:")) {
           const candidate = line.candidates[Number(choice.action.slice(5))];
-          return { ...line, action: candidate.mode, type: candidate.type, targetId: candidate.id };
+          return {
+            ...line, action: candidate.mode, type: candidate.type, targetId: candidate.id,
+            ...((candidate.ids?.length ?? 0) > 1 ? { targetIds: candidate.ids } : {}), ...(candidate.retentions?.length ? { retentions: candidate.retentions } : {}),
+          };
         }
-        return { ...line, action: choice.action, chartAccountId: choice.chartAccountId || null, description: choice.description, otherBankAccountId: choice.otherBankAccountId, supplierId: choice.supplierId, customerId: choice.customerId, costCenterId: choice.costCenterId };
+        return {
+          ...line, action: choice.action, chartAccountId: choice.chartAccountId || null, description: choice.description, otherBankAccountId: choice.otherBankAccountId,
+          supplierId: choice.supplierId, customerId: choice.customerId, costCenterId: choice.costCenterId, employeeId: line.amount < 0 ? choice.employeeId : undefined,
+        };
       }).filter((item) => item.action !== "ignorar");
       if (!items.length) throw new Error("none");
       if (draft) return (await api.post(`financial/statement-drafts/${draft.id}/apply`, { items })).data;
@@ -144,7 +197,7 @@ function Reconciliation() {
     },
     onSuccess: (result) => {
       toast({ title: `${result.applied} linha(s) conciliada(s)`, description: result.errors?.length ? `Não deu em ${result.errors.length}: ${result.errors.map((e: { reason: string }) => e.reason).join("; ")}` : undefined, variant: result.errors?.length ? "default" : "success" });
-      for (const k of [PAYABLES_KEY, "listContas a Receber", "financialBankBalances", "financialReports", "financialTransfers", "financialSetup", "financialStatementDrafts"]) queryClient.invalidateQueries({ queryKey: [k] });
+      for (const k of [PAYABLES_KEY, "listContas a Receber", "financialBankBalances", "financialReports", "financialTransfers", "financialSetup", "financialStatementDrafts", "financialStatementRules", "financialClosing"]) queryClient.invalidateQueries({ queryKey: [k] });
       if (draft) refetchDraft(); else read();
     },
     onError: (err: ApiError | Error) => {
@@ -232,6 +285,8 @@ function Reconciliation() {
             {preview.totals.beforeStart > 0 && <StatusBadge tone="neutral" pulse={false}>{preview.totals.beforeStart} antes da data inicial</StatusBadge>}
             {(preview.totals.duplicates ?? 0) > 0 && <StatusBadge tone="danger" pulse={false}>{preview.totals.duplicates} possível(is) repetição(ões)</StatusBadge>}
             <Button variant="link" size="sm" className="px-0" onClick={() => setHideDone((v) => !v)}>{hideDone ? "Mostrar as já resolvidas" : "Esconder as já resolvidas"}</Button>
+            <Button variant="link" size="sm" className="px-0" onClick={() => setShowClosing((v) => !v)}>{showClosing ? "Esconder o fechamento" : "Fechamento do período"}</Button>
+            <Button variant="link" size="sm" className="px-0" onClick={() => setShowRules(true)}>Regras aprendidas</Button>
             {can(`update_${FINANCIAL_ABILITY}`) && <Button className="ml-auto" disabled={applying || !pending || (!!draft && (!draft.check.ok || draft.status === "lancado" || draft.status === "descartado"))} onClick={() => apply()}>{draft ? "Lançar" : "Conciliar"} {pending} linha(s)</Button>}
           </div>
           {!!draft?.overlaps?.length && (
@@ -261,13 +316,18 @@ function Reconciliation() {
             <BalanceDiff label="Diferença agora" value={diffNow} />
             <BalanceDiff label={`Depois de conciliar ${pending} linha(s)`} value={diffAfter} />
           </div>
+          {showClosing && (
+            <ClosingPanel url={draft ? `financial/statement-drafts/${draft.id}/closing` : "financial/reconciliation/closing"}
+              params={draft ? undefined : { bankAccountId: preview.bankAccountId, from: preview.period.from, to: preview.period.to, closingBalance: statement ?? "" }} />
+          )}
+          <RulesDialog open={showRules} onOpenChange={setShowRules} canEdit={can(`update_${FINANCIAL_ABILITY}`)} />
           <div className="rounded-card border bg-card overflow-hidden">
             {!lines.length && <p className="p-6 text-sm text-center text-muted-foreground">Tudo conciliado.</p>}
             {lines.map((line) => {
               const status = STATUS[line.status];
               const choice = choices[line.fitId] ?? { action: "ignorar" };
               const options = [
-                ...line.candidates.map((c, i) => ({ id: `cand:${i}`, name: `${c.mode === "baixar" ? "Baixar" : "Já baixada:"} ${c.label}${c.who ? ` · ${c.who}` : ""} · ${formatMoney(c.value)} · ${c.mode === "baixar" ? "venc." : "paga em"} ${formatDate(c.date)}` })),
+                ...line.candidates.map((c, i) => ({ id: `cand:${i}`, name: candidateName(c) })),
                 { id: "criar", name: line.amount < 0 ? "Lançar como nova despesa já paga" : "Lançar como nova receita já recebida (rendimento, estorno...)" },
                 { id: "transferir", name: line.amount < 0 ? "Transferência para outra conta da empresa" : "Transferência vinda de outra conta da empresa" },
                 { id: "ignorar", name: "Ignorar por enquanto" },
@@ -286,6 +346,14 @@ function Reconciliation() {
                           Parece já lançada: {line.duplicate.how} · {line.duplicate.label}{line.duplicate.who ? ` · ${line.duplicate.who}` : ""} · {formatMoney(line.duplicate.value)} em {formatDate(line.duplicate.date)}. Só lance se for outro movimento.
                         </p>
                       )}
+                      {(line.party || line.transfer || line.rule || line.ambiguous) && (
+                        <p className="text-xs text-muted-foreground break-words">
+                          {line.ambiguous && <span className="text-amber-700 dark:text-amber-300">Mais de uma conta parecida e nenhuma com o valor certo: escolha qual é. </span>}
+                          {line.party && <span>{PARTY[line.party.kind]}: <span className="font-medium text-foreground">{line.party.name}</span> ({line.party.how}). </span>}
+                          {line.transfer && <span>Parece transferência {line.amount < 0 ? "para" : "de"} <span className="font-medium text-foreground">{line.transfer.name}</span> ({line.transfer.reason}). </span>}
+                          {line.rule && <span>Regra {line.rule.source === "manual" ? "salva" : "aprendida"}{line.rule.hits ? ` (usada ${line.rule.hits}×)` : ""}. </span>}
+                        </p>
+                      )}
                       <Select name={`choice-${line.fitId}`} options={options} state={choice.action} onChange={(_, v) => setChoice(line.fitId, { action: String(v) })} />
                       {choice.action === "criar" && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -297,6 +365,10 @@ function Reconciliation() {
                           ) : (
                             <Select name={`supplier-${line.fitId}`} options={(suppliers?.rows ?? []) as never[]} state={choice.supplierId ? String(choice.supplierId) : ""}
                               onChange={(_, v) => setChoice(line.fitId, { supplierId: v ? Number(Array.isArray(v) ? v[0] : v) : undefined })} placeholder="Fornecedor (opcional)" clearable />
+                          )}
+                          {line.amount < 0 && !!employees?.length && (
+                            <Select name={`employee-${line.fitId}`} options={employees as never[]} state={choice.employeeId ? String(choice.employeeId) : ""}
+                              onChange={(_, v) => setChoice(line.fitId, { employeeId: v ? Number(Array.isArray(v) ? v[0] : v) : undefined })} placeholder="Funcionário (salário, reembolso...)" clearable />
                           )}
                         </div>
                       )}
@@ -310,7 +382,7 @@ function Reconciliation() {
               );
             })}
           </div>
-          <p className="text-xs text-muted-foreground mt-2">O par é procurado pelo valor exato, com vencimento até 20 dias de distância. Se a entrada for de um cliente com conta a receber lançada com outro valor, ajuste a conta e leia o extrato de novo.</p>
+          <p className="text-xs text-muted-foreground mt-2">O par é procurado pelo valor exato, com vencimento até 20 dias de distância; também acha juros de atraso, desconto do mesmo fornecedor, várias contas pagas juntas e retenção de nota. O CNPJ, CPF ou chave PIX do histórico diz quem é, e o que você lança vira regra para o próximo extrato.</p>
         </>
       )}
     </>

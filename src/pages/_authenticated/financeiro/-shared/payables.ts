@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { get } from "@/services/api";
+import api, { get } from "@/services/api";
 
 export interface Supplier {
   id: number;
@@ -44,6 +44,9 @@ export interface Payable {
   origin: string;
   supplierId?: number | null;
   supplier?: { id: number; name: string; document?: string | null; pixKey?: string | null } | null;
+  /** favorecido funcionário (salário, adiantamento, reembolso, diária), no lugar do fornecedor */
+  employeeId?: number | null;
+  employee?: { id: number; name: string } | null;
   serviceOrderId?: number | null;
   serviceOrder?: { id: number; number: string } | null;
   chartAccountId?: number | null;
@@ -101,6 +104,15 @@ export const formatDocument = (value?: string | null) => {
   if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
   return value ?? "";
 };
+
+/** Funcionários como favorecidos de conta a pagar (só id e nome, pela permissão do financeiro). */
+export const EMPLOYEE_PAYEE_KEY = "financialEmployeeOptions";
+export function useEmployeePayees(enabled = true) {
+  return useQuery<Array<{ id: number; name: string }>>({
+    queryKey: [EMPLOYEE_PAYEE_KEY], enabled, staleTime: 60_000,
+    queryFn: async () => (await api.get<Array<{ id: number; name: string }>>("financial/employee-options")).data,
+  });
+}
 
 export function useSuppliers(enabled = true) {
   return useQuery<{ rows: Supplier[]; total: number } | undefined>({

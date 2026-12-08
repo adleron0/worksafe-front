@@ -9,6 +9,7 @@ import Icon from "@/components/general-components/Icon";
 import Input from "@/components/general-components/Input";
 import CalendarPicker from "@/components/general-components/Calendar";
 import ListCard from "@/components/general-components/ListCard";
+import InfoHint from "@/components/general-components/InfoHint";
 import ListToolbar from "@/components/general-components/ListToolbar";
 import StatusChips from "@/components/general-components/StatusChips";
 import StatusBadge from "@/components/general-components/StatusBadge";
@@ -18,6 +19,7 @@ import DataTable, { DataColumn, EmptyState } from "@/components/general-componen
 import { FormPageHeader } from "@/components/general-components/FormPage";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage, money } from "../../comercial/-shared/commercial";
 import { dateBr, dateTimeBr, FEDERAL_TAXES, formatDoc, openFile, RECEIVED_STATUS, ReceivedInvoice, ReceivedList, ReceivedStatus, todayIso } from "./-shared/fiscal";
@@ -85,35 +87,68 @@ function ReceivedPage() {
   const openLaunch = (row: ReceivedInvoice) => { setForm({ dueDate: in15(), value: row.netValue, description: "" }); setTarget(row); };
   const retained = (row: ReceivedInvoice) => FEDERAL_TAXES.filter((t) => (row.retentions?.[t.id] ?? 0) > 0);
 
+  const competence = (r: ReceivedInvoice) => (r.competence ? r.competence.slice(0, 7).split("-").reverse().join("/") : null);
+  // colunas enxutas para caber sem rolar: competência vai para a linha da nota, valor bruto e
+  // retenções para baixo do "A pagar", situação só em "Todas" e tomador só com todas as empresas
   const columns: DataColumn<ReceivedInvoice>[] = [
     // o CNPJ do grupo que tomou o serviço (a conta a pagar sai nele)
-    ...(multi ? [{ id: "entity", header: "Tomador", cell: (r: ReceivedInvoice) => <EntityBadge entity={r.entity ?? null} id={r.entityId} /> }] : []),
+    ...(multi && entityId == null ? [{ id: "entity", header: "Tomador", cell: (r: ReceivedInvoice) => <EntityBadge entity={r.entity ?? null} id={r.entityId} /> }] : []),
     {
       id: "number", header: "Nota",
-      cell: (r) => <div className="whitespace-nowrap"><p className="font-semibold">Nº {r.number ?? "—"}</p><p className="text-xs text-muted-foreground">{dateBr(r.issuedAt)}</p></div>,
+      cell: (r) => (
+        <div className="whitespace-nowrap">
+          <p className="font-semibold">Nº {r.number ?? "—"}</p>
+          <p className="text-xs text-muted-foreground">{dateBr(r.issuedAt)}{competence(r) ? ` · comp. ${competence(r)}` : ""}</p>
+        </div>
+      ),
     },
     {
-      id: "issuer", header: "Fornecedor", className: "min-w-[220px]",
+      // Fornecedor (55%) e Serviço (45%) dividem o espaço que sobrar, cortando com "…" (texto inteiro no balão)
+      id: "issuer", header: "Fornecedor", className: "w-[55%] max-w-0",
       cell: (r) => (
-        <div className="min-w-0 max-w-[22rem]">
-          <p className="truncate font-medium">{r.issuerName}</p>
+        <div className="min-w-0">
+          <Tooltip>
+            <TooltipTrigger asChild><p className="truncate font-medium">{r.issuerName}</p></TooltipTrigger>
+            <TooltipContent className="max-w-sm">{r.issuerName}</TooltipContent>
+          </Tooltip>
           <p className="text-xs text-muted-foreground truncate">{formatDoc(r.issuerDocument)}{!r.supplierId && r.status === "nova" ? " · fornecedor novo" : ""}</p>
         </div>
       ),
     },
-    { id: "description", header: "Serviço", className: "min-w-[200px]", cell: (r) => <p className="text-xs truncate max-w-[20rem]">{r.description ?? "—"}</p> },
-    { id: "competence", header: "Competência", cell: (r) => <span className="whitespace-nowrap text-muted-foreground">{r.competence ? r.competence.slice(0, 7).split("-").reverse().join("/") : "—"}</span> },
-    { id: "gross", header: "Valor", align: "right", cell: (r) => <span className="tabular-nums whitespace-nowrap">{money(r.grossValue)}</span> },
+    {
+      // o texto inteiro no balão
+      id: "description", header: "Serviço", className: "w-[45%] max-w-0",
+      cell: (r) => r.description
+        ? (
+          <Tooltip>
+            <TooltipTrigger asChild><p className="text-xs truncate">{r.description}</p></TooltipTrigger>
+            <TooltipContent className="max-w-sm">{r.description}</TooltipContent>
+          </Tooltip>
+        )
+        : <span className="text-xs text-muted-foreground">—</span>,
+    },
     {
       id: "net", header: "A pagar", align: "right",
-      cell: (r) => (
-        <div className="text-right whitespace-nowrap">
-          <p className="tabular-nums font-semibold">{money(r.netValue)}</p>
-          {(r.issWithheld || retained(r).length > 0) && <p className="text-[11px] text-muted-foreground">retém {[r.issWithheld ? "ISS" : null, ...retained(r).map((t) => t.name)].filter(Boolean).join(", ")}</p>}
-        </div>
-      ),
+      cell: (r) => {
+        const withheld = [
+          ...(r.issWithheld ? [{ name: "ISS", value: r.issValue }] : []),
+          ...retained(r).map((t) => ({ name: t.name, value: r.retentions?.[t.id] ?? 0 })),
+        ];
+        return (
+          <div className="text-right whitespace-nowrap">
+            <p className="tabular-nums font-semibold">{money(r.netValue)}</p>
+            {withheld.length > 0 && (
+              <p className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
+                retém {withheld.map((t) => t.name).join(", ")}
+                <InfoHint label="Ver valor da nota e retenções" side="left"
+                  lines={[`Valor da nota: ${money(r.grossValue)}`, ...withheld.map((t) => `${t.name} retido: ${money(t.value)}`), `A pagar: ${money(r.netValue)}`]} />
+              </p>
+            )}
+          </div>
+        );
+      },
     },
-    { id: "status", header: "Situação", cell: (r) => <StatusBadge tone={RECEIVED_STATUS[r.status].tone} pulse={false}>{RECEIVED_STATUS[r.status].label}</StatusBadge> },
+    ...(view === "todas" ? [{ id: "status", header: "Situação", cell: (r: ReceivedInvoice) => <StatusBadge tone={RECEIVED_STATUS[r.status].tone} pulse={false}>{RECEIVED_STATUS[r.status].label}</StatusBadge> }] : []),
   ];
 
   return (
@@ -136,7 +171,7 @@ function ReceivedPage() {
         </ListToolbar>
         <p className="text-xs text-muted-foreground">{data?.syncedAt ? `Última busca: ${dateTimeBr(data.syncedAt)}. O sistema busca sozinho a cada 6 horas.` : "Ainda não buscamos: clique em Buscar agora (precisa do certificado digital)."}</p>
 
-        <DataTable rows={data?.data} columns={columns} getRowId={(r) => r.id} ariaLabel="Notas recebidas" minWidth={900}
+        <DataTable rows={data?.data} columns={columns} getRowId={(r) => r.id} ariaLabel="Notas recebidas" minWidth={720}
           loading={isLoading || isFetching} error={error ? errorMessage(error) : null} onRetry={() => refetch()}
           rowClassName={(r) => (r.status === "ignorada" ? "opacity-60" : undefined)}
           actions={(r) => (

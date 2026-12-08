@@ -17,6 +17,7 @@ import { COMMERCIAL_ABILITY, NumField, Tip, commercialApi, dateBr, errorMessage,
 import {
   CustomerOption, DraftSection, KIND_ITEMS, KIND_LABEL, isBlankItem, isFollowUp, REVISE_WARNING, PROPOSALS_KEY, PROPOSAL_KEY, Proposal, ProposalCalc, ProposalDraft, ProposalOptions, STATUS_LABEL, StatusBadge,
 } from "../-shared/proposals";
+import { ProposalStageBox } from "../-shared/stages";
 import { ACTIVITY_PERMISSION, ActivityPanel } from "../-shared/activities";
 import { downloadProposalPdf } from "../-shared/pdf";
 import CustomerStep from "./-CustomerStep";
@@ -339,6 +340,7 @@ function ProposalEditorPage() {
             {!readOnly && <span className="text-xs text-muted-foreground">{saving ? "Salvando..." : calculating ? "Calculando..." : dirty ? "Alterações não salvas" : "Tudo salvo"}</span>}
           </div>
           <p className="text-sm text-muted-foreground truncate">{[customer.name, titled ? draft.title : null, KIND_LABEL[draft.kind]].filter(Boolean).join(" · ")}</p>
+          <ProposalStageBox proposal={proposal} className="mt-2 max-w-2xl" />
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* atalhos em ícone; a ação principal da situação em destaque; o resto no menu */}
@@ -570,11 +572,13 @@ function ProposalEditorPage() {
 
           </section>
 
-          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
+          {/* fixa no rodapé: Avançar/Voltar sempre à mão, sem rolar até o fim */}
+          <div className="sticky bottom-0 z-20 -mx-1 border-t bg-background/95 px-1 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-background/80 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
             <Button type="button" variant="outline" disabled={saving} onClick={() => (stepIndex === 0 ? navigate({ to: "/comercial/propostas" }) : goTo(STEPS[stepIndex - 1].key))}>
               <Icon name="arrow-left" className="w-4 h-4 mr-1" /> {stepIndex === 0 ? "Propostas" : "Voltar"}
             </Button>
-            <div className="grid grid-cols-2 sm:flex gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+              {!readOnly && dirty && !saving && <span className="hidden sm:inline text-xs text-amber-700 dark:text-amber-400">Alterações não salvas</span>}
               {!readOnly && (
                 <Button type="button" variant="ghost" className={cn(stepIndex === STEPS.length - 1 && "col-span-2")} onClick={() => save()} disabled={!dirty || saving || Boolean(calcError)}>
                   {saving ? "Salvando..." : "Salvar rascunho"}
@@ -603,7 +607,7 @@ function ProposalEditorPage() {
         </div>
       </div>
 
-      <RecordFilesPanel entity="proposal" entityId={proposal.id} className="mt-4" title="Arquivos da proposta" hint="Pedido do cliente, memoriais, fotos da visita e o que mais for desta proposta. Quem vê a proposta vê os arquivos." />
+      <RecordFilesPanel entity="proposal" entityId={proposal.id} className="mt-4" title="Arquivos da proposta" hint="Pedido do cliente, memoriais, fotos da visita e o que mais for desta proposta. Não vão no documento: só a equipe vê, a não ser os que tiverem “Cliente vê” ligado, que aparecem como anexos na página do cliente." />
 
       <ConfirmDialog
         open={blocker.status === "blocked" && !leaving}

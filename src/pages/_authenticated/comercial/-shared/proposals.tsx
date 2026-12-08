@@ -51,6 +51,8 @@ export interface ProposalDraft {
   /** base de cálculo escolhida à mão; nulo = a vigente na data prevista */
   costBaseId?: number | null;
   templateId: number | null; documentBody: string | null; itemsMode: ItemsMode; termIds: number[];
+  /** datas escondidas do cliente no documento */
+  hiddenDates?: HiddenDate[];
   images: ProposalImage[];
   schedule: Schedule;
   /** proposta de locação: período, nº de períodos ou "até devolver", cobrança, caução e entrega */
@@ -112,6 +114,8 @@ export interface Proposal {
   emailConfigured: boolean; events: ProposalEvent[];
   /** negociação em que a proposta está (agrupa propostas do mesmo cliente) */
   deal?: { id: number; number: string; title: string } | null;
+  /** CRM: etapa do funil e a aprovação dela */
+  stage?: import("./stages").ProposalStage | null;
   contract: { id: number; number: string; status: string; customerOrder?: { number: string | null; date: string | null; fileUrl: string | null; fileName: string | null }; serviceOrder?: { id: number; number: string; status: string } | null } | null;
   /** só na resposta do envio: a proposta foi enviada, mas o e-mail com o link falhou */
   emailError?: string;
@@ -127,6 +131,13 @@ export interface ProposalEvent {
   id: number; type: string; at: string; name: string | null; role: string | null; email: string | null; cpf: string | null;
   ip: string | null; userAgent: string | null; note: string | null; codeVerified: boolean | null; documentHash: string | null;
 }
+
+export type HiddenDate = "validade" | "prazo" | "vencimentos";
+export const HIDDEN_DATE_OPTIONS: Array<{ id: HiddenDate; label: string; hint: string }> = [
+  { id: "validade", label: "Validade e data de emissão", hint: "Some da capa, do resumo, das informações e da página do cliente. A proposta continua expirando na data." },
+  { id: "prazo", label: "Prazo de execução e cronograma", hint: "Some o prazo em dias úteis, os dias de cada profissional e o cronograma." },
+  { id: "vencimentos", label: "Vencimento das parcelas", hint: "A tabela de pagamento mostra só as parcelas e os valores." },
+];
 
 export interface TemplateOption { id: number; name: string; kind: ProposalKind | null; isDefault: boolean; body: string; itemsMode: ItemsMode; termIds: number[] }
 export interface TermOption { id: number; title: string; kind: string; body: string }
@@ -154,6 +165,8 @@ export interface ProposalRow {
   validUntil: string | null; createdAt: string; sentAt: string | null; inactiveAt: string | null; seller: string | null; expired: boolean;
   /** nome de quem criou a proposta */
   createdBy?: string | null;
+  /** CRM: etapa do funil (separada da situação) */
+  stageId?: number | null; stageApproval?: "pendente" | "aprovada" | null; stage?: { name: string } | null;
   customer: { id: number; name: string };
   /** acompanhamento: próximo retorno marcado e último contato */
   followUp?: { next: { id: number; type: "ligacao" | "whatsapp" | "email" | "reuniao" | "visita" | "tarefa" | "nota"; subject: string; dueDate: string; dueTime: string | null; overdue: boolean; today: boolean } | null; pending: number; lastAt: string | null };

@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import Icon from "@/components/general-components/Icon";
 import Input from "@/components/general-components/Input";
 import { DocumentPaper } from "../../_authenticated/comercial/-shared/document";
+import { sizeText } from "@/lib/open-file";
 
 export interface ClientProposal {
   company: { name: string; logoUrl: string | null; color: string | null };
@@ -17,6 +18,8 @@ export interface ClientProposal {
   contact: { name: string | null; phone: string | null; email: string | null };
   html: string | null; hash: string | null; canDecide: boolean; requiresCode: boolean; codeEmail: string | null;
   accepted: { name: string | null; role: string | null; at: string } | null;
+  /** arquivos que a equipe marcou para o cliente ver (memoriais, projetos, fichas técnicas) */
+  attachments?: Array<{ id: number; name: string; mimeType: string; size: number; inline: boolean }>;
   /** só na pré-visualização interna */
   preview?: boolean; sent?: boolean;
 }
@@ -55,6 +58,41 @@ interface Props {
  * botão de aceite com o valor. A mesma tela serve de pré-visualização interna (com a
  * tarja de rascunho e sem registrar nada).
  */
+/** Anexos da proposta: cada clique pede um link temporário (o arquivo não fica num endereço fixo). */
+function Attachments({ files, proposalKey }: { files: NonNullable<ClientProposal["attachments"]>; proposalKey: string }) {
+  const [opening, setOpening] = useState<number | null>(null);
+  const [failed, setFailed] = useState("");
+  const open = async (file: { id: number; inline: boolean }, download: boolean) => {
+    // a aba abre já no clique: o navegador bloqueia a que abre depois de esperar a resposta
+    const tab = download ? null : window.open("", "_blank");
+    setOpening(file.id); setFailed("");
+    try {
+      const { url } = (await api.get<{ url: string }>(`commercial/public/proposals/${proposalKey}/files/${file.id}`, { params: download ? { download: 1 } : {} })).data;
+      if (tab) tab.location.href = url; else window.location.href = url;
+    } catch (error) {
+      tab?.close();
+      setFailed(message(error));
+    } finally { setOpening(null); }
+  };
+  return (
+    <section className="no-print rounded-md border bg-background p-4">
+      <h2 className="font-semibold">Anexos</h2>
+      <p className="text-xs text-muted-foreground mb-2">Documentos que acompanham esta proposta.</p>
+      <ul className="divide-y">
+        {files.map((file) => (
+          <li key={file.id} className="flex items-center gap-3 py-2 text-sm">
+            <Icon name={file.mimeType.startsWith("image/") ? "image" : file.mimeType === "application/pdf" ? "file-text" : "file"} className="w-4 h-4 shrink-0 text-muted-foreground" />
+            <span className="flex-1 min-w-0"><span className="block truncate font-medium">{file.name}</span><span className="text-xs text-muted-foreground">{sizeText(file.size)}</span></span>
+            {file.inline && <Button type="button" variant="ghost" size="sm" disabled={opening === file.id} onClick={() => open(file, false)}><Icon name="eye" className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Ver</span></Button>}
+            <Button type="button" variant="outline" size="sm" disabled={opening === file.id} onClick={() => open(file, true)}><Icon name="download" className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Baixar</span></Button>
+          </li>
+        ))}
+      </ul>
+      {failed && <p className="mt-2 text-sm text-destructive">{failed}</p>}
+    </section>
+  );
+}
+
 export default function ProposalClientView({ data, proposalKey, onChanged }: Props) {
   const [mode, setMode] = useState<"" | "accept" | "refuse">("");
   const preview = Boolean(data.preview);
@@ -127,6 +165,8 @@ export default function ProposalClientView({ data, proposalKey, onChanged }: Pro
         )}
 
         {data.html && <DocumentPaper html={data.html} className="shadow-sm" />}
+
+        {!!data.attachments?.length && proposalKey && <Attachments files={data.attachments} proposalKey={proposalKey} />}
 
         <p className="no-print text-center text-xs text-muted-foreground">
           Página segura de {data.company.name}.

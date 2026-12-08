@@ -25,8 +25,9 @@ import ProposalSummary, { NEGOTIATION } from "./-ProposalSummary";
 import ProposalRowActions, { ProposalRowAction, ProposalRowHandlers } from "./-ProposalRowActions";
 import { proposalColumns } from "./-proposalColumns";
 import {
-  KIND_LABEL, PROPOSALS_KEY, Proposal, ProposalRow, ProposalStatus,
+  KIND_LABEL, PROPOSALS_KEY, Proposal, ProposalRow, ProposalStatus, STATUS_LABEL,
 } from "../-shared/proposals";
+import { useStageActions, useStages } from "../-shared/stages";
 
 export const Route = createFileRoute("/_authenticated/comercial/_propostas/propostas")({
   component: ProposalsPage,
@@ -48,6 +49,13 @@ const COLUMNS: KanbanColumn[] = STATUS_OPTIONS.map(({ id, name }) => ({ id, name
 type StatusFilter = "" | ProposalStatus | "negociacao";
 type View = "lista" | "kanban";
 const VIEW_KEY = "worksafe.comercial.propostas.view";
+/** Quadro por etapa do funil (CRM) ou por situação. */
+type Board = "etapa" | "situacao";
+const BOARD_KEY = "worksafe.comercial.propostas.board";
+/** No funil não entram as canceladas (nem as substituídas, que a lista já esconde). */
+const FUNNEL_STATUSES = ["rascunho", "enviada", "visualizada", "aceita", "recusada", "expirada"].join(",");
+const NO_STAGE = "sem-etapa";
+type FunnelRow = ProposalRow & { funnel: string };
 const KANBAN_LIMIT = 100;
 const LIMITS = [10, 20, 50, 100];
 
@@ -68,10 +76,18 @@ function ProposalsPage() {
   const [view, setView] = useState<View>(() => { try { return localStorage.getItem(VIEW_KEY) === "kanban" ? "kanban" : "lista"; } catch { return "lista"; } });
   const changeView = (next: View) => { setView(next); setPage(0); try { localStorage.setItem(VIEW_KEY, next); } catch { /* sem armazenamento: vale só nesta visita */ } };
   const kanban = view === "kanban";
+  const { data: stageList } = useStages();
+  const stages = stageList?.rows ?? [];
+  const { move: moveStage } = useStageActions();
+  const [boardChoice, setBoardChoice] = useState<Board | null>(() => { try { const saved = localStorage.getItem(BOARD_KEY); return saved === "etapa" || saved === "situacao" ? saved : null; } catch { return null; } });
+  // sem escolha guardada: por etapa quando o funil tem etapas
+  const board: Board = boardChoice ?? (stages.length ? "etapa" : "situacao");
+  const changeBoard = (next: Board) => { setBoardChoice(next); try { localStorage.setItem(BOARD_KEY, next); } catch { /* vale só nesta visita */ } };
+  const byStage = kanban && board === "etapa";
 
   // no kanban as colunas já são as situações: vêm todas de uma vez, sem paginação
   const params = kanban
-    ? { page: 0, limit: KANBAN_LIMIT, ...(kind ? { kind } : {}), ...(entityId ? { entityId } : {}), ...(search.trim() ? { search: search.trim() } : {}), ...(archived ? { inactive: "true" } : {}) }
+    ? { page: 0, limit: KANBAN_LIMIT, ...(byStage ? { status: FUNNEL_STATUSES } : {}), ...(kind ? { kind } : {}), ...(entityId ? { entityId } : {}), ...(search.trim() ? { search: search.trim() } : {}), ...(archived ? { inactive: "true" } : {}) }
     : { page, limit, ...(status ? { status: status === "negociacao" ? NEGOTIATION.join(",") : status } : {}), ...(kind ? { kind } : {}), ...(entityId ? { entityId } : {}), ...(search.trim() ? { search: search.trim() } : {}), ...(archived ? { inactive: "true" } : {}) };
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: [PROPOSALS_KEY, params],
@@ -147,6 +163,13 @@ function ProposalsPage() {
     decide: (row, kind) => setDecision({ row, kind }),
     act: (row, action) => act({ row, action }),
   };
+  // quadro por etapa: uma coluna por etapa (e "Sem etapa" quando há proposta fora do funil)
+  const canMove = can(`update_${COMMERCIAL_ABILITY}`);
+  const stageRows: FunnelRow[] = (data?.rows ?? []).map((row) => ({ ...row, funnel: row.stageId && stages.some((stage) => stage.id === row.stageId) ? String(row.stageId) : NO_STAGE }));
+  const stageColumns: KanbanColumn[] = [
+    ...(stageRows.some((row) => row.funnel === NO_STAGE) ? [{ id: NO_STAGE, name: "Sem etapa", value: NO_STAGE, color: "#cbd5e1" }] : []),
+    ...stages.map((stage) => ({ id: String(stage.id), name: stage.requiresApproval ? `${stage.name} ✓` : stage.name, value: String(stage.id), color: stage.color })),
+  ];
   const summary = data?.summary ?? {};
   const allCount = Object.entries(summary).reduce((sum, [key, value]) => sum + (key === "substituida" ? 0 : value?.count ?? 0), 0);
   const negotiationCount = NEGOTIATION.reduce((acc, id) => acc + (summary[id]?.count ?? 0), 0);
@@ -208,11 +231,50 @@ function ProposalsPage() {
 
       {kanban && !error && (
         <div className="p-2">
-          <p className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Icon name="columns-3" className="w-3.5 h-3.5 shrink-0" />
-            Cada situação é uma coluna do quadro. Para esconder alguma, use o botão “Colunas”.
-          </p>
-          <KanbanView drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.comercial.propostas.kanban.hidden"
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Colunas do quadro" className="flex gap-1 p-1 bg-muted rounded-lg w-fit">
+              <Button variant={board === "etapa" ? "default" : "ghost"} size="sm" className="h-7" aria-pressed={board === "etapa"} onClick={() => changeBoard("etapa")}>Por etapa do funil</Button>
+              <Button variant={board === "situacao" ? "default" : "ghost"} size="sm" className="h-7" aria-pressed={board === "situacao"} onClick={() => changeBoard("situacao")}>Por situação</Button>
+            </div>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground flex-1 min-w-60">
+              <Icon name="columns-3" className="w-3.5 h-3.5 shrink-0" />
+              {byStage
+                ? "Arraste a proposta entre as etapas. A situação (enviada, aceita...) muda sozinha e aparece no cartão; canceladas ficam fora do funil."
+                : "Cada situação é uma coluna do quadro. Para esconder alguma, use o botão “Colunas”."}
+            </p>
+            {stageList?.canManage && (
+              <Button variant="outline" size="sm" className="h-8" onClick={() => navigate({ to: "/comercial/propostas/etapas" })}><Icon name="settings-2" className="w-4 h-4 mr-1" /> Etapas do funil</Button>
+            )}
+          </div>
+          {byStage && !stages.length && (
+            <p className="mb-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+              O funil ainda não tem etapas.{stageList?.canManage ? " Crie as etapas em “Etapas do funil”." : " Peça a quem administra o Comercial para criar as etapas."}
+            </p>
+          )}
+          {byStage && stages.length > 0 && (
+            <KanbanView key="etapas" drag={canMove ? "move" : "off"} data={stageRows} columns={stageColumns} statusField="funnel" isLoading={isLoading} storageKey="worksafe.comercial.propostas.funil.hidden"
+              emptyMessage={search || kind || entityId ? "Nenhuma proposta com esses filtros." : "Nenhuma proposta ainda. Crie a primeira em \"Nova proposta\"."}
+              onStatusChange={(value, id) => moveStage.mutate({ id: Number(id), stageId: value === NO_STAGE ? null : Number(value) })}
+              onOpen={(row: FunnelRow) => setFollowing(row)} selectedId={following?.id ?? null}
+              card={(row: FunnelRow) => {
+                const next = row.followUp?.next;
+                const flag = row.stageApproval === "pendente" ? { text: "Aguardando aprovação", tone: "warning" as const }
+                  : row.inactiveAt ? { text: "Arquivada", tone: "neutral" as const }
+                  : next?.overdue ? { text: `Atrasado: ${dueLabel(next.dueDate, next.dueTime)}`, tone: "danger" as const }
+                  : next ? { text: `Retorno ${dueLabel(next.dueDate, next.dueTime)}`, tone: next.today ? "warning" as const : "neutral" as const }
+                  : null;
+                return {
+                  number: row.number,
+                  title: row.customer.name,
+                  status: { text: [STATUS_LABEL[row.status], flag?.text, row.title].filter(Boolean).join(" · "), tone: flag?.tone ?? "neutral" },
+                  footer: <>{money(row.total)}{row.validUntil && <span className="font-normal text-muted-foreground"> · até {shortDate(row.validUntil)}</span>}</>,
+                  stripe: row.stageApproval === "pendente" ? "warning" : next?.overdue && !row.inactiveAt ? "danger" : undefined,
+                  dimmed: !!row.inactiveAt,
+                  menu: <ProposalRowActions row={row} handlers={handlers} onCard />,
+                };
+              }} />
+          )}
+          {!byStage && <KanbanView key="situacoes" drag="confirm" data={data?.rows ?? []} columns={COLUMNS} statusField="status" isLoading={isLoading} storageKey="worksafe.comercial.propostas.kanban.hidden"
             emptyMessage={search || kind || entityId ? "Nenhuma proposta com esses filtros." : "Nenhuma proposta ainda. Crie a primeira em \"Nova proposta\"."}
             onStatusChange={() => {
               // a situação de uma proposta muda dentro dela (enviar congela o documento, aceitar gera contrato); o cartão volta
@@ -236,7 +298,7 @@ function ProposalsPage() {
                 dimmed: !!row.inactiveAt,
                 menu: <ProposalRowActions row={row} handlers={handlers} onCard />,
               };
-            }} />
+            }} />}
         </div>
       )}
       {kanban && error && <p className="p-4 text-destructive font-medium">Erro: {errorMessage(error)}</p>}

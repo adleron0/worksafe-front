@@ -22,6 +22,8 @@ export interface FileInfo {
   id: number; folderId: number | null; entity?: string | null; entityId?: number | null; name: string; fileName: string; mimeType: string; size: number; notes: string | null; inline: boolean; uploadedBy: string | null; createdAt: string;
   typeId: number | null; typeName: string | null; issueDate: string | null; expiryDate: string | null; warnDays: number | null; status: DocStatus; statusLabel: string;
   versions?: Array<FileInfo & { replacedAt: string }>;
+  /** arquivo de proposta que o cliente vê e baixa pela página da proposta */
+  clientVisible?: boolean;
 }
 export interface FileType { id: number; name: string; expires: boolean; validityMonths: number | null; warnDays: number; required: boolean; inactive: boolean }
 export interface ExpiringRow {

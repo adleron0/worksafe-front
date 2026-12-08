@@ -15,6 +15,7 @@ import DecisionDialog, { DecisionExtra } from "../_propostas/-DecisionDialog";
 import { ACTIVITIES_KEY, ACTIVITY_PERMISSION, ACTIVITY_TYPES, Activity, ActivityItem, ActivityList, dueLabel, useActivityDialogs, useActivityUsers } from "./activities";
 import { COMMERCIAL_ABILITY, Tip, commercialApi, dateBr, errorMessage, money, todayIso } from "./commercial";
 import { CONTRACT_KEY, Contract, ContractStatusBadge } from "./contracts";
+import { ProposalStageBox } from "./stages";
 import { EVENT_LABEL, KindBadge, PROPOSAL_KEY, PROPOSALS_KEY, Proposal, ProposalStatus, STATUS_LABEL, StatusBadge } from "./proposals";
 
 /**
@@ -122,6 +123,7 @@ function ProposalPanel({ proposalId, createdBy }: { proposalId: number; createdB
       </SheetHeader>
 
       <StatusTrack proposal={proposal} />
+      <ProposalStageBox proposal={proposal} />
 
       {open && (next ? (
         <div className={cn("rounded-lg border px-3 py-2 flex items-center gap-3 text-sm",
@@ -222,7 +224,7 @@ function ProposalPanel({ proposalId, createdBy }: { proposalId: number; createdB
           )}
 
           <TabsContent value="arquivos" className="mt-3">
-            {tab === "arquivos" && <RecordFilesPanel entity="proposal" entityId={proposal.id} title="Arquivos da proposta" hint="Pedido do cliente, memoriais, fotos da visita. Quem vê a proposta vê os arquivos." />}
+            {tab === "arquivos" && <RecordFilesPanel entity="proposal" entityId={proposal.id} title="Arquivos da proposta" hint="Pedido do cliente, memoriais, fotos da visita. Só a equipe vê, a não ser os que tiverem “Cliente vê” ligado." />}
           </TabsContent>
         </Tabs>
       </div>

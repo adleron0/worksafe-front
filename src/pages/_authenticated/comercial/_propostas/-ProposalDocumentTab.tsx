@@ -11,10 +11,11 @@ import ConfirmDialog from "@/components/general-components/ConfirmDialog";
 import Icon from "@/components/general-components/Icon";
 import RichTextEditor from "@/components/general-components/RichTextEditor";
 import Select from "@/components/general-components/Select";
+import { Switch } from "@/components/ui/switch";
 import { EditorFrame, Tip, commercialApi, errorMessage } from "../-shared/commercial";
 import { DocumentPaper } from "../-shared/document";
 import ProposalImages from "./-ProposalImages";
-import { EVENT_LABEL, ITEMS_MODE_OPTIONS, ItemsMode, Proposal, ProposalDraft, ProposalOptions, VariableOption } from "../-shared/proposals";
+import { EVENT_LABEL, HIDDEN_DATE_OPTIONS, ITEMS_MODE_OPTIONS, ItemsMode, Proposal, ProposalDraft, ProposalOptions, VariableOption } from "../-shared/proposals";
 
 interface Props {
   proposal: Proposal;
@@ -131,7 +132,7 @@ export default function ProposalDocumentTab({ proposal, draft, setDraft, options
         )}
 
         {!readOnly && (
-          <div className="grid md:grid-cols-3 gap-3">
+          <div className="grid gap-3 2xl:grid-cols-3">
             <div>
               <Label className="text-xs">Modelo</Label>
               <div className="mt-1">
@@ -153,6 +154,26 @@ export default function ProposalDocumentTab({ proposal, draft, setDraft, options
                   onChange={(_, value) => setDraft((d) => ({ ...d, termIds: (Array.isArray(value) ? value : [value]).map(Number).filter(Boolean) }))} />
               </div>
             </div>}
+          </div>
+        )}
+
+        {/* datas que o cliente não vê: cada uma num interruptor */}
+        {(!readOnly || (draft.hiddenDates ?? []).length > 0) && (
+          <div className="rounded-md border p-3">
+            <p className="text-sm font-medium">Esconder do cliente</p>
+            <p className="text-xs text-muted-foreground mb-2">Útil quando a data ou o prazo ainda vão ser combinados. Vale para o documento e para a página do cliente.</p>
+            <div className="grid gap-3 2xl:grid-cols-3">
+              {HIDDEN_DATE_OPTIONS.map((option) => {
+                const on = (draft.hiddenDates ?? []).includes(option.id);
+                return (
+                  <label key={option.id} className="flex items-start gap-2 text-sm cursor-pointer">
+                    <Switch checked={on} disabled={readOnly} aria-label={`Esconder ${option.label.toLowerCase()}`} className="mt-0.5 shrink-0"
+                      onCheckedChange={(checked) => setDraft((d) => ({ ...d, hiddenDates: checked ? [...(d.hiddenDates ?? []).filter((key) => key !== option.id), option.id] : (d.hiddenDates ?? []).filter((key) => key !== option.id) }))} />
+                    <span><span className="font-medium">{option.label}</span><span className="block text-xs text-muted-foreground">{option.hint}</span></span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
         )}
 

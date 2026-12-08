@@ -188,6 +188,7 @@ import { Route as AuthenticatedConversasConversasNumerosNovoRouteImport } from '
 import { Route as AuthenticatedConversasConversasNumerosChannelIdRouteImport } from './pages/_authenticated/conversas/_conversas/numeros_.$channelId'
 import { Route as AuthenticatedComercialVendedoresVendedoresSellerIdRouteImport } from './pages/_authenticated/comercial/_vendedores/vendedores_.$sellerId'
 import { Route as AuthenticatedComercialPropostasPropostasNovaRouteImport } from './pages/_authenticated/comercial/_propostas/propostas_.nova'
+import { Route as AuthenticatedComercialPropostasPropostasEtapasRouteImport } from './pages/_authenticated/comercial/_propostas/propostas_.etapas'
 import { Route as AuthenticatedComercialPropostasPropostasProposalIdRouteImport } from './pages/_authenticated/comercial/_propostas/propostas_.$proposalId'
 import { Route as AuthenticatedComercialNegociacoesNegociacoesDealIdRouteImport } from './pages/_authenticated/comercial/_negociacoes/negociacoes_.$dealId'
 import { Route as AuthenticatedComercialCuponsCuponsNovoRouteImport } from './pages/_authenticated/comercial/_cupons/cupons_.novo'
@@ -1270,6 +1271,12 @@ const AuthenticatedComercialPropostasPropostasNovaRoute =
     path: '/comercial/propostas/nova',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedComercialPropostasPropostasEtapasRoute =
+  AuthenticatedComercialPropostasPropostasEtapasRouteImport.update({
+    id: '/comercial/_propostas/propostas_/etapas',
+    path: '/comercial/propostas/etapas',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedComercialPropostasPropostasProposalIdRoute =
   AuthenticatedComercialPropostasPropostasProposalIdRouteImport.update({
     id: '/comercial/_propostas/propostas_/$proposalId',
@@ -1566,6 +1573,7 @@ export interface FileRoutesByFullPath {
   '/comercial/cupons/novo': typeof AuthenticatedComercialCuponsCuponsNovoRoute
   '/comercial/negociacoes/$dealId': typeof AuthenticatedComercialNegociacoesNegociacoesDealIdRoute
   '/comercial/propostas/$proposalId': typeof AuthenticatedComercialPropostasPropostasProposalIdRoute
+  '/comercial/propostas/etapas': typeof AuthenticatedComercialPropostasPropostasEtapasRoute
   '/comercial/propostas/nova': typeof AuthenticatedComercialPropostasPropostasNovaRoute
   '/comercial/vendedores/$sellerId': typeof AuthenticatedComercialVendedoresVendedoresSellerIdRoute
   '/conversas/numeros/$channelId': typeof AuthenticatedConversasConversasNumerosChannelIdRoute
@@ -1768,6 +1776,7 @@ export interface FileRoutesByTo {
   '/comercial/cupons/novo': typeof AuthenticatedComercialCuponsCuponsNovoRoute
   '/comercial/negociacoes/$dealId': typeof AuthenticatedComercialNegociacoesNegociacoesDealIdRoute
   '/comercial/propostas/$proposalId': typeof AuthenticatedComercialPropostasPropostasProposalIdRoute
+  '/comercial/propostas/etapas': typeof AuthenticatedComercialPropostasPropostasEtapasRoute
   '/comercial/propostas/nova': typeof AuthenticatedComercialPropostasPropostasNovaRoute
   '/comercial/vendedores/$sellerId': typeof AuthenticatedComercialVendedoresVendedoresSellerIdRoute
   '/conversas/numeros/$channelId': typeof AuthenticatedConversasConversasNumerosChannelIdRoute
@@ -1974,6 +1983,7 @@ export interface FileRoutesById {
   '/_authenticated/comercial/_cupons/cupons_/novo': typeof AuthenticatedComercialCuponsCuponsNovoRoute
   '/_authenticated/comercial/_negociacoes/negociacoes_/$dealId': typeof AuthenticatedComercialNegociacoesNegociacoesDealIdRoute
   '/_authenticated/comercial/_propostas/propostas_/$proposalId': typeof AuthenticatedComercialPropostasPropostasProposalIdRoute
+  '/_authenticated/comercial/_propostas/propostas_/etapas': typeof AuthenticatedComercialPropostasPropostasEtapasRoute
   '/_authenticated/comercial/_propostas/propostas_/nova': typeof AuthenticatedComercialPropostasPropostasNovaRoute
   '/_authenticated/comercial/_vendedores/vendedores_/$sellerId': typeof AuthenticatedComercialVendedoresVendedoresSellerIdRoute
   '/_authenticated/conversas/_conversas/numeros_/$channelId': typeof AuthenticatedConversasConversasNumerosChannelIdRoute
@@ -2179,6 +2189,7 @@ export interface FileRouteTypes {
     | '/comercial/cupons/novo'
     | '/comercial/negociacoes/$dealId'
     | '/comercial/propostas/$proposalId'
+    | '/comercial/propostas/etapas'
     | '/comercial/propostas/nova'
     | '/comercial/vendedores/$sellerId'
     | '/conversas/numeros/$channelId'
@@ -2381,6 +2392,7 @@ export interface FileRouteTypes {
     | '/comercial/cupons/novo'
     | '/comercial/negociacoes/$dealId'
     | '/comercial/propostas/$proposalId'
+    | '/comercial/propostas/etapas'
     | '/comercial/propostas/nova'
     | '/comercial/vendedores/$sellerId'
     | '/conversas/numeros/$channelId'
@@ -2586,6 +2598,7 @@ export interface FileRouteTypes {
     | '/_authenticated/comercial/_cupons/cupons_/novo'
     | '/_authenticated/comercial/_negociacoes/negociacoes_/$dealId'
     | '/_authenticated/comercial/_propostas/propostas_/$proposalId'
+    | '/_authenticated/comercial/_propostas/propostas_/etapas'
     | '/_authenticated/comercial/_propostas/propostas_/nova'
     | '/_authenticated/comercial/_vendedores/vendedores_/$sellerId'
     | '/_authenticated/conversas/_conversas/numeros_/$channelId'
@@ -3906,6 +3919,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedComercialPropostasPropostasNovaRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/comercial/_propostas/propostas_/etapas': {
+      id: '/_authenticated/comercial/_propostas/propostas_/etapas'
+      path: '/comercial/propostas/etapas'
+      fullPath: '/comercial/propostas/etapas'
+      preLoaderRoute: typeof AuthenticatedComercialPropostasPropostasEtapasRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/comercial/_propostas/propostas_/$proposalId': {
       id: '/_authenticated/comercial/_propostas/propostas_/$proposalId'
       path: '/comercial/propostas/$proposalId'
@@ -4203,6 +4223,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedComercialCuponsCuponsNovoRoute: typeof AuthenticatedComercialCuponsCuponsNovoRoute
   AuthenticatedComercialNegociacoesNegociacoesDealIdRoute: typeof AuthenticatedComercialNegociacoesNegociacoesDealIdRoute
   AuthenticatedComercialPropostasPropostasProposalIdRoute: typeof AuthenticatedComercialPropostasPropostasProposalIdRoute
+  AuthenticatedComercialPropostasPropostasEtapasRoute: typeof AuthenticatedComercialPropostasPropostasEtapasRoute
   AuthenticatedComercialPropostasPropostasNovaRoute: typeof AuthenticatedComercialPropostasPropostasNovaRoute
   AuthenticatedComercialVendedoresVendedoresSellerIdRoute: typeof AuthenticatedComercialVendedoresVendedoresSellerIdRoute
   AuthenticatedConversasConversasNumerosChannelIdRoute: typeof AuthenticatedConversasConversasNumerosChannelIdRoute
@@ -4485,6 +4506,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedComercialNegociacoesNegociacoesDealIdRoute,
   AuthenticatedComercialPropostasPropostasProposalIdRoute:
     AuthenticatedComercialPropostasPropostasProposalIdRoute,
+  AuthenticatedComercialPropostasPropostasEtapasRoute:
+    AuthenticatedComercialPropostasPropostasEtapasRoute,
   AuthenticatedComercialPropostasPropostasNovaRoute:
     AuthenticatedComercialPropostasPropostasNovaRoute,
   AuthenticatedComercialVendedoresVendedoresSellerIdRoute:

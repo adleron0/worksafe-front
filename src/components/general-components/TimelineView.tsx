@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -36,6 +36,13 @@ interface TimelineViewProps {
   dayWidth?: number; titleWidth?: number; emptyMessage?: string;
   /** Período em destaque (por exemplo, as datas de uma busca por quem está livre). */
   focus?: { start: string; end: string } | null;
+  /**
+   * Altura mínima da área das linhas: com poucas linhas, a grade (fins de semana, hoje)
+   * continua abaixo delas até essa altura, para a tela não parecer cortada.
+   */
+  minBodyHeight?: number;
+  /** Aviso no meio da área vazia (por exemplo, "ninguém escalado neste período"). */
+  overlay?: ReactNode;
   className?: string;
 }
 
@@ -62,8 +69,19 @@ function lanesOf(bars: TimelineBar[]): Array<TimelineBar & { lane: number }> {
   });
 }
 
-export default function TimelineView({ from, to, today, rows, dayWidth = 30, titleWidth = 208, emptyMessage = "Nada para mostrar neste período.", focus, className }: TimelineViewProps) {
+export default function TimelineView({ from, to, today, rows, dayWidth: minDayWidth = 30, titleWidth = 208, emptyMessage = "Nada para mostrar neste período.", focus, minBodyHeight = 0, overlay, className }: TimelineViewProps) {
   const scroller = useRef<HTMLDivElement>(null);
+  // largura disponível: os dias esticam até ocupar a caixa toda (nunca abaixo do mínimo pedido)
+  const [boxWidth, setBoxWidth] = useState(0);
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box) return;
+    const measure = () => setBoxWidth(box.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
   const days = useMemo(() => {
     const count = Math.max(1, Math.round((time(to) - time(from)) / DAY) + 1);
     return Array.from({ length: count }, (_, index) => {
@@ -81,6 +99,7 @@ export default function TimelineView({ from, to, today, rows, dayWidth = 30, tit
     }
     return out;
   }, [days]);
+  const dayWidth = Math.max(minDayWidth, Math.min(96, Math.floor((boxWidth - titleWidth) / days.length) || 0));
   const width = days.length * dayWidth;
   /** Posição de um período dentro da janela: recorta o que fica para fora. */
   const place = (start: string, end: string | null) => {
@@ -88,6 +107,12 @@ export default function TimelineView({ from, to, today, rows, dayWidth = 30, tit
     const last = Math.min(days.length - 1, end ? Math.round((time(end) - time(from)) / DAY) : days.length - 1);
     return last < first ? null : { left: first * dayWidth, width: (last - first + 1) * dayWidth, cutLeft: start < from, cutRight: !end || end > to };
   };
+  const laidOut = rows.map((row) => {
+    const bars = lanesOf(row.bars);
+    const lanes = Math.max(1, ...bars.map((bar) => bar.lane + 1));
+    return { row, bars, height: ROW_PADDING * 2 + lanes * BAR_HEIGHT + (lanes - 1) * BAR_GAP + MARK_SPACE };
+  });
+  const filler = Math.max(overlay ? 200 : 0, minBodyHeight - laidOut.reduce((sum, item) => sum + item.height, 0));
   const todayAt = today && today >= from && today <= to ? Math.round((time(today) - time(from)) / DAY) * dayWidth : null;
   const focusAt = focus ? place(focus.start, focus.end) : null;
 
@@ -117,11 +142,8 @@ export default function TimelineView({ from, to, today, rows, dayWidth = 30, tit
           </div>
         </div>
 
-        {!rows.length && <p className="p-6 text-sm text-muted-foreground">{emptyMessage}</p>}
-        {rows.map((row) => {
-          const bars = lanesOf(row.bars);
-          const lanes = Math.max(1, ...bars.map((bar) => bar.lane + 1));
-          const height = ROW_PADDING * 2 + lanes * BAR_HEIGHT + (lanes - 1) * BAR_GAP + MARK_SPACE;
+        {!rows.length && !overlay && <p className="p-6 text-sm text-muted-foreground">{emptyMessage}</p>}
+        {laidOut.map(({ row, bars, height }) => {
           return (
             <div key={row.id} className={cn("flex border-b last:border-b-0", row.highlight && "bg-primary/5")} role="row" style={{ height }}>
               <div className={cn("sticky left-0 z-10 flex shrink-0 flex-col justify-center border-r px-3", row.highlight ? "bg-[color-mix(in_oklab,var(--background)_92%,var(--primary))]" : "bg-background")} style={{ width: titleWidth }} role="rowheader">
@@ -168,6 +190,24 @@ export default function TimelineView({ from, to, today, rows, dayWidth = 30, tit
             </div>
           );
         })}
+
+        {/* espaço abaixo das linhas: a grade continua até o fim, com o aviso no meio */}
+        {filler > 0 && (
+          <div className={cn("flex", laidOut.length > 0 && "border-t")} style={{ height: filler }}>
+            <div className="sticky left-0 z-10 shrink-0 border-r bg-background" style={{ width: titleWidth }} />
+            <div className="relative" style={{ width }}>
+              {days.map((day, index) => (day.weekday === 0 || day.weekday === 6) && <div key={day.iso} className="absolute inset-y-0 bg-muted/50" style={{ left: index * dayWidth, width: dayWidth }} />)}
+              {focusAt && <div className="absolute inset-y-0 border-x border-primary/50 bg-primary/10" style={{ left: focusAt.left, width: focusAt.width }} />}
+              {todayAt !== null && <div className="absolute inset-y-0 z-[5] border-l-2 border-primary/60" style={{ left: todayAt }} />}
+            </div>
+          </div>
+        )}
+        {overlay && filler > 0 && (
+          // fica preso à parte visível da caixa, mesmo rolando de lado
+          <div className="pointer-events-none sticky left-0 z-20 flex items-center justify-center px-4" style={{ width: boxWidth || "100%", height: filler, marginTop: -filler }}>
+            <div className="pointer-events-auto max-w-md rounded-lg border bg-background/95 p-5 text-center shadow-sm">{overlay}</div>
+          </div>
+        )}
       </div>
     </div>
   );

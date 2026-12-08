@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import useVerify from "@/hooks/use-verify";
 import { Button } from "@/components/ui/button";
@@ -87,6 +87,35 @@ function AllocationPage() {
   const todayOf = (id: number) => (data?.spans ?? []).filter((span) => span.employeeId === id && span.start && overlaps(span.start, span.end, data!.today, data!.today));
   const awayToday = (id: number) => (data?.unavailable ?? []).find((item) => item.employeeId === id && overlaps(item.start, item.end, data!.today, data!.today));
 
+  // resumo de hoje, entre as pessoas mostradas
+  const todayStatus = (id: number) => {
+    if (!data) return "livre";
+    if (awayToday(id)) return "ausente";
+    if (todayOf(id).length) return "obra";
+    const busy = (data.activities ?? []).some((item) => item.employeeId === id && item.occupies && overlaps(item.start, item.end, data.today, data.today))
+      || (data.classes ?? []).some((item) => item.employeeId === id && overlaps(item.start, item.end, data.today, data.today));
+    return busy ? "atividade" : "livre";
+  };
+  const counts = { obra: 0, atividade: 0, livre: 0, ausente: 0 };
+  for (const employee of employees) counts[todayStatus(employee.id)] += 1;
+  const hasAnything = rows.some((row) => row.bars.length || row.bands?.length || row.marks?.length);
+  const overlay = !data ? undefined
+    : !data.employees.length ? (
+      <EmptyHint icon="users" title="Nenhum funcionário cadastrado" text="Cada funcionário vira uma linha desta grade. Cadastre a equipe e escale as pessoas nas ordens de serviço.">
+        <Button type="button" size="sm" onClick={() => navigate({ to: "/rh/funcionarios" })}><Icon name="user-plus" className="w-4 h-4 mr-1" /> Ir para Funcionários</Button>
+      </EmptyHint>
+    ) : !employees.length ? (
+      <EmptyHint icon="filter-x" title="Ninguém com essa função" text="Troque a função ou limpe o filtro para ver todo mundo.">
+        <Button type="button" size="sm" variant="outline" onClick={() => setRoleId("")}>Limpar filtro</Button>
+      </EmptyHint>
+    ) : !hasAnything ? (
+      <EmptyHint icon="calendar-range" title={`Ninguém escalado de ${dateBr(data.from)} a ${dateBr(data.to)}`}
+        text="A grade se preenche sozinha: quem está na equipe de uma ordem de serviço, em turma (aula ou treinamento), numa atividade ou de férias aparece aqui, dia a dia.">
+        <Button type="button" size="sm" variant="outline" onClick={() => navigate({ to: "/servicos/ordens-de-servico" })}><Icon name="hard-hat" className="w-4 h-4 mr-1" /> Escalar numa OS</Button>
+        {canWrite && <Button type="button" size="sm" onClick={() => navigate({ to: "/rh/mapa-de-alocacao/atividades/nova" })}><Icon name="plus" className="w-4 h-4 mr-1" /> Nova atividade</Button>}
+      </EmptyHint>
+    ) : undefined;
+
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -137,6 +166,14 @@ function AllocationPage() {
         </div>
       </div>
 
+      {data && data.employees.length > 0 && (
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <TodayCount icon="hard-hat" label="Em obra hoje" value={counts.obra} tone="text-blue-600 dark:text-blue-400" />
+          <TodayCount icon="graduation-cap" label="Em turma ou atividade" value={counts.atividade} tone="text-violet-600 dark:text-violet-400" />
+          <TodayCount icon="circle-check" label="Livres hoje" value={counts.livre} tone="text-primary" />
+          <TodayCount icon="plane" label="Férias ou afastados" value={counts.ausente} tone="text-amber-600 dark:text-amber-400" />
+        </div>
+      )}
       {error && <p className="p-4 text-destructive font-medium">Erro: {errorMessage(error)}</p>}
       {isLoading && <Skeleton className="h-64 w-full" />}
 
@@ -153,13 +190,13 @@ function AllocationPage() {
           {/* telas largas: o mapa */}
           <div className="hidden md:block">
             <TimelineView from={data.from} to={data.to} today={data.today} rows={rows} focus={searching ? { start: freeFrom, end: searchTo } : null}
-              emptyMessage={roleId ? "Ninguém com essa função." : "Nenhum funcionário cadastrado. Cadastre em RH → Funcionários."} />
-            <p className="mt-2 text-xs text-muted-foreground">Barra: escalado na obra (mais clara enquanto a obra não começou) em atividade ou em turma (aula ou treinamento, pelo CPF do instrutor e do aluno). Meia altura: só manhã (em cima) ou só tarde (embaixo); listrada: noite. Ponto: dia com RDO lançado. Faixa listrada: férias, afastamento ou suspensão. Duas barras inteiras na mesma pessoa no mesmo dia são conflito de escala.</p>
+              minBodyHeight={280} overlay={overlay} />
+            <Legend />
           </div>
           {/* celular: quem está onde hoje */}
           <div className="md:hidden rounded-lg border">
             <h2 className="border-b px-4 py-3 font-semibold">Hoje, {dateBr(data.today)}</h2>
-            {!employees.length && <p className="p-6 text-sm text-muted-foreground">Nenhum funcionário para mostrar.</p>}
+            {!employees.length && overlay && <div className="p-5 text-center">{overlay}</div>}
             {employees.map((employee) => {
               const now = todayOf(employee.id);
               const away = awayToday(employee.id);
@@ -200,5 +237,53 @@ function AllocationPage() {
       </>)}
       {managingTypes && <ActivityTypesDialog onClose={() => setManagingTypes(false)} />}
     </>
+  );
+}
+
+/** Número do resumo de hoje. */
+function TodayCount({ icon, label, value, tone }: { icon: string; label: string; value: number; tone: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5">
+      <Icon name={icon} className={`h-5 w-5 shrink-0 ${tone}`} />
+      <div className="min-w-0">
+        <p className="text-xl font-bold leading-none tabular-nums">{value}</p>
+        <p className="mt-1 truncate text-xs text-muted-foreground">{label}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Aviso da grade vazia: o que é a tela e como ela se preenche. */
+function EmptyHint({ icon, title, text, children }: { icon: string; title: string; text: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary"><Icon name={icon} className="h-5 w-5" /></span>
+      <p className="font-semibold">{title}</p>
+      <p className="text-sm text-muted-foreground">{text}</p>
+      {children && <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+const STRIPES = "repeating-linear-gradient(135deg, color-mix(in oklab, currentColor 22%, transparent) 0 4px, transparent 4px 8px)";
+
+/** Legenda desenhada: cada amostra igual ao que aparece na grade. */
+function Legend() {
+  const item = "inline-flex items-center gap-1.5";
+  const bar = "inline-block h-3 w-6 rounded-sm";
+  return (
+    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+      <span className={item}><span className={bar} style={{ backgroundColor: "#2563eb" }} /> Obra em andamento</span>
+      <span className={item}><span className={bar} style={{ backgroundColor: "color-mix(in oklab, #2563eb 62%, white)" }} /> Obra que ainda não começou</span>
+      <span className={item}><span className={bar} style={{ backgroundColor: CLASS_COLOR.instrutor }} /> Dando aula</span>
+      <span className={item}><span className={bar} style={{ backgroundColor: CLASS_COLOR.aluno }} /> Em treinamento</span>
+      <span className={item}><span className={bar} style={{ backgroundColor: "#0f766e" }} /> Atividade (cor do tipo)</span>
+      <span className={item}><span className="inline-flex h-3 w-6 flex-col justify-between"><span className="h-[5px] rounded-sm bg-muted-foreground" /><span className="h-[5px] rounded-sm border border-dashed border-muted-foreground" /></span> Manhã (em cima) / tarde (embaixo)</span>
+      <span className={item}><span className={bar} style={{ backgroundColor: "#475569", backgroundImage: "repeating-linear-gradient(90deg, rgba(0,0,0,.35) 0 3px, transparent 3px 6px)" }} /> Noite</span>
+      <span className={item}><span className={`${bar} border border-dashed border-muted-foreground/50`} style={{ backgroundImage: STRIPES }} /> Férias, afastamento ou suspensão</span>
+      <span className={item}><span className="inline-block h-1.5 w-1.5 rounded-full bg-foreground" /> RDO lançado no dia</span>
+      <span className={item}><span className="inline-block h-3 w-0.5 bg-primary" /> Hoje</span>
+      <span className={item}><span className="inline-flex flex-col gap-px"><span className="h-1.5 w-6 rounded-sm bg-red-500" /><span className="h-1.5 w-6 rounded-sm bg-red-500" /></span> Duas barras no mesmo dia: conflito de escala</span>
+    </div>
   );
 }

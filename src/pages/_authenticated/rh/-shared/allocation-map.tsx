@@ -26,6 +26,8 @@ interface AllocationMap {
   /** Ocupados só em parte do dia (manhã numa obra, por exemplo): as partes em que estão livres. */
   partlyFree?: Array<MapBrief & { shifts: string[] }>;
   unavailable: Array<MapBrief & { label: string }>; noPoint: MapGroup[]; roles: Array<{ id: number; name: string }>;
+  /** Feriado ou recesso no dia escolhido. */
+  holidays?: Array<{ date: string; name: string; kind: string }>;
 }
 
 const SITE_COLOR = { obra: "#2563eb", cliente: "#0891b2" } as const;
@@ -98,6 +100,11 @@ export function AllocationMapView() {
 
       {error && <p className="p-4 text-destructive font-medium">Erro: {errorMessage(error)}</p>}
       {isLoading && <Skeleton className="h-[32rem] w-full" />}
+      {data && !!data.holidays?.length && (
+        <p className="mb-3 flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          <Icon name="calendar-x" className="h-4 w-4 shrink-0" /> {dateBr(data.date)}: {data.holidays.map((day) => day.name).join(" · ")}
+        </p>
+      )}
       {data && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="grid gap-2">

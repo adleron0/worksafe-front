@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
  * Linha do tempo por linha (pessoa, equipamento, sala...): o tempo corre na
@@ -22,7 +23,12 @@ export interface TimelineBar {
   hint?: string;
   onClick?: () => void;
 }
-export interface TimelineBand { id: string | number; start: string; end: string | null; label: string }
+export interface TimelineBand {
+  id: string | number; start: string; end: string | null; label: string;
+  /** Ainda vai acontecer (férias programadas): traço mais leve. */
+  planned?: boolean;
+  hint?: string; onClick?: () => void;
+}
 export interface TimelineMark { date: string; hint?: string }
 export interface TimelineRow {
   id: string | number; title: string; subtitle?: string;
@@ -43,6 +49,10 @@ interface TimelineViewProps {
   minBodyHeight?: number;
   /** Aviso no meio da área vazia (por exemplo, "ninguém escalado neste período"). */
   overlay?: ReactNode;
+  /** Dias sem expediente (feriado, recesso): marcados no cabeçalho e na coluna. */
+  holidays?: Array<{ date: string; name: string }>;
+  /** Clique num espaço vazio de uma linha: o dia clicado e onde o clique foi na tela. */
+  onDayClick?: (rowId: string | number, date: string, at: { x: number; y: number }) => void;
   className?: string;
 }
 
@@ -69,7 +79,7 @@ function lanesOf(bars: TimelineBar[]): Array<TimelineBar & { lane: number }> {
   });
 }
 
-export default function TimelineView({ from, to, today, rows, dayWidth: minDayWidth = 30, titleWidth = 208, emptyMessage = "Nada para mostrar neste período.", focus, minBodyHeight = 0, overlay, className }: TimelineViewProps) {
+export default function TimelineView({ from, to, today, rows, dayWidth: minDayWidth = 30, titleWidth = 208, emptyMessage = "Nada para mostrar neste período.", focus, minBodyHeight = 0, overlay, holidays, onDayClick, className }: TimelineViewProps) {
   const scroller = useRef<HTMLDivElement>(null);
   // largura disponível: os dias esticam até ocupar a caixa toda (nunca abaixo do mínimo pedido)
   const [boxWidth, setBoxWidth] = useState(0);
@@ -115,6 +125,19 @@ export default function TimelineView({ from, to, today, rows, dayWidth: minDayWi
   const filler = Math.max(overlay ? 200 : 0, minBodyHeight - laidOut.reduce((sum, item) => sum + item.height, 0));
   const todayAt = today && today >= from && today <= to ? Math.round((time(today) - time(from)) / DAY) * dayWidth : null;
   const focusAt = focus ? place(focus.start, focus.end) : null;
+  const holidayOf = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const day of holidays ?? []) out.set(day.date, out.has(day.date) ? `${out.get(day.date)} · ${day.name}` : day.name);
+    return out;
+  }, [holidays]);
+  const holidayCols = days.map((day, index) => (holidayOf.has(day.iso) ? index : -1)).filter((index) => index >= 0);
+  /** Clique no vazio da linha (não numa barra nem numa faixa clicável): vira o dia daquela coluna. */
+  const dayClick = (rowId: string | number) => (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!onDayClick || (event.target as HTMLElement).closest("[data-timeline-item]")) return;
+    const index = Math.floor((event.clientX - event.currentTarget.getBoundingClientRect().left) / dayWidth);
+    const day = days[Math.min(days.length - 1, Math.max(0, index))];
+    if (day) onDayClick(rowId, day.iso, { x: event.clientX, y: event.clientY });
+  };
 
   // abre com o dia de hoje à vista
   useEffect(() => {
@@ -132,12 +155,18 @@ export default function TimelineView({ from, to, today, rows, dayWidth: minDayWi
               {months.map((month) => <div key={month.key} className="shrink-0 truncate border-r px-2 py-1 font-semibold capitalize" style={{ width: month.span * dayWidth }}>{month.label}</div>)}
             </div>
             <div className="flex">
-              {days.map((day) => (
-                <div key={day.iso} className={cn("shrink-0 border-r py-1 text-center leading-tight", (day.weekday === 0 || day.weekday === 6) && "bg-muted text-muted-foreground", day.iso === today && "bg-primary text-primary-foreground font-semibold")} style={{ width: dayWidth }}>
-                  <div className="text-[10px]">{WEEKDAY[day.weekday]}</div>
-                  <div className="tabular-nums">{day.day}</div>
-                </div>
-              ))}
+              {days.map((day) => {
+                const holiday = holidayOf.get(day.iso);
+                const cell = (
+                  <div key={day.iso} className={cn("shrink-0 border-r py-1 text-center leading-tight", (day.weekday === 0 || day.weekday === 6) && "bg-muted text-muted-foreground",
+                    holiday && "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300", day.iso === today && "bg-primary text-primary-foreground font-semibold")} style={{ width: dayWidth }}
+                    aria-label={holiday ? `${day.day}: ${holiday}` : undefined}>
+                    <div className="text-[10px]">{holiday ? "F" : WEEKDAY[day.weekday]}</div>
+                    <div className="tabular-nums">{day.day}</div>
+                  </div>
+                );
+                return holiday ? <Tooltip key={day.iso}><TooltipTrigger asChild>{cell}</TooltipTrigger><TooltipContent>{holiday}</TooltipContent></Tooltip> : cell;
+              })}
             </div>
           </div>
         </div>
@@ -152,20 +181,23 @@ export default function TimelineView({ from, to, today, rows, dayWidth: minDayWi
                   : <p className="truncate text-sm font-medium">{row.title}</p>}
                 {row.subtitle && <p className="truncate text-xs text-muted-foreground">{row.subtitle}</p>}
               </div>
-              <div className="relative" style={{ width }} role="cell">
-                {/* fins de semana, período em destaque e hoje */}
+              <div className={cn("relative", onDayClick && "cursor-cell")} style={{ width }} role="cell" onClick={onDayClick ? dayClick(row.id) : undefined}>
+                {/* fins de semana, feriados, período em destaque e hoje */}
                 {days.map((day, index) => (day.weekday === 0 || day.weekday === 6) && <div key={day.iso} className="absolute inset-y-0 bg-muted/50" style={{ left: index * dayWidth, width: dayWidth }} />)}
+                {holidayCols.map((index) => <div key={`h${index}`} className="absolute inset-y-0 bg-rose-500/10" style={{ left: index * dayWidth, width: dayWidth }} />)}
                 {focusAt && <div className="absolute inset-y-0 border-x border-primary/50 bg-primary/10" style={{ left: focusAt.left, width: focusAt.width }} />}
                 {todayAt !== null && <div className="absolute inset-y-0 z-[5] border-l-2 border-primary" style={{ left: todayAt }} />}
                 {/* faixas de fundo: indisponibilidade */}
                 {(row.bands ?? []).map((band) => {
                   const at = place(band.start, band.end);
-                  return at && (
-                    <div key={band.id} className="absolute inset-y-0 flex items-center overflow-hidden border-x border-dashed border-muted-foreground/40 px-1 text-[10px] font-medium text-muted-foreground"
-                      style={{ left: at.left, width: at.width, backgroundImage: "repeating-linear-gradient(135deg, color-mix(in oklab, currentColor 14%, transparent) 0 6px, transparent 6px 12px)" }}>
-                      <span className="truncate rounded bg-background/80 px-1">{band.label}</span>
-                    </div>
-                  );
+                  if (!at) return null;
+                  const classes = cn("absolute inset-y-0 flex items-center overflow-hidden border-x px-1 text-left text-[10px] font-medium text-muted-foreground",
+                    band.planned ? "border-dotted border-muted-foreground/50" : "border-dashed border-muted-foreground/40", band.onClick && "z-[4] cursor-pointer hover:bg-muted/40");
+                  const style = { left: at.left, width: at.width, backgroundImage: `repeating-linear-gradient(135deg, color-mix(in oklab, currentColor ${band.planned ? 8 : 14}%, transparent) 0 6px, transparent 6px 12px)` };
+                  const label = <span className={cn("truncate rounded bg-background/80 px-1", band.planned && "italic")}>{band.label}</span>;
+                  return band.onClick
+                    ? <button key={band.id} type="button" data-timeline-item className={classes} style={style} aria-label={band.hint ?? band.label} onClick={band.onClick}>{label}</button>
+                    : <div key={band.id} className={classes} style={style}>{label}</div>;
                 })}
                 {/* barras: períodos */}
                 {bars.map((bar) => {
@@ -178,8 +210,8 @@ export default function TimelineView({ from, to, today, rows, dayWidth: minDayWi
                     ...(bar.part === "night" ? { backgroundImage: "repeating-linear-gradient(90deg, rgba(0,0,0,.28) 0 5px, transparent 5px 10px)" } : {}) };
                   const classes = cn("absolute z-[6] flex items-center overflow-hidden px-1.5 font-medium text-white shadow-sm", half ? "text-[9px] leading-none" : "text-[11px]", at.cutLeft ? "rounded-l-none" : "rounded-l", at.cutRight ? "rounded-r-none" : "rounded-r");
                   return bar.onClick
-                    ? <button key={bar.id} type="button" className={cn(classes, "hover:brightness-110 focus-visible:outline focus-visible:outline-2")} style={style} aria-label={bar.hint ?? bar.label} onClick={bar.onClick}><span className="truncate">{bar.label}</span></button>
-                    : <div key={bar.id} className={classes} style={style}><span className="truncate">{bar.label}</span></div>;
+                    ? <button key={bar.id} type="button" data-timeline-item className={cn(classes, "hover:brightness-110 focus-visible:outline focus-visible:outline-2")} style={style} aria-label={bar.hint ?? bar.label} onClick={bar.onClick}><span className="truncate">{bar.label}</span></button>
+                    : <div key={bar.id} data-timeline-item className={classes} style={style}><span className="truncate">{bar.label}</span></div>;
                 })}
                 {/* marcas de dia */}
                 {(row.marks ?? []).map((mark) => {
@@ -197,6 +229,7 @@ export default function TimelineView({ from, to, today, rows, dayWidth: minDayWi
             <div className="sticky left-0 z-10 shrink-0 border-r bg-background" style={{ width: titleWidth }} />
             <div className="relative" style={{ width }}>
               {days.map((day, index) => (day.weekday === 0 || day.weekday === 6) && <div key={day.iso} className="absolute inset-y-0 bg-muted/50" style={{ left: index * dayWidth, width: dayWidth }} />)}
+              {holidayCols.map((index) => <div key={`h${index}`} className="absolute inset-y-0 bg-rose-500/10" style={{ left: index * dayWidth, width: dayWidth }} />)}
               {focusAt && <div className="absolute inset-y-0 border-x border-primary/50 bg-primary/10" style={{ left: focusAt.left, width: focusAt.width }} />}
               {todayAt !== null && <div className="absolute inset-y-0 z-[5] border-l-2 border-primary/60" style={{ left: todayAt }} />}
             </div>

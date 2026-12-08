@@ -87,10 +87,12 @@ import { Route as AuthenticatedServicosOrdensResultadoDasObrasRouteImport } from
 import { Route as AuthenticatedServicosOrdensOrdensDeServicoRouteImport } from './pages/_authenticated/servicos/_ordens/ordens-de-servico'
 import { Route as AuthenticatedServicosOrdensEstatisticasDoDiarioRouteImport } from './pages/_authenticated/servicos/_ordens/estatisticas-do-diario'
 import { Route as AuthenticatedServicosOrdensDiarioDeObraRouteImport } from './pages/_authenticated/servicos/_ordens/diario-de-obra'
+import { Route as AuthenticatedRhProfissionaisProfissionaisRouteImport } from './pages/_authenticated/rh/_profissionais/profissionais'
 import { Route as AuthenticatedRhLocaisLocaisRouteImport } from './pages/_authenticated/rh/_locais/locais'
 import { Route as AuthenticatedRhFuncionariosFuncionariosRouteImport } from './pages/_authenticated/rh/_funcionarios/funcionarios'
 import { Route as AuthenticatedRhDocumentosVencimentosRouteImport } from './pages/_authenticated/rh/_documentos/vencimentos'
 import { Route as AuthenticatedRhDocumentosTiposDeDocumentoRouteImport } from './pages/_authenticated/rh/_documentos/tipos-de-documento'
+import { Route as AuthenticatedRhAusenciasAusenciasRouteImport } from './pages/_authenticated/rh/_ausencias/ausencias'
 import { Route as AuthenticatedRhAlocacaoMapaDeAlocacaoRouteImport } from './pages/_authenticated/rh/_alocacao/mapa-de-alocacao'
 import { Route as AuthenticatedInventariosAreasAreaIdRouteImport } from './pages/_authenticated/inventarios/areas/$areaId'
 import { Route as AuthenticatedFinanceiroRetencoesRetencoesRouteImport } from './pages/_authenticated/financeiro/_retencoes/retencoes'
@@ -658,6 +660,12 @@ const AuthenticatedServicosOrdensDiarioDeObraRoute =
     path: '/servicos/diario-de-obra',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedRhProfissionaisProfissionaisRoute =
+  AuthenticatedRhProfissionaisProfissionaisRouteImport.update({
+    id: '/rh/_profissionais/profissionais',
+    path: '/rh/profissionais',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedRhLocaisLocaisRoute =
   AuthenticatedRhLocaisLocaisRouteImport.update({
     id: '/rh/_locais/locais',
@@ -680,6 +688,12 @@ const AuthenticatedRhDocumentosTiposDeDocumentoRoute =
   AuthenticatedRhDocumentosTiposDeDocumentoRouteImport.update({
     id: '/rh/_documentos/tipos-de-documento',
     path: '/rh/tipos-de-documento',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedRhAusenciasAusenciasRoute =
+  AuthenticatedRhAusenciasAusenciasRouteImport.update({
+    id: '/rh/_ausencias/ausencias',
+    path: '/rh/ausencias',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedRhAlocacaoMapaDeAlocacaoRoute =
@@ -1503,10 +1517,12 @@ export interface FileRoutesByFullPath {
   '/financeiro/retencoes': typeof AuthenticatedFinanceiroRetencoesRetencoesRoute
   '/inventarios/areas/$areaId': typeof AuthenticatedInventariosAreasAreaIdRoute
   '/rh/mapa-de-alocacao': typeof AuthenticatedRhAlocacaoMapaDeAlocacaoRoute
+  '/rh/ausencias': typeof AuthenticatedRhAusenciasAusenciasRoute
   '/rh/tipos-de-documento': typeof AuthenticatedRhDocumentosTiposDeDocumentoRoute
   '/rh/vencimentos': typeof AuthenticatedRhDocumentosVencimentosRoute
   '/rh/funcionarios': typeof AuthenticatedRhFuncionariosFuncionariosRoute
   '/rh/locais': typeof AuthenticatedRhLocaisLocaisRoute
+  '/rh/profissionais': typeof AuthenticatedRhProfissionaisProfissionaisRoute
   '/servicos/diario-de-obra': typeof AuthenticatedServicosOrdensDiarioDeObraRoute
   '/servicos/estatisticas-do-diario': typeof AuthenticatedServicosOrdensEstatisticasDoDiarioRoute
   '/servicos/ordens-de-servico': typeof AuthenticatedServicosOrdensOrdensDeServicoRoute
@@ -1705,10 +1721,12 @@ export interface FileRoutesByTo {
   '/financeiro/retencoes': typeof AuthenticatedFinanceiroRetencoesRetencoesRoute
   '/inventarios/areas/$areaId': typeof AuthenticatedInventariosAreasAreaIdRoute
   '/rh/mapa-de-alocacao': typeof AuthenticatedRhAlocacaoMapaDeAlocacaoRoute
+  '/rh/ausencias': typeof AuthenticatedRhAusenciasAusenciasRoute
   '/rh/tipos-de-documento': typeof AuthenticatedRhDocumentosTiposDeDocumentoRoute
   '/rh/vencimentos': typeof AuthenticatedRhDocumentosVencimentosRoute
   '/rh/funcionarios': typeof AuthenticatedRhFuncionariosFuncionariosRoute
   '/rh/locais': typeof AuthenticatedRhLocaisLocaisRoute
+  '/rh/profissionais': typeof AuthenticatedRhProfissionaisProfissionaisRoute
   '/servicos/diario-de-obra': typeof AuthenticatedServicosOrdensDiarioDeObraRoute
   '/servicos/estatisticas-do-diario': typeof AuthenticatedServicosOrdensEstatisticasDoDiarioRoute
   '/servicos/ordens-de-servico': typeof AuthenticatedServicosOrdensOrdensDeServicoRoute
@@ -1911,10 +1929,12 @@ export interface FileRoutesById {
   '/_authenticated/financeiro/_retencoes/retencoes': typeof AuthenticatedFinanceiroRetencoesRetencoesRoute
   '/_authenticated/inventarios/areas/$areaId': typeof AuthenticatedInventariosAreasAreaIdRoute
   '/_authenticated/rh/_alocacao/mapa-de-alocacao': typeof AuthenticatedRhAlocacaoMapaDeAlocacaoRoute
+  '/_authenticated/rh/_ausencias/ausencias': typeof AuthenticatedRhAusenciasAusenciasRoute
   '/_authenticated/rh/_documentos/tipos-de-documento': typeof AuthenticatedRhDocumentosTiposDeDocumentoRoute
   '/_authenticated/rh/_documentos/vencimentos': typeof AuthenticatedRhDocumentosVencimentosRoute
   '/_authenticated/rh/_funcionarios/funcionarios': typeof AuthenticatedRhFuncionariosFuncionariosRoute
   '/_authenticated/rh/_locais/locais': typeof AuthenticatedRhLocaisLocaisRoute
+  '/_authenticated/rh/_profissionais/profissionais': typeof AuthenticatedRhProfissionaisProfissionaisRoute
   '/_authenticated/servicos/_ordens/diario-de-obra': typeof AuthenticatedServicosOrdensDiarioDeObraRoute
   '/_authenticated/servicos/_ordens/estatisticas-do-diario': typeof AuthenticatedServicosOrdensEstatisticasDoDiarioRoute
   '/_authenticated/servicos/_ordens/ordens-de-servico': typeof AuthenticatedServicosOrdensOrdensDeServicoRoute
@@ -2116,10 +2136,12 @@ export interface FileRouteTypes {
     | '/financeiro/retencoes'
     | '/inventarios/areas/$areaId'
     | '/rh/mapa-de-alocacao'
+    | '/rh/ausencias'
     | '/rh/tipos-de-documento'
     | '/rh/vencimentos'
     | '/rh/funcionarios'
     | '/rh/locais'
+    | '/rh/profissionais'
     | '/servicos/diario-de-obra'
     | '/servicos/estatisticas-do-diario'
     | '/servicos/ordens-de-servico'
@@ -2318,10 +2340,12 @@ export interface FileRouteTypes {
     | '/financeiro/retencoes'
     | '/inventarios/areas/$areaId'
     | '/rh/mapa-de-alocacao'
+    | '/rh/ausencias'
     | '/rh/tipos-de-documento'
     | '/rh/vencimentos'
     | '/rh/funcionarios'
     | '/rh/locais'
+    | '/rh/profissionais'
     | '/servicos/diario-de-obra'
     | '/servicos/estatisticas-do-diario'
     | '/servicos/ordens-de-servico'
@@ -2523,10 +2547,12 @@ export interface FileRouteTypes {
     | '/_authenticated/financeiro/_retencoes/retencoes'
     | '/_authenticated/inventarios/areas/$areaId'
     | '/_authenticated/rh/_alocacao/mapa-de-alocacao'
+    | '/_authenticated/rh/_ausencias/ausencias'
     | '/_authenticated/rh/_documentos/tipos-de-documento'
     | '/_authenticated/rh/_documentos/vencimentos'
     | '/_authenticated/rh/_funcionarios/funcionarios'
     | '/_authenticated/rh/_locais/locais'
+    | '/_authenticated/rh/_profissionais/profissionais'
     | '/_authenticated/servicos/_ordens/diario-de-obra'
     | '/_authenticated/servicos/_ordens/estatisticas-do-diario'
     | '/_authenticated/servicos/_ordens/ordens-de-servico'
@@ -3199,6 +3225,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedServicosOrdensDiarioDeObraRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/rh/_profissionais/profissionais': {
+      id: '/_authenticated/rh/_profissionais/profissionais'
+      path: '/rh/profissionais'
+      fullPath: '/rh/profissionais'
+      preLoaderRoute: typeof AuthenticatedRhProfissionaisProfissionaisRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/rh/_locais/locais': {
       id: '/_authenticated/rh/_locais/locais'
       path: '/rh/locais'
@@ -3225,6 +3258,13 @@ declare module '@tanstack/react-router' {
       path: '/rh/tipos-de-documento'
       fullPath: '/rh/tipos-de-documento'
       preLoaderRoute: typeof AuthenticatedRhDocumentosTiposDeDocumentoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/rh/_ausencias/ausencias': {
+      id: '/_authenticated/rh/_ausencias/ausencias'
+      path: '/rh/ausencias'
+      fullPath: '/rh/ausencias'
+      preLoaderRoute: typeof AuthenticatedRhAusenciasAusenciasRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/rh/_alocacao/mapa-de-alocacao': {
@@ -4144,10 +4184,12 @@ interface AuthenticatedRouteChildren {
   AuthenticatedFinanceiroRetencoesRetencoesRoute: typeof AuthenticatedFinanceiroRetencoesRetencoesRoute
   AuthenticatedInventariosAreasAreaIdRoute: typeof AuthenticatedInventariosAreasAreaIdRoute
   AuthenticatedRhAlocacaoMapaDeAlocacaoRoute: typeof AuthenticatedRhAlocacaoMapaDeAlocacaoRoute
+  AuthenticatedRhAusenciasAusenciasRoute: typeof AuthenticatedRhAusenciasAusenciasRoute
   AuthenticatedRhDocumentosTiposDeDocumentoRoute: typeof AuthenticatedRhDocumentosTiposDeDocumentoRoute
   AuthenticatedRhDocumentosVencimentosRoute: typeof AuthenticatedRhDocumentosVencimentosRoute
   AuthenticatedRhFuncionariosFuncionariosRoute: typeof AuthenticatedRhFuncionariosFuncionariosRoute
   AuthenticatedRhLocaisLocaisRoute: typeof AuthenticatedRhLocaisLocaisRoute
+  AuthenticatedRhProfissionaisProfissionaisRoute: typeof AuthenticatedRhProfissionaisProfissionaisRoute
   AuthenticatedServicosOrdensDiarioDeObraRoute: typeof AuthenticatedServicosOrdensDiarioDeObraRoute
   AuthenticatedServicosOrdensEstatisticasDoDiarioRoute: typeof AuthenticatedServicosOrdensEstatisticasDoDiarioRoute
   AuthenticatedServicosOrdensOrdensDeServicoRoute: typeof AuthenticatedServicosOrdensOrdensDeServicoRoute
@@ -4371,6 +4413,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedInventariosAreasAreaIdRoute,
   AuthenticatedRhAlocacaoMapaDeAlocacaoRoute:
     AuthenticatedRhAlocacaoMapaDeAlocacaoRoute,
+  AuthenticatedRhAusenciasAusenciasRoute:
+    AuthenticatedRhAusenciasAusenciasRoute,
   AuthenticatedRhDocumentosTiposDeDocumentoRoute:
     AuthenticatedRhDocumentosTiposDeDocumentoRoute,
   AuthenticatedRhDocumentosVencimentosRoute:
@@ -4378,6 +4422,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedRhFuncionariosFuncionariosRoute:
     AuthenticatedRhFuncionariosFuncionariosRoute,
   AuthenticatedRhLocaisLocaisRoute: AuthenticatedRhLocaisLocaisRoute,
+  AuthenticatedRhProfissionaisProfissionaisRoute:
+    AuthenticatedRhProfissionaisProfissionaisRoute,
   AuthenticatedServicosOrdensDiarioDeObraRoute:
     AuthenticatedServicosOrdensDiarioDeObraRoute,
   AuthenticatedServicosOrdensEstatisticasDoDiarioRoute:

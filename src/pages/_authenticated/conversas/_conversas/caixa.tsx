@@ -20,13 +20,14 @@ import { cn } from "@/lib/utils";
 import { Tip, errorMessage } from "../../comercial/-shared/commercial";
 import {
   Box, CHAT_KEY, ChatMessage, ChatTag, ConversationDetail, ConversationItem, ConversationList, PAGES, TICK_LABEL,
-  ChannelLogo, ContactAvatar, InstagramLogo, MessageTicks, QuickReply, useChatTags, WhatsAppLogo, chatApi, contactHandle, contactName, dayLabel, fillReply, timeBr, useChannels, useChatMeta, useLiveInterval, useMedia, useQuickReplies, useSectors, when,
+  ChannelLogo, ContactAvatar, InstagramLogo, MessageTicks, QuickReply, useChatTags, WhatsAppLogo, chatApi, contactHandle, contactName, dayLabel, fillReply, timeBr, useChannels, useChatMeta, useLiveInterval, useMedia, usePresence, useQuickReplies, useSectors, when,
 } from "../-shared/chat";
 import { setSound, useChatSound } from "../-shared/live";
 import { ACCEPT, MAX_FILE, MessageMedia, PendingFile, VoiceRecorder } from "./-components/media";
 import { LinkPicker } from "./-components/CommercialSection";
 import { AskSuggestion, BotBanner, HandToBotDialog, SuggestionCard } from "./-components/BotBits";
 import ContactPanel from "./-components/ContactPanel";
+import TemplateDialog from "./-components/TemplateDialog";
 
 interface Search { conversa?: number; caixa?: Box; numero?: number; etiqueta?: number; setor?: number }
 
@@ -56,7 +57,7 @@ const EMPTY: Record<Box, string> = {
   minhas: "Nada com você agora. Veja a fila.",
   fila: "Fila vazia. Ninguém esperando.",
   todas: "Nenhuma conversa aberta. Tudo em dia!",
-  trilha: "Nenhuma conversa parada na entrada.",
+  trilha: "Ninguém na trilha de entrada agora.",
   resolvidas: "Nenhuma conversa resolvida ainda.",
 };
 
@@ -183,7 +184,9 @@ function ConversationListPane({ box, home, channelId, tagId, sectorId, current, 
     <>
       <div className="grid gap-3 border-b p-3">
         <div className="flex items-center gap-2">
-          <h1 className="mr-auto text-lg font-bold">Conversas</h1>
+          <h1 className="text-lg font-bold">Conversas</h1>
+          {can("responder_conversas") && <PresencePill />}
+          <span className="mr-auto" />
           {list.isFetching && !list.isLoading && <Icon name="loader-circle" className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
           {can("responder_conversas") && (
             <Tip text="Começar uma conversa">
@@ -197,14 +200,16 @@ function ConversationListPane({ box, home, channelId, tagId, sectorId, current, 
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuItem onSelect={() => onBox(box === "resolvidas" ? home : "resolvidas")}><Icon name="archive" className="mr-2 h-4 w-4" />{box === "resolvidas" ? "Voltar às abertas" : "Resolvidas"}</DropdownMenuItem>
               {list.data?.seesAll && !!counts?.trilha && (
-                <DropdownMenuItem onSelect={() => onBox("trilha")}><Icon name="route" className="mr-2 h-4 w-4" />Paradas na entrada<span className="ml-auto text-xs text-muted-foreground">{counts.trilha}</span></DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onBox("trilha")}><Icon name="route" className="mr-2 h-4 w-4" />Na trilha de entrada<span className="ml-auto text-xs text-muted-foreground">{counts.trilha}</span></DropdownMenuItem>
               )}
+              {wide && <DropdownMenuItem asChild><Link to={PAGES.supervision}><Icon name="monitor-check" className="mr-2 h-4 w-4" />Supervisão</Link></DropdownMenuItem>}
               <DropdownMenuItem onSelect={() => setSound(!sound)}><Icon name={sound ? "bell-ring" : "bell-off"} className="mr-2 h-4 w-4" />{sound ? "Desligar o som" : "Ligar o som"}</DropdownMenuItem>
               {can("canais_conversas") && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild><Link to={PAGES.channels}><Icon name="smartphone" className="mr-2 h-4 w-4" />Números</Link></DropdownMenuItem>
                   <DropdownMenuItem asChild><Link to={PAGES.sectors}><Icon name="users-round" className="mr-2 h-4 w-4" />Setores e equipes</Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link to={PAGES.flows}><Icon name="route" className="mr-2 h-4 w-4" />Trilhas de entrada</Link></DropdownMenuItem>
                 </>
               )}
             </DropdownMenuContent>
@@ -217,7 +222,7 @@ function ConversationListPane({ box, home, channelId, tagId, sectorId, current, 
         {aside ? (
           <div className="flex h-8 items-center gap-2 rounded-lg bg-muted px-2.5 text-xs">
             <Icon name={box === "resolvidas" ? "archive" : "route"} className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="mr-auto font-medium">{box === "resolvidas" ? "Resolvidas" : "Paradas na entrada"}</span>
+            <span className="mr-auto font-medium">{box === "resolvidas" ? "Resolvidas" : "Na trilha de entrada"}</span>
             <button type="button" onClick={() => onBox(home)} className="cursor-pointer font-medium text-primary hover:underline">Voltar</button>
           </div>
         ) : (
@@ -257,7 +262,8 @@ function ConversationListPane({ box, home, channelId, tagId, sectorId, current, 
             <p className="text-sm text-muted-foreground">{term ? "Nada encontrado com essa busca." : EMPTY[box]}</p>
           </div>
         )}
-        {list.data?.items.map((conv) => <ConversationRow key={conv.id} conv={conv} active={conv.id === current} showChannel={many} showOwner={box === "todas" || box === "resolvidas"} onClick={() => onPick(conv.id)} />)}
+        {box === "fila" && !!list.data?.items.length && can("responder_conversas") && <TakeNext onPick={onPick} />}
+        {list.data?.items.map((conv) => <ConversationRow key={conv.id} conv={conv} active={conv.id === current} showChannel={many} showOwner={box === "todas" || box === "resolvidas"} queue={box === "fila"} onClick={() => onPick(conv.id)} />)}
       </div>
       <StartDialog open={starting} onOpenChange={setStarting} onStarted={(id) => { setStarting(false); onPick(id); }} />
     </>
@@ -265,8 +271,10 @@ function ConversationListPane({ box, home, channelId, tagId, sectorId, current, 
 }
 
 /** Linha enxuta: quem, a última mensagem e quando. Em "Todas", uma linha discreta com setor e dono. */
-function ConversationRow({ conv, active, showChannel, showOwner, onClick }: { conv: ConversationItem; active: boolean; showChannel: boolean; showOwner: boolean; onClick: () => void }) {
+function ConversationRow({ conv, active, showChannel, showOwner, queue, onClick }: { conv: ConversationItem; active: boolean; showChannel: boolean; showOwner: boolean; queue?: boolean; onClick: () => void }) {
   const name = contactName(conv.contact);
+  const waitMin = queue && conv.waitingSince ? Math.max(0, Math.floor((Date.now() - new Date(conv.waitingSince).getTime()) / 60000)) : null;
+  const late = waitMin !== null && !!conv.sector?.waitGoalMin && waitMin >= conv.sector.waitGoalMin;
   const unread = conv.unread > 0;
   const owner = conv.assignedUser ? `com ${conv.assignedUser.name.split(" ")[0]}` : conv.status !== "resolvida" ? "na fila" : "";
   return (
@@ -278,7 +286,9 @@ function ConversationRow({ conv, active, showChannel, showOwner, onClick }: { co
         <span className="flex items-baseline gap-2">
           {conv.channel.type === "instagram" && <InstagramLogo className="h-3.5 w-3.5 shrink-0 self-center" />}
           <span className={cn("truncate text-[14px]", unread ? "font-bold" : "font-medium")}>{name}</span>
-          <span className={cn("ml-auto shrink-0 text-[11px] tabular-nums", unread ? "font-semibold text-primary" : "text-muted-foreground")}>{when(conv.lastMessageAt)}</span>
+          {waitMin !== null
+            ? <span className={cn("ml-auto flex shrink-0 items-center gap-1 text-[11px] tabular-nums", late ? "rounded-full bg-amber-500/15 px-1.5 font-semibold text-amber-800 dark:text-amber-300" : "text-muted-foreground")}><Icon name="clock-3" className="h-3 w-3" />{waitLabel(waitMin)}</span>
+            : <span className={cn("ml-auto shrink-0 text-[11px] tabular-nums", unread ? "font-semibold text-primary" : "text-muted-foreground")}>{when(conv.lastMessageAt)}</span>}
         </span>
         <span className="mt-0.5 flex items-center gap-1.5">
           {conv.lastDirection === "out" && <Icon name="reply" className="h-3 w-3 shrink-0 -scale-x-100 text-muted-foreground" />}
@@ -290,6 +300,47 @@ function ConversationRow({ conv, active, showChannel, showOwner, onClick }: { co
         )}
       </span>
     </button>
+  );
+}
+
+const waitLabel = (min: number) => (min < 1 ? "agora" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60}` : ""}`);
+
+/** Disponível/ausente: quem está ausente não recebe conversa da distribuição automática. */
+function PresencePill() {
+  const queryClient = useQueryClient();
+  const presence = usePresence();
+  const available = presence.data?.available ?? true;
+  const toggle = useMutation({
+    mutationFn: (next: boolean) => chatApi.put<{ available: boolean; online: boolean }>("presence", { available: next }),
+    onSuccess: (out) => { queryClient.setQueryData([CHAT_KEY, "presence"], out); queryClient.invalidateQueries({ queryKey: [CHAT_KEY, "list"] }); },
+    onError: (err) => toast({ title: "Não deu para mudar", description: errorMessage(err), variant: "destructive" }),
+  });
+  if (!presence.data) return null;
+  return (
+    <Tip text={available ? "Recebendo conversas da fila. Clique para ficar ausente." : "Ausente: a fila não manda conversas para você. Clique para voltar."}>
+      <button type="button" role="switch" aria-checked={available} disabled={toggle.isPending} onClick={() => toggle.mutate(!available)}
+        className={cn("flex h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2 text-[11px] font-medium transition-colors", available ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-300" : "text-muted-foreground hover:bg-muted")}>
+        <span className={cn("h-2 w-2 rounded-full", available ? "bg-emerald-500" : "bg-muted-foreground/50")} />{available ? "Disponível" : "Ausente"}
+      </button>
+    </Tip>
+  );
+}
+
+/** Fila: pega a conversa que espera há mais tempo nos meus setores. */
+function TakeNext({ onPick }: { onPick: (id: number) => void }) {
+  const queryClient = useQueryClient();
+  const take = useMutation({
+    mutationFn: () => chatApi.post<{ id: number | null }>("queue/next"),
+    onSuccess: (out) => {
+      queryClient.invalidateQueries({ queryKey: [CHAT_KEY] });
+      if (out.id) onPick(out.id); else toast({ title: "Fila vazia", description: "Alguém pegou antes. Ninguém mais esperando." });
+    },
+    onError: (err) => toast({ title: "Não deu para pegar", description: errorMessage(err), variant: "destructive" }),
+  });
+  return (
+    <div className="border-b p-2">
+      <Button size="sm" className="w-full" disabled={take.isPending} onClick={() => take.mutate()}><Icon name="hand" className="mr-1.5 h-4 w-4" />{take.isPending ? "Pegando..." : "Pegar a próxima"}</Button>
+    </div>
   );
 }
 
@@ -405,7 +456,7 @@ function ChatPane({ id, wide, onBack, panel, onPanel }: { id: number; wide: bool
   const name = data ? contactName(data.contact) : "";
   const mine = !!data?.assignedUser && data.assignedUser.id === user;
   const resolved = data?.status === "resolvida";
-  const where = data ? [data.sector?.name, resolved ? null : data.assignedUser ? (mine ? "com você" : `com ${data.assignedUser.name.split(" ")[0]}`) : "na fila"].filter(Boolean).join(" · ") : "";
+  const where = data ? [data.sector?.name, resolved ? null : data.assignedUser ? (mine ? "com você" : `com ${data.assignedUser.name.split(" ")[0]}`) : data.trail ? "na trilha" : "na fila"].filter(Boolean).join(" · ") : "";
 
   return (
     <section className="@container flex h-full min-h-0 min-w-0 flex-col bg-background">
@@ -452,6 +503,12 @@ function ChatPane({ id, wide, onBack, panel, onPanel }: { id: number; wide: bool
         )}
       </header>
 
+      {data?.trail && (
+        <p className="flex items-center gap-2 border-b bg-sky-500/8 px-3 py-1.5 text-xs text-sky-800 dark:text-sky-300">
+          <Icon name="route" className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">Na trilha “{data.trail.flow}” desde {timeBr(data.trail.startedAt)}. Assumir ou responder tira a conversa da trilha.</span>
+        </p>
+      )}
       <div ref={scroller} onScroll={(event) => { const el = event.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
         className="chat-wallpaper scroll-fino min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-6">
         <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-end gap-1">
@@ -662,13 +719,17 @@ function Composer({ conv }: { conv: ConversationDetail }) {
   const [slashOff, setSlashOff] = useState(false);
   const canReply = can("responder_conversas");
   const instagram = conv.channel.type === "instagram";
+  const cloud = conv.channel.provider === "cloud";
   const [, tick] = useState(0);
-  useEffect(() => { if (!instagram) return; const t = setInterval(() => tick((n) => n + 1), 60000); return () => clearInterval(t); }, [instagram]);
+  useEffect(() => { if (!instagram && !cloud) return; const t = setInterval(() => tick((n) => n + 1), 60000); return () => clearInterval(t); }, [instagram, cloud]);
   const win = windowLeft(conv.replyUntil);
+  const [templating, setTemplating] = useState(false);
+  const cloudClosed = cloud && !win.open && conv.channel.status === "conectado" && !conv.contact.optOut;
   const blocked = conv.contact.optOut ? "Este cliente pediu para não receber mais mensagens."
     : conv.channel.status === "banido" ? "Este número foi bloqueado pelo WhatsApp."
     : conv.channel.status !== "conectado" ? (instagram ? "A conta do Instagram está desconectada." : "O número desta conversa está desconectado.")
     : instagram && !win.open ? "Passaram 24 h desde a última mensagem do cliente. O Instagram só libera a resposta quando ele escrever de novo."
+    : cloudClosed ? "Passaram 24 h desde a última mensagem do cliente. No WhatsApp oficial, só modelos aprovados até ele responder."
     : !canReply ? "Você pode ler, mas não responder (falta a permissão \"responder_conversas\")." : "";
   const isNote = mode === "note";
 
@@ -759,15 +820,16 @@ function Composer({ conv }: { conv: ConversationDetail }) {
               <span className="ml-2 hidden min-w-0 items-center gap-1 truncate text-[11px] text-muted-foreground sm:flex"><Icon name="signature" className="h-3 w-3 shrink-0" /><span className="truncate">sai como <i className="text-foreground/80">{conv.signature}:</i></span></span>
             </Tip>
           )}
-          {!isNote && instagram && win.open && (
-            <Tip text="O Instagram só deixa responder até 24 h depois da última mensagem do cliente.">
+          {!isNote && (instagram || cloud) && win.open && (
+            <Tip text={instagram ? "O Instagram só deixa responder até 24 h depois da última mensagem do cliente." : "O WhatsApp oficial só deixa texto livre até 24 h depois da última mensagem do cliente."}>
               <span className={cn("ml-auto flex items-center gap-1 text-[11px]", win.soon ? "font-medium text-amber-700 dark:text-amber-300" : "text-muted-foreground")}><Icon name="clock-3" className="h-3 w-3" />pode responder por mais {win.label}</span>
             </Tip>
           )}
         </div>
         {!isNote && blocked ? (
           <p className="flex items-start gap-2 rounded-xl bg-muted px-3 py-2.5 text-xs text-muted-foreground">
-            <Icon name={instagram && !win.open && conv.channel.status === "conectado" ? "clock-3" : "lock"} className="mt-0.5 h-3.5 w-3.5 shrink-0" />{blocked}
+            <Icon name={(instagram || cloud) && !win.open && conv.channel.status === "conectado" ? "clock-3" : "lock"} className="mt-0.5 h-3.5 w-3.5 shrink-0" />{blocked}
+            {cloudClosed && canReply && <button type="button" onClick={() => setTemplating(true)} className="ml-auto shrink-0 cursor-pointer font-medium text-primary hover:underline">Usar um modelo</button>}
             {conv.channel.status !== "conectado" && instagram && <Link to="/bots/conectores" search={{ instagram: undefined, motivo: undefined }} className="ml-auto shrink-0 font-medium text-primary hover:underline">Conectores</Link>}
             {conv.channel.status !== "conectado" && !instagram && can("canais_conversas") && <Link to={PAGES.channels} className="ml-auto shrink-0 font-medium text-primary hover:underline">Ver números</Link>}
           </p>
@@ -843,6 +905,7 @@ function Composer({ conv }: { conv: ConversationDetail }) {
         )}
         {firstLink && <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-300"><Icon name="triangle-alert" className="h-3 w-3" />Esta pessoa ainda não respondeu: mande sem link por enquanto.</p>}
       </div>
+      {cloud && <TemplateDialog conv={conv} open={templating} onOpenChange={setTemplating} />}
       <ConfirmDialog open={!!confirmNew} onOpenChange={(open) => !open && setConfirmNew(null)} title="Essa pessoa pediu o contato?"
         description="Ela nunca escreveu para este número. Mandar mensagem para quem não pediu é o que mais leva o WhatsApp a bloquear."
         onConfirm={() => {

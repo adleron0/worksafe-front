@@ -15,8 +15,8 @@ import { CHAT_KEY, ContactAvatar, PAGES, chatApi, setChatLive } from "./chat";
  * Se o fluxo cair, as telas voltam a atualizar sozinhas a cada poucos segundos.
  */
 
-interface LiveEvent { kind: "message" | "status" | "conversation" | "channel"; channelId: number | null; conversationId: number | null; inbound: boolean; contactName: string | null; preview: string | null; channelStatus?: string | null; channelName?: string | null; changed?: boolean }
-interface Notice { key: number; conversationId: number; name: string; preview: string }
+interface LiveEvent { kind: "message" | "status" | "conversation" | "channel" | "alert"; channelId: number | null; conversationId: number | null; inbound: boolean; contactName: string | null; preview: string | null; channelStatus?: string | null; channelName?: string | null; changed?: boolean }
+interface Notice { key: number; conversationId: number; name: string; preview: string; alert?: boolean }
 
 const SOUND_KEY = "ws-chat-sound";
 /** Desligado por padrão (fase de testes): só toca para quem ligar no sininho da caixa. */
@@ -93,6 +93,14 @@ function LiveStream() {
         if (event.channelStatus === "caiu") toast({ title: `${name}: a conexão caiu`, description: "Abra o WhatsApp no celular. Se não voltar, conecte de novo em Conversas → Números.", variant: "destructive" });
         if (event.channelStatus === "banido") toast({ title: `${name} foi bloqueado pelo WhatsApp`, description: "Os envios deste número foram pausados. Veja a saúde do número em Conversas → Números.", variant: "destructive" });
       }
+      // conversa esperando além da meta do setor (só para a equipe e os responsáveis)
+      if (event.kind === "alert" && event.conversationId) {
+        ding();
+        const notice = { key: Date.now() + Math.random(), conversationId: event.conversationId, name: event.contactName || "Cliente", preview: event.preview || "Esperando na fila", alert: true };
+        setNotices((list) => [...list.filter((n) => n.conversationId !== notice.conversationId), notice].slice(-3));
+        setTimeout(() => setNotices((list) => list.filter((n) => n.key !== notice.key)), 12000);
+        return;
+      }
       if (event.kind !== "message" || !event.inbound || !event.conversationId) return;
       const open = here.current.path === PAGES.inbox && here.current.conversa === event.conversationId && document.visibilityState === "visible";
       if (open) return;
@@ -150,7 +158,9 @@ function LiveStream() {
             onClick={() => { setNotices((list) => list.filter((n) => n.key !== notice.key)); void navigate({ to: PAGES.inbox, search: { conversa: notice.conversationId } }); }}>
             <ContactAvatar name={notice.name} size={36} />
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-[11px] font-medium text-primary"><Icon name="message-circle" className="h-3 w-3" />Mensagem nova</span>
+              {notice.alert
+                ? <span className="flex items-center gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"><Icon name="clock-alert" className="h-3 w-3" />Esperando além da meta</span>
+                : <span className="flex items-center gap-1.5 text-[11px] font-medium text-primary"><Icon name="message-circle" className="h-3 w-3" />Mensagem nova</span>}
               <span className="block truncate text-sm font-semibold">{notice.name}</span>
               <span className="block truncate text-xs text-muted-foreground">{notice.preview}</span>
             </span>

@@ -13,7 +13,8 @@ import Icon from "@/components/general-components/Icon";
 import Select from "@/components/general-components/Select";
 import { dateBr, errorMessage } from "../../comercial/-shared/commercial";
 import { ChecklistItem, ORDERS_ABILITY, ORDERS_KEY, ORDER_KEY, ORDER_SHEET_KEY, Order, OrderOptions, OrderSchedule, TeamMember, ordersApi } from "../-shared/orders";
-import { TEAM_OPTIONS_KEY, TeamEditor } from "../-shared/team";
+import { TEAM_OPTIONS_KEY } from "../-shared/team";
+import { SCHEDULE_PERMISSION } from "../../rh/-shared/schedule";
 import { TIMELINE_KEY } from "../-shared/timeline";
 import { TEAM_DOCUMENTS_KEY } from "../../rh/-shared/team-documents";
 import { PointDialog } from "../../rh/-shared/places";
@@ -100,7 +101,7 @@ function EditOrderPage() {
   const { mutate: save, isPending: saving } = useMutation({
     mutationFn: (value: Form) => ordersApi.put<Order>(orderId, {
       plannedStart: value.plannedStart || null, plannedEnd: value.plannedEnd || null, responsibleUserId: value.responsibleUserId || null,
-      location: value.location, contactName: value.contactName, contactPhone: value.contactPhone, team: value.team, checklist: value.checklist,
+      location: value.location, contactName: value.contactName, contactPhone: value.contactPhone, checklist: value.checklist,
       safety: value.safety, notes: value.notes,
       ...(value.steps.length || order?.schedule ? { schedule: { unit: value.unit, steps: value.steps.map((step) => ({ title: step.title, start: Number(step.start), duration: Number(step.duration), details: step.details })) } } : {}),
     }),
@@ -170,8 +171,11 @@ function EditOrderPage() {
           </div>
         </Section>
 
-        <Section id="equipe" title="Equipe" hint="Quem vai para a obra. Sai na folha com nome e função.">
-          <TeamEditor orderId={order.id} team={form.team} onChange={(team) => set("team", team)} editable from={form.plannedStart || order.startedAt || ""} to={form.plannedEnd || order.finishedAt || ""} users={options?.users ?? []} scope={order.scope} />
+        <Section id="equipe" title="Equipe" hint="A equipe agora é lançada na Escala (uma vez só, e o RDO confirma). Aqui ela só aparece.">
+          {order.team.length === 0 ? <p className="text-sm text-muted-foreground">Ninguém escalado ainda.</p> : (
+            <ul className="divide-y text-sm">{order.team.map((member) => <li key={member.employeeId ?? member.name} className="py-1.5"><span className="font-medium">{member.name}</span> <span className="text-muted-foreground">{member.role}</span></li>)}</ul>
+          )}
+          {can(SCHEDULE_PERMISSION) && <Button asChild type="button" variant="outline" size="sm" className="w-fit"><Link to="/rh/mapa-de-alocacao/escalar" search={{ os: order.id }}><Icon name="user-plus" className="w-4 h-4 mr-1" /> Escalar na Escala</Link></Button>}
         </Section>
 
         <Section id="cronograma" title="O que fazer — etapas do cronograma"

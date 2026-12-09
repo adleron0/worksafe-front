@@ -169,6 +169,7 @@ import { Route as AuthenticatedRhLocaisLocaisPlaceIdRouteImport } from './pages/
 import { Route as AuthenticatedRhFuncionariosFuncionariosEmployeeIdRouteImport } from './pages/_authenticated/rh/_funcionarios/funcionarios_.$employeeId'
 import { Route as AuthenticatedRhDocumentosTiposDeDocumentoNovoRouteImport } from './pages/_authenticated/rh/_documentos/tipos-de-documento_.novo'
 import { Route as AuthenticatedRhDocumentosTiposDeDocumentoTypeIdRouteImport } from './pages/_authenticated/rh/_documentos/tipos-de-documento_.$typeId'
+import { Route as AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRouteImport } from './pages/_authenticated/rh/_alocacao/mapa-de-alocacao_.escalar'
 import { Route as AuthenticatedFinanceiroRecorrentesRecorrentesNovaRouteImport } from './pages/_authenticated/financeiro/_recorrentes/recorrentes_.nova'
 import { Route as AuthenticatedFinanceiroRecorrentesRecorrentesRecurrenceIdRouteImport } from './pages/_authenticated/financeiro/_recorrentes/recorrentes_.$recurrenceId'
 import { Route as AuthenticatedFinanceiroReceberReceberNovaRouteImport } from './pages/_authenticated/financeiro/_receber/receber_.nova'
@@ -1154,6 +1155,12 @@ const AuthenticatedRhDocumentosTiposDeDocumentoTypeIdRoute =
     path: '/rh/tipos-de-documento/$typeId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRoute =
+  AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRouteImport.update({
+    id: '/rh/_alocacao/mapa-de-alocacao_/escalar',
+    path: '/rh/mapa-de-alocacao/escalar',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedFinanceiroRecorrentesRecorrentesNovaRoute =
   AuthenticatedFinanceiroRecorrentesRecorrentesNovaRouteImport.update({
     id: '/financeiro/_recorrentes/recorrentes_/nova',
@@ -1585,6 +1592,7 @@ export interface FileRoutesByFullPath {
   '/financeiro/receber/nova': typeof AuthenticatedFinanceiroReceberReceberNovaRoute
   '/financeiro/recorrentes/$recurrenceId': typeof AuthenticatedFinanceiroRecorrentesRecorrentesRecurrenceIdRoute
   '/financeiro/recorrentes/nova': typeof AuthenticatedFinanceiroRecorrentesRecorrentesNovaRoute
+  '/rh/mapa-de-alocacao/escalar': typeof AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRoute
   '/rh/tipos-de-documento/$typeId': typeof AuthenticatedRhDocumentosTiposDeDocumentoTypeIdRoute
   '/rh/tipos-de-documento/novo': typeof AuthenticatedRhDocumentosTiposDeDocumentoNovoRoute
   '/rh/funcionarios/$employeeId': typeof AuthenticatedRhFuncionariosFuncionariosEmployeeIdRoute
@@ -1787,6 +1795,7 @@ export interface FileRoutesByTo {
   '/financeiro/receber/nova': typeof AuthenticatedFinanceiroReceberReceberNovaRoute
   '/financeiro/recorrentes/$recurrenceId': typeof AuthenticatedFinanceiroRecorrentesRecorrentesRecurrenceIdRoute
   '/financeiro/recorrentes/nova': typeof AuthenticatedFinanceiroRecorrentesRecorrentesNovaRoute
+  '/rh/mapa-de-alocacao/escalar': typeof AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRoute
   '/rh/tipos-de-documento/$typeId': typeof AuthenticatedRhDocumentosTiposDeDocumentoTypeIdRoute
   '/rh/tipos-de-documento/novo': typeof AuthenticatedRhDocumentosTiposDeDocumentoNovoRoute
   '/rh/funcionarios/$employeeId': typeof AuthenticatedRhFuncionariosFuncionariosEmployeeIdRoute
@@ -1993,6 +2002,7 @@ export interface FileRoutesById {
   '/_authenticated/financeiro/_receber/receber_/nova': typeof AuthenticatedFinanceiroReceberReceberNovaRoute
   '/_authenticated/financeiro/_recorrentes/recorrentes_/$recurrenceId': typeof AuthenticatedFinanceiroRecorrentesRecorrentesRecurrenceIdRoute
   '/_authenticated/financeiro/_recorrentes/recorrentes_/nova': typeof AuthenticatedFinanceiroRecorrentesRecorrentesNovaRoute
+  '/_authenticated/rh/_alocacao/mapa-de-alocacao_/escalar': typeof AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRoute
   '/_authenticated/rh/_documentos/tipos-de-documento_/$typeId': typeof AuthenticatedRhDocumentosTiposDeDocumentoTypeIdRoute
   '/_authenticated/rh/_documentos/tipos-de-documento_/novo': typeof AuthenticatedRhDocumentosTiposDeDocumentoNovoRoute
   '/_authenticated/rh/_funcionarios/funcionarios_/$employeeId': typeof AuthenticatedRhFuncionariosFuncionariosEmployeeIdRoute
@@ -2198,6 +2208,7 @@ export interface FileRouteTypes {
     | '/financeiro/receber/nova'
     | '/financeiro/recorrentes/$recurrenceId'
     | '/financeiro/recorrentes/nova'
+    | '/rh/mapa-de-alocacao/escalar'
     | '/rh/tipos-de-documento/$typeId'
     | '/rh/tipos-de-documento/novo'
     | '/rh/funcionarios/$employeeId'
@@ -2400,6 +2411,7 @@ export interface FileRouteTypes {
     | '/financeiro/receber/nova'
     | '/financeiro/recorrentes/$recurrenceId'
     | '/financeiro/recorrentes/nova'
+    | '/rh/mapa-de-alocacao/escalar'
     | '/rh/tipos-de-documento/$typeId'
     | '/rh/tipos-de-documento/novo'
     | '/rh/funcionarios/$employeeId'
@@ -2605,6 +2617,7 @@ export interface FileRouteTypes {
     | '/_authenticated/financeiro/_receber/receber_/nova'
     | '/_authenticated/financeiro/_recorrentes/recorrentes_/$recurrenceId'
     | '/_authenticated/financeiro/_recorrentes/recorrentes_/nova'
+    | '/_authenticated/rh/_alocacao/mapa-de-alocacao_/escalar'
     | '/_authenticated/rh/_documentos/tipos-de-documento_/$typeId'
     | '/_authenticated/rh/_documentos/tipos-de-documento_/novo'
     | '/_authenticated/rh/_funcionarios/funcionarios_/$employeeId'
@@ -3773,6 +3786,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRhDocumentosTiposDeDocumentoTypeIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/rh/_alocacao/mapa-de-alocacao_/escalar': {
+      id: '/_authenticated/rh/_alocacao/mapa-de-alocacao_/escalar'
+      path: '/rh/mapa-de-alocacao/escalar'
+      fullPath: '/rh/mapa-de-alocacao/escalar'
+      preLoaderRoute: typeof AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/financeiro/_recorrentes/recorrentes_/nova': {
       id: '/_authenticated/financeiro/_recorrentes/recorrentes_/nova'
       path: '/financeiro/recorrentes/nova'
@@ -4222,6 +4242,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedFinanceiroReceberReceberNovaRoute: typeof AuthenticatedFinanceiroReceberReceberNovaRoute
   AuthenticatedFinanceiroRecorrentesRecorrentesRecurrenceIdRoute: typeof AuthenticatedFinanceiroRecorrentesRecorrentesRecurrenceIdRoute
   AuthenticatedFinanceiroRecorrentesRecorrentesNovaRoute: typeof AuthenticatedFinanceiroRecorrentesRecorrentesNovaRoute
+  AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRoute: typeof AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRoute
   AuthenticatedRhDocumentosTiposDeDocumentoTypeIdRoute: typeof AuthenticatedRhDocumentosTiposDeDocumentoTypeIdRoute
   AuthenticatedRhDocumentosTiposDeDocumentoNovoRoute: typeof AuthenticatedRhDocumentosTiposDeDocumentoNovoRoute
   AuthenticatedRhFuncionariosFuncionariosEmployeeIdRoute: typeof AuthenticatedRhFuncionariosFuncionariosEmployeeIdRoute
@@ -4523,6 +4544,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedFinanceiroRecorrentesRecorrentesRecurrenceIdRoute,
   AuthenticatedFinanceiroRecorrentesRecorrentesNovaRoute:
     AuthenticatedFinanceiroRecorrentesRecorrentesNovaRoute,
+  AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRoute:
+    AuthenticatedRhAlocacaoMapaDeAlocacaoEscalarRoute,
   AuthenticatedRhDocumentosTiposDeDocumentoTypeIdRoute:
     AuthenticatedRhDocumentosTiposDeDocumentoTypeIdRoute,
   AuthenticatedRhDocumentosTiposDeDocumentoNovoRoute:

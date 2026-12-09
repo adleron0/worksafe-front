@@ -47,7 +47,7 @@ const RESOURCE_LABELS: Record<string, string> = {
   area_inventarios: "Áreas", subarea_inventarios: "Subáreas", servicos_site: "Serviços do site", loja_site: "Loja do site", site: "Páginas do site",
   ordens_de_servico: "Ordens de serviço", pedidos_de_compra: "Pedidos de compra", itens_estoque: "Itens do estoque", entregas_epi: "Entregas de EPI",
   estoque: "Estoque", base_calculo: "Base de cálculo", acompanhamento: "Acompanhamento", rdo: "RDO", company: "Dados da empresa", profile: "Perfis",
-  user: "Usuários", cupoms: "Cupons", classes: "Turmas", divulgacao: "Divulgação", funcionarios: "Funcionários", locais: "Locais", alocacao: "Mapa de alocação",
+  user: "Usuários", cupoms: "Cupons", classes: "Turmas", divulgacao: "Divulgação", funcionarios: "Funcionários", locais: "Locais", alocacao: "Escala (ver)", escala: "Escala (escalar)",
   documentos_funcionarios: "Documentos dos funcionários", ocorrencias_funcionarios: "Histórico dos funcionários", inspecoes_equipamentos: "Inspeções",
   notas_fiscais: "Notas fiscais", equipamentos: "Equipamentos", locacoes: "Locações", compras: "Compras", financeiro: "Financeiro", bots: "Bots", comercial: "Propostas e vendas", servicos: "Serviços", arquivos: "Arquivos", fornecedores_suprimentos: "Fornecedores",
 };

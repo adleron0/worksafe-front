@@ -15,7 +15,7 @@ export const PAGE_CATALOG: PageDef[] = [
   { key: "contratos", label: "Contratos", group: "Comercial", paths: ["/comercial/contratos"] },
   { key: "clientes", label: "Clientes", group: "Comercial", paths: ["/clientes"] },
   { key: "servicos", label: "Ordens de serviço e RDO", group: "Operação", paths: ["/servicos"] },
-  { key: "alocacao", label: "Mapa de alocação", group: "Operação", paths: ["/rh/mapa-de-alocacao"] },
+  { key: "alocacao", label: "Escala", group: "Operação", paths: ["/rh/mapa-de-alocacao"] },
   { key: "treinamentos", label: "Treinamentos (todas as telas)", group: "Treinamentos", paths: ["/treinamentos"] },
   { key: "turmas", label: "Turmas", group: "Treinamentos", paths: ["/treinamentos/turmas"] },
   { key: "divulgacao", label: "Divulgação de turmas", group: "Treinamentos", paths: ["/treinamentos/divulgacao"] },

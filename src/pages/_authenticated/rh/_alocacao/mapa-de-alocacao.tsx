@@ -14,6 +14,7 @@ import { ALLOCATION_ABILITY, ALLOCATION_KEY, Allocation, CLASS_COLOR, CLASS_LABE
 import { ActivityTypesDialog, SHIFT_OPTIONS, Shift, shiftsClash } from "../-shared/activities";
 import { EmployeeStatusBadge, employeesApi } from "../-shared/employees";
 import { AllocationMapView } from "../-shared/allocation-map";
+import { SCHEDULE_PERMISSION, UnstaffedOrders } from "../-shared/schedule";
 
 export const Route = createFileRoute("/_authenticated/rh/_alocacao/mapa-de-alocacao")({
   component: AllocationPage,
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/_authenticated/rh/_alocacao/mapa-de-aloca
 
 const WINDOWS = [{ id: "14", name: "2 semanas" }, { id: "28", name: "4 semanas" }, { id: "56", name: "8 semanas" }, { id: "91", name: "3 meses" }];
 
-/** Mapa de alocação: quem está em qual obra, quem está livre e quem está indisponível. */
+/** A Escala: quem está em qual obra, quem está livre e quem está indisponível. É aqui que se escala. */
 function AllocationPage() {
   const { can } = useVerify();
   const navigate = useNavigate();
@@ -43,6 +44,8 @@ function AllocationPage() {
 
   if (!can(`view_${ALLOCATION_ABILITY}`)) return null;
   const canWrite = can(`update_${ALLOCATION_ABILITY}`);
+  const canSchedule = can(SCHEDULE_PERMISSION);
+  const schedule = (search: { os?: number; de?: string; funcionario?: number } = {}) => navigate({ to: "/rh/mapa-de-alocacao/escalar", search });
   const openOrder = (orderId: number) => navigate({ to: "/servicos/ordens-de-servico/$orderId", params: { orderId: String(orderId) } });
   const openEmployee = (id: number) => navigate({ to: "/rh/funcionarios/$employeeId", params: { employeeId: String(id) } });
   const openActivity = (id: number) => navigate({ to: "/rh/mapa-de-alocacao/atividades/$activityId", params: { activityId: String(id) } });
@@ -101,7 +104,7 @@ function AllocationPage() {
   const hasAnything = rows.some((row) => row.bars.length || row.bands?.length || row.marks?.length);
   const overlay = !data ? undefined
     : !data.employees.length ? (
-      <EmptyHint icon="users" title="Nenhum funcionário cadastrado" text="Cada funcionário vira uma linha desta grade. Cadastre a equipe e escale as pessoas nas ordens de serviço.">
+      <EmptyHint icon="users" title="Nenhum funcionário cadastrado" text="Cada funcionário vira uma linha desta grade. Cadastre a equipe e escale as pessoas aqui.">
         <Button type="button" size="sm" onClick={() => navigate({ to: "/rh/funcionarios" })}><Icon name="user-plus" className="w-4 h-4 mr-1" /> Ir para Funcionários</Button>
       </EmptyHint>
     ) : !employees.length ? (
@@ -110,8 +113,8 @@ function AllocationPage() {
       </EmptyHint>
     ) : !hasAnything ? (
       <EmptyHint icon="calendar-range" title={`Ninguém escalado de ${dateBr(data.from)} a ${dateBr(data.to)}`}
-        text="A grade se preenche sozinha: quem está na equipe de uma ordem de serviço, em turma (aula ou treinamento), numa atividade ou de férias aparece aqui, dia a dia.">
-        <Button type="button" size="sm" variant="outline" onClick={() => navigate({ to: "/servicos/ordens-de-servico" })}><Icon name="hard-hat" className="w-4 h-4 mr-1" /> Escalar numa OS</Button>
+        text="Quem você escalar numa obra aparece aqui, dia a dia, junto com turmas (aula ou treinamento), atividades e férias.">
+        {canSchedule && <Button type="button" size="sm" onClick={() => schedule()}><Icon name="user-plus" className="w-4 h-4 mr-1" /> Escalar</Button>}
         {canWrite && <Button type="button" size="sm" onClick={() => navigate({ to: "/rh/mapa-de-alocacao/atividades/nova" })}><Icon name="plus" className="w-4 h-4 mr-1" /> Nova atividade</Button>}
       </EmptyHint>
     ) : undefined;
@@ -120,13 +123,14 @@ function AllocationPage() {
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-        <h1 className="text-xl font-bold">Mapa de alocação</h1>
-        <p className="text-sm text-muted-foreground">Onde cada funcionário está escalado, quem está livre e quem está de férias ou afastado. Sai da equipe das ordens de serviço, dos RDOs e do histórico.</p>
+        <h1 className="text-xl font-bold">Escala</h1>
+        <p className="text-sm text-muted-foreground">Quem está em qual obra e em que dia, quem está livre e quem está de férias ou afastado. É aqui que se escala; o RDO de cada dia confirma quem foi.</p>
       </div>
-        {canWrite && (
+        {(canWrite || canSchedule) && (
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={() => setManagingTypes(true)}><Icon name="tags" className="w-4 h-4 mr-1" /> Tipos de atividade</Button>
-            <Button type="button" onClick={() => navigate({ to: "/rh/mapa-de-alocacao/atividades/nova" })}><Icon name="plus" className="w-4 h-4 mr-1" /> Nova atividade</Button>
+            {canWrite && <Button type="button" variant="outline" onClick={() => setManagingTypes(true)}><Icon name="tags" className="w-4 h-4 mr-1" /> Tipos de atividade</Button>}
+            {canWrite && <Button type="button" variant="outline" onClick={() => navigate({ to: "/rh/mapa-de-alocacao/atividades/nova" })}><Icon name="plus" className="w-4 h-4 mr-1" /> Nova atividade</Button>}
+            {canSchedule && <Button type="button" onClick={() => schedule()}><Icon name="user-plus" className="w-4 h-4 mr-1" /> Escalar</Button>}
           </div>
         )}
       </div>
@@ -137,6 +141,7 @@ function AllocationPage() {
       </div>
       {mode === "mapa" && <div className="mt-4"><AllocationMapView /></div>}
       {mode === "tempo" && (<>
+      <div className="mt-4"><UnstaffedOrders canSchedule={canSchedule} onSchedule={(orderId) => schedule({ os: orderId })} /></div>
       <div className="my-4 flex flex-col gap-3 rounded-card border bg-card p-4 lg:flex-row lg:flex-wrap lg:items-end">
         <div>
           <Label className="text-xs">A partir de</Label>
@@ -218,17 +223,6 @@ function AllocationPage() {
             })}
           </div>
 
-          {data.undated.length > 0 && (
-            <section className="mt-4 rounded-lg border">
-              <h2 className="border-b px-4 py-3 font-semibold">Escalados em obra ainda sem data</h2>
-              {data.undated.filter((span) => employees.some((employee) => employee.id === span.employeeId)).map((span) => (
-                <button key={`${span.employeeId}-${span.orderId}`} type="button" onClick={() => openOrder(span.orderId)} className="flex w-full flex-wrap items-center gap-2 border-b px-4 py-2 text-left text-sm last:border-b-0 hover:bg-muted/40">
-                  <span className="font-medium">{data.employees.find((employee) => employee.id === span.employeeId)?.name}</span>
-                  <span className="text-muted-foreground">{span.number} · {span.title}</span>
-                </button>
-              ))}
-            </section>
-          )}
           {data.employees.some((employee) => employee.status !== "ativo") && (
             <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">Hoje: {data.employees.filter((employee) => employee.status !== "ativo").map((employee) => <span key={employee.id} className="inline-flex items-center gap-1">{employee.name} <EmployeeStatusBadge status={employee.status} label={employee.statusLabel} until={employee.statusUntil} /></span>)}</p>
           )}

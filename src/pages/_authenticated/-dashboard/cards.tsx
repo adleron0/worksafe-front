@@ -346,8 +346,13 @@ export function TeamCard({ team }: { team: TeamSection }) {
           <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {parts.filter((p) => p.value > 0 || p.label !== "Ausentes").map((p) => <span key={p.label} className="flex items-center gap-1.5"><span className={cn("h-2 w-2 rounded-sm", p.className)} />{p.label} <span className="ml-auto tabular-nums text-foreground">{p.value}</span></span>)}
           </div>
-          {team.docsExpired !== null && team.docsExpiring !== null && (
+          {!!team.missed && (
             <ul className="mt-3 divide-y border-t">
+              <RowLink link={team.link} value={team.missed} tone="danger">Faltaram hoje na Escala</RowLink>
+            </ul>
+          )}
+          {team.docsExpired !== null && team.docsExpiring !== null && (
+            <ul className={cn("divide-y border-t", team.missed ? "" : "mt-3")}>
               <RowLink link={team.docsLink} value={team.docsExpired} tone={team.docsExpired ? "danger" : "muted"}>Documentos vencidos ou faltando</RowLink>
               <RowLink link={team.docsLink} value={team.docsExpiring} tone={team.docsExpiring ? "warning" : "muted"}>Documentos a vencer</RowLink>
             </ul>

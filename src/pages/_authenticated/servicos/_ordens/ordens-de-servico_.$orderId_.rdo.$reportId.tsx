@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { dateBr, errorMessage } from "../../comercial/-shared/commercial";
 import { ORDERS_ABILITY, RDO_PERMISSION, ORDERS_KEY, ORDER_KEY, ordersApi } from "../-shared/orders";
 import {
-  CONDITION_OPTIONS, CrewMember, DIARY_KEY, OCCURRENCE_OPTIONS, Occurrence, Photo, RECENT_REPORTS_KEY, REPORT_KEY, Report, ReportStatusBadge, SHIFT_OPTIONS, StepProgress, TimeField, WEATHER_OPTIONS,
+  CONDITION_OPTIONS, CrewMember, DIARY_KEY, ReportAbsence, ScheduledPerson, OCCURRENCE_OPTIONS, Occurrence, Photo, RECENT_REPORTS_KEY, REPORT_KEY, Report, ReportStatusBadge, SHIFT_OPTIONS, StepProgress, TimeField, WEATHER_OPTIONS,
   hoursText, isTime, reportsApi, spanMinutes, workedHours,
 } from "../-shared/reports";
 import { TEAM_OPTIONS_KEY, TeamOptions, TeamPicker } from "../-shared/team";
@@ -44,13 +44,15 @@ const momentOf = (report: Report): Moment => (report.id === null || !report.star
 /** Na tela a pessoa sempre tem os três campos (vazios quando segue a hora do dia); `own` abre o bloco da hora própria. */
 interface CrewRow extends CrewMember { in: string; out: string; leaveReason: string; own: boolean }
 interface Form {
-  date: string; shift: string; weather: string; crew: CrewRow[]; activities: string; progress: StepProgress[];
+  date: string; shift: string; weather: string; crew: CrewRow[]; absent: ReportAbsence[]; activities: string; progress: StepProgress[];
   occurrences: Occurrence[]; equipment: string; photos: Photo[]; notes: string;
   startTime: string; endTime: string; breakMinutes: number; weatherEnd: string; startCondition: string; endCondition: string; startNote: string; endNote: string;
 }
 const crewRow = (member: CrewMember): CrewRow => ({ ...member, in: member.in ?? "", out: member.out ?? "", leaveReason: member.leaveReason ?? "", own: Boolean(member.in || member.out || member.leaveReason) });
 const formOf = (report: Report): Form => ({
-  date: report.date, shift: report.shift, weather: report.weather, crew: report.crew.map(crewRow), activities: report.activities ?? "", progress: report.progress,
+  date: report.date, shift: report.shift, weather: report.weather, crew: report.crew.map(crewRow),
+  // a falta que o fechamento pôs sozinho não é do formulário: reabrir tira
+  absent: (report.absent ?? []).filter((item) => !item.auto), activities: report.activities ?? "", progress: report.progress,
   occurrences: report.occurrences, equipment: report.equipment ?? "", photos: report.photos, notes: report.notes ?? "",
   startTime: report.startTime ?? "", endTime: report.endTime ?? "", breakMinutes: report.breakMinutes ?? 60, weatherEnd: report.weatherEnd ?? "",
   startCondition: report.startCondition ?? "", endCondition: report.endCondition ?? "", startNote: report.startNote ?? "", endNote: report.endNote ?? "",
@@ -322,7 +324,7 @@ function ReportPage() {
         </nav>
       )}
       {editable && isNew && current === "chegada" && form.crew.length > 0 && (
-        <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">A equipe, a hora de entrada e os equipamentos vieram do último RDO (ou da escala da OS). Confira e ajuste só o que mudou.</p>
+        <p className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">A equipe veio da Escala do dia (sem escala, do último RDO); a hora de entrada e os equipamentos, do último RDO. Confira e ajuste só o que mudou.</p>
       )}
 
       <div className="mt-4 grid gap-4">
@@ -399,14 +401,22 @@ function ReportPage() {
               </div>
             </div>
           ))}
+          <Attendance report={report} form={form} editable={editable}
+            onCame={(person) => setForm((current) => (current ? timed({
+              ...current, absent: current.absent.filter((item) => item.employeeId !== person.employeeId),
+              crew: [...current.crew, { name: person.name, role: person.role, employeeId: person.employeeId, professionalId: roleIdOf(person.role), hours: hoursPerDay, overtime: 0, in: "", out: "", leaveReason: "", own: false }],
+            }) : current))}
+            onAbsent={(person, status) => set("absent", [...form.absent.filter((item) => item.employeeId !== person.employeeId), { employeeId: person.employeeId, name: person.name, role: person.role, status, reason: form.absent.find((item) => item.employeeId === person.employeeId)?.reason ?? null }])}
+            onReason={(employeeId, reason) => set("absent", form.absent.map((item) => (item.employeeId === employeeId ? { ...item, reason } : item)))} />
           {editable && (
             <div className="grid gap-2 sm:grid-cols-2">
               <Button type="button" variant="outline" className="h-11" onClick={() => setPicking(true)}>
                 <Icon name="user-plus" className="w-4 h-4 mr-1" /> Incluir funcionário
               </Button>
               <Button type="button" variant="ghost" className="h-11" onClick={() => setForm((current) => (current ? timed({ ...current, crew: [...current.crew, { name: "", role: report.roles[0] ?? "", professionalId: roleIdOf(report.roles[0] ?? ""), hours: hoursPerDay, overtime: 0, in: "", out: "", leaveReason: "", own: false }] }) : current))}>
-                <Icon name="plus" className="w-4 h-4 mr-1" /> Pessoa avulsa (diarista, terceiro)
+                <Icon name="plus" className="w-4 h-4 mr-1" /> Terceiro fora do cadastro
               </Button>
+              <p className="text-xs text-muted-foreground sm:col-span-2">O terceiro digitado entra no cadastro de funcionários ao salvar; o RH completa os documentos depois.</p>
             </div>
           )}
         </Section>
@@ -572,6 +582,72 @@ function ReportPage() {
           }} />
       )}
       {noting && <NoteDialog mode={noting} reportId={Number(reportId)} filledBy={report.createdBy} onClose={() => setNoting(null)} onDone={(result) => { refreshAll(); queryClient.setQueryData([REPORT_KEY, orderId, reportId], result); }} />}
+    </div>
+  );
+}
+
+/**
+ * O RDO confirma a Escala: quem estava escalado e não está na equipe do dia
+ * (ao fechar, conta como falta, a menos que seja marcado) e quem não veio, com
+ * falta ou dispensa e o motivo. Fechado, só mostra.
+ */
+function Attendance({ report, form, editable, onCame, onAbsent, onReason }: {
+  report: Report; form: Form; editable: boolean;
+  onCame: (person: ScheduledPerson) => void; onAbsent: (person: ScheduledPerson, status: ReportAbsence["status"]) => void; onReason: (employeeId: number, reason: string) => void;
+}) {
+  const inCrew = new Set(form.crew.map((member) => member.employeeId).filter(Boolean));
+  const marked = new Set(form.absent.map((item) => item.employeeId));
+  const outside = editable ? (report.scheduled ?? []).filter((person) => !inCrew.has(person.employeeId) && !marked.has(person.employeeId)) : [];
+  const absent = editable ? form.absent : report.absent ?? [];
+  if (!outside.length && !absent.length) return null;
+  const STATUS: Array<{ id: ReportAbsence["status"]; name: string }> = [{ id: "falta", name: "Faltou" }, { id: "dispensado", name: "Dispensado" }];
+  return (
+    <div className="grid gap-3">
+      {outside.length > 0 && (
+        <div className="rounded-md border border-amber-300 bg-amber-50/70 p-3 dark:border-amber-800 dark:bg-amber-950/30">
+          <p className="flex items-center gap-1.5 text-sm font-medium"><Icon name="calendar-x" className="h-4 w-4 text-amber-600" /> Escalados que não estão no RDO</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">Ao fechar, contam como falta. Marque o que aconteceu.</p>
+          <div className="mt-2 grid gap-2">
+            {outside.map((person) => (
+              <div key={person.employeeId} className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 text-sm"><span className="font-medium">{person.name}</span>{person.role && <span className="text-muted-foreground"> · {person.role}</span>}</span>
+                <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => onCame(person)}><Icon name="check" className="w-3.5 h-3.5 mr-1" /> Veio</Button>
+                {STATUS.map((option) => <Button key={option.id} type="button" size="sm" variant="ghost" className="h-8" onClick={() => onAbsent(person, option.id)}>{option.name}</Button>)}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {absent.length > 0 && (
+        <div className="rounded-md border p-3">
+          <p className="text-sm font-medium">Não vieram</p>
+          <div className="mt-2 grid gap-3">
+            {absent.map((item) => (
+              <div key={item.employeeId} className="grid gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="min-w-0 flex-1 text-sm"><span className="font-medium">{item.name}</span>{item.role && <span className="text-muted-foreground"> · {item.role}</span>}</span>
+                  {editable ? (
+                    <>
+                      <div className="flex rounded-md border p-0.5" role="radiogroup" aria-label={`Situação de ${item.name}`}>
+                        {STATUS.map((option) => (
+                          <Button key={option.id} type="button" size="sm" role="radio" aria-checked={item.status === option.id} variant={item.status === option.id ? "default" : "ghost"} className="h-7 px-2 text-xs"
+                            onClick={() => onAbsent(item, option.id)}>{option.name}</Button>
+                        ))}
+                      </div>
+                      <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => onCame(item)}>Veio</Button>
+                    </>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{item.status === "falta" ? "Faltou" : "Dispensado"}{item.auto ? " (estava escalado e não entrou no RDO)" : ""}</span>
+                  )}
+                </div>
+                {editable
+                  ? <ShadInput aria-label={`Motivo de ${item.name}`} maxLength={200} value={item.reason ?? ""} placeholder="Motivo (opcional). Ex.: atestado; dispensado por chuva" onChange={(event) => onReason(item.employeeId, event.target.value)} />
+                  : item.reason && <p className="text-xs text-muted-foreground">{item.reason}</p>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

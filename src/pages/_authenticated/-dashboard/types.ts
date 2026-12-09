@@ -65,6 +65,8 @@ export interface TeamSection {
   /** férias, afastamento ou suspensão */
   away: number;
   free: number;
+  /** faltas de hoje na Escala (marcadas no RDO ou postas ao fechar) */
+  missed?: number;
   /** nulos para quem não vê documentos de funcionários */
   docsExpired: number | null;
   docsExpiring: number | null;

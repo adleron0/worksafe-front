@@ -27,7 +27,7 @@ function EditActivity() {
   const canWrite = can(`update_${ALLOCATION_ABILITY}`);
   return (
     <>
-      <FormPageHeader backTo="/rh/mapa-de-alocacao" backLabel="Mapa de alocação" title={data ? data.typeName : "Atividade"}
+      <FormPageHeader backTo="/rh/mapa-de-alocacao" backLabel="Escala" title={data ? data.typeName : "Atividade"}
         description={canWrite ? "Altere a atividade ou cancele-a." : "Os dados da atividade."} />
       {isLoading || !employees ? <FormPageSkeleton />
         : isError || !data ? <EmptyState icon="search-x" title="Atividade não encontrada." />

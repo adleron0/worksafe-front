@@ -15,6 +15,10 @@ import { OrderStatus } from "./orders";
 /** `in`/`out` só vêm preenchidos quando a pessoa entrou ou saiu em hora diferente da do dia. */
 /** `employeeId` e `professionalId`: pessoa e função do cadastro; sem eles é pessoa avulsa e a função vale pelo texto. */
 export interface CrewMember { name: string; role: string; hours: number; overtime: number; in?: string | null; out?: string | null; leaveReason?: string | null; employeeId?: number | null; professionalId?: number | null }
+/** Quem estava escalado e não veio: falta ou dispensado (o RDO confirma a Escala). `auto`: o fechamento pôs a falta sozinho. */
+export interface ReportAbsence { employeeId: number; name: string; role: string; status: "falta" | "dispensado"; reason: string | null; auto?: boolean }
+/** Quem a Escala pôs naquele dia e naquela parte do dia. */
+export interface ScheduledPerson { employeeId: number; name: string; role: string }
 export interface StepProgress { step: number; title: string; percent: number; today?: boolean }
 export interface Occurrence { type: string; description: string; hoursLost: number }
 export interface Photo { url: string; caption: string }
@@ -23,7 +27,7 @@ export interface Report {
   id: number | null; date: string; shift: string; weather: string; status: "rascunho" | "fechado"; editable: boolean;
   startTime: string | null; endTime: string | null; breakMinutes: number; weatherEnd: string | null;
   startCondition: string | null; endCondition: string | null; startNote: string | null; endNote: string | null;
-  crew: CrewMember[]; activities: string | null; progress: StepProgress[]; occurrences: Occurrence[]; equipment: string | null; photos: Photo[]; notes: string | null;
+  crew: CrewMember[]; absent?: ReportAbsence[]; scheduled?: ScheduledPerson[]; activities: string | null; progress: StepProgress[]; occurrences: Occurrence[]; equipment: string | null; photos: Photo[]; notes: string | null;
   createdBy: string | null; closedAt: string | null; closedBy: string | null; returned?: ReportReturn | null; order: ReportOrder; roles: string[]; roleOptions?: Array<{ name: string; professionalId: number | null }>; hoursPerDay?: number;
 }
 /** Devolvido para quem preencheu corrigir: vale até fechar de novo. */

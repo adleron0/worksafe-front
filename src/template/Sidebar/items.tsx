@@ -191,7 +191,7 @@ export const groups: SidebarGroup[] = [
         ability: "funcionarios",
         subitems: [
           { title: "Funcionários", ability: "funcionarios", icon: "users-round", path: "/rh/funcionarios" },
-          { title: "Mapa de Alocação", ability: "alocacao", icon: "chart-gantt", path: "/rh/mapa-de-alocacao" },
+          { title: "Escala", ability: "alocacao", icon: "chart-gantt", path: "/rh/mapa-de-alocacao" },
           { title: "Vencimentos", ability: "documentos_funcionarios", icon: "calendar-clock", path: "/rh/vencimentos" },
           { divider: "cadastros" },
           { title: "Locais", ability: "locais", icon: "map-pinned", path: "/rh/locais" },

@@ -13,9 +13,9 @@ import { cn } from "@/lib/utils";
 import { Tip, dateBr } from "../../comercial/-shared/commercial";
 import { ScopeSection, TeamMember, ordersApi } from "./orders";
 
-type Shift = "integral" | "manha" | "tarde" | "noite";
+export type Shift = "integral" | "manha" | "tarde" | "noite";
 const SHIFT_OPTIONS: Array<{ id: Shift; name: string }> = [{ id: "integral", name: "Dia inteiro" }, { id: "manha", name: "Só de manhã" }, { id: "tarde", name: "Só à tarde" }, { id: "noite", name: "Só à noite" }];
-const SHIFT_LABEL: Record<Shift, string> = { integral: "dia inteiro", manha: "manhã", tarde: "tarde", noite: "noite" };
+export const SHIFT_LABEL: Record<Shift, string> = { integral: "dia inteiro", manha: "manhã", tarde: "tarde", noite: "noite" };
 /** Duas partes do dia se cruzam: dia inteiro cruza com qualquer uma; manhã só com manhã. */
 const shiftsClash = (a: Shift, b: Shift) => a === "integral" || b === "integral" || a === b;
 
@@ -31,7 +31,7 @@ export interface TeamOption {
 export interface TeamOptions { from: string | null; to: string | null; employees: TeamOption[]; professionals: Array<{ id: number; name: string }> }
 export const TEAM_OPTIONS_KEY = "serviceOrderTeamOptions";
 
-const norm = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+export const norm = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 const span = (start: string | null, end: string | null) => (!start ? "sem data" : !end || end === start ? dateBr(start) : `${dateBr(start)} a ${dateBr(end)}`);
 const issueText = (issue: TeamDocIssue) =>
   `${issue.typeName} ${issue.kind === "vencido" ? "vencido" : issue.kind === "faltando" ? "faltando" : issue.kind === "vence_antes" ? `vence em ${dateBr(issue.expiryDate)}, antes do fim da obra` : `vence em ${dateBr(issue.expiryDate)}`}`;
@@ -39,7 +39,7 @@ const issueText = (issue: TeamDocIssue) =>
 const serious = (option?: TeamOption) => (option?.documents ?? []).filter((issue) => issue.kind !== "a_vencer");
 
 /** Os avisos de uma pessoa: nada disso impede de escalar, só informa. */
-function Warnings({ option, shift = "integral" }: { option?: TeamOption; shift?: Shift }) {
+export function Warnings({ option, shift = "integral" }: { option?: TeamOption; shift?: Shift }) {
   if (!option) return null;
   const docs = serious(option);
   // só atrapalha o que cai na mesma parte do dia: manhã aqui e tarde em outra obra não se cruzam

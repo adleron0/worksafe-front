@@ -1,11 +1,14 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "@/hooks/use-toast";
+import ConfirmDialog from "@/components/general-components/ConfirmDialog";
 import useVerify from "@/hooks/use-verify";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import Icon from "@/components/general-components/Icon";
 import { cn } from "@/lib/utils";
-import { errorMessage } from "../../comercial/-shared/commercial";
+import { dateBr, errorMessage, todayIso } from "../../comercial/-shared/commercial";
+import { SCHEDULE_PERMISSION, scheduleApi, useScheduleRefresh } from "../../rh/-shared/schedule";
 import { ACTIVITY_PERMISSION, ActivityPanel } from "../../comercial/-shared/activities";
 import { ORDERS_ABILITY, ORDER_KEY, ORDER_STATUS_LABEL, Order, OrderStageBadge, RDO_PERMISSION, ordersApi } from "../-shared/orders";
 import { DiaryPanel } from "../-shared/reports";
@@ -127,22 +130,47 @@ function DiarySection({ order }: { order: Order }) {
 
 function TeamSection({ order }: { order: Order }) {
   const { can } = useVerify();
+  const refresh = useScheduleRefresh();
+  const today = todayIso();
+  const open = order.status !== "encerrada" && order.status !== "cancelada";
+  const canSchedule = can(SCHEDULE_PERMISSION) && open;
+  const { mutate: removeFuture } = useMutation({
+    mutationFn: (member: { employeeId: number; to: string }) => scheduleApi.remove({ orderId: order.id, employeeId: member.employeeId, from: today, to: member.to }),
+    onSuccess: (result) => { refresh(); toast({ title: result.removed ? `${result.removed} ${result.removed === 1 ? "dia saiu" : "dias saíram"} da escala` : "Nada para tirar", description: result.note ?? undefined, variant: "success" }); },
+    onError: (err) => toast({ title: "Não foi possível tirar da escala", description: errorMessage(err), variant: "destructive" }),
+  });
   return (
     <>
       <section className="rounded-card border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Equipe escalada</h2>
-          {can(`update_${ORDERS_ABILITY}`) && order.status !== "encerrada" && order.status !== "cancelada" && <Button asChild size="sm" variant="outline"><Link to="/servicos/ordens-de-servico/$orderId/editar" params={{ orderId: String(order.id) }} hash="equipe"><Icon name="pencil" className="w-3.5 h-3.5 mr-1" /> Alterar a equipe</Link></Button>}
+          <div>
+            <h2 className="font-semibold">Equipe escalada</h2>
+            <p className="text-xs text-muted-foreground">Vem da Escala. O RDO de cada dia confirma quem foi.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {can("view_alocacao") && <Button asChild size="sm" variant="outline"><Link to="/rh/mapa-de-alocacao"><Icon name="chart-gantt" className="w-3.5 h-3.5 mr-1" /> Ver na Escala</Link></Button>}
+            {canSchedule && <Button asChild size="sm"><Link to="/rh/mapa-de-alocacao/escalar" search={{ os: order.id }}><Icon name="user-plus" className="w-3.5 h-3.5 mr-1" /> Escalar pessoas</Link></Button>}
+          </div>
         </div>
         {order.team.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Ninguém escalado ainda.</p> : (
           <ul className="mt-2 divide-y text-sm">
-            {order.team.map((member, index) => (
-              <li key={index} className="py-1.5 flex flex-wrap items-center gap-x-3">
-                <span className="font-medium">{member.name}</span>
-                <span className="text-muted-foreground">{member.role}</span>
-                {(member.from || member.to) && <span className="text-xs text-muted-foreground tabular-nums">{member.from?.split("-").reverse().join("/") ?? "…"} a {member.to?.split("-").reverse().join("/") ?? "…"}</span>}
-              </li>
-            ))}
+            {order.team.map((member) => {
+              const future = canSchedule && member.employeeId && member.to && member.to >= today;
+              return (
+                <li key={member.employeeId ?? member.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <span className="font-medium">{member.name}</span>
+                  <span className="text-muted-foreground">{member.role}</span>
+                  {member.from && <span className="text-xs text-muted-foreground tabular-nums">{dateBr(member.from)}{member.to && member.to !== member.from ? ` a ${dateBr(member.to)}` : ""}</span>}
+                  {!!member.days && <span className="text-xs text-muted-foreground">{member.days} {member.days === 1 ? "dia" : "dias"}{member.confirmed ? ` · ${member.confirmed} no RDO` : ""}{member.absences ? ` · ${member.absences} ${member.absences === 1 ? "falta" : "faltas"}` : ""}</span>}
+                  {future && (
+                    <ConfirmDialog title={`Tirar ${member.name} da escala?`} description="Saem os dias de hoje em diante que ainda não foram confirmados no RDO. Os dias já trabalhados ficam."
+                      onConfirm={() => removeFuture({ employeeId: member.employeeId!, to: member.to! })}>
+                      <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 px-2 text-xs text-red-600"><Icon name="user-minus" className="w-3.5 h-3.5 mr-1" /> Tirar da escala</Button>
+                    </ConfirmDialog>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

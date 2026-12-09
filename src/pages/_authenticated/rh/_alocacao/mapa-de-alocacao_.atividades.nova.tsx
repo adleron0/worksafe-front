@@ -18,7 +18,7 @@ function NewActivity() {
   if (!can(`update_${ALLOCATION_ABILITY}`)) return null;
   return (
     <>
-      <FormPageHeader backTo="/rh/mapa-de-alocacao" backLabel="Mapa de alocação" title="Nova atividade"
+      <FormPageHeader backTo="/rh/mapa-de-alocacao" backLabel="Escala" title="Nova atividade"
         description="O que não é ordem de serviço: aula, treinamento, atividade no centro de treinamento, deslocamento." />
       {!employees ? <FormPageSkeleton /> : <ActivityForm employees={employees} canWrite close={back} />}
     </>

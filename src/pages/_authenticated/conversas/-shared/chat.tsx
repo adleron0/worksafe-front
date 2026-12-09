@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 /** Conversas: tipos (espelham a API), chamadas e pedaços de tela reaproveitados. */
 
 export const CHAT_KEY = "chat";
-export const PAGES = { inbox: "/conversas/caixa", channels: "/conversas/numeros", newChannel: "/conversas/numeros/novo", metrics: "/conversas/metricas" } as const;
+export const PAGES = { inbox: "/conversas/caixa", channels: "/conversas/numeros", newChannel: "/conversas/numeros/novo", metrics: "/conversas/metricas", sectors: "/conversas/setores" } as const;
 
 export const chatApi = {
   get: async <T,>(path: string, params?: Record<string, unknown>) => (await api.get<T>(`chat/${path}`, { params })).data,
@@ -32,7 +32,7 @@ export interface ChatSettings {
   transcrever?: boolean;
 }
 export interface Channel {
-  id: number; type: "whatsapp" | "instagram"; provider?: "evolution" | "cloud" | "meta"; name: string; color: string | null; sector: string | null; defaultBotId: number | null; botMode: BotMode;
+  id: number; type: "whatsapp" | "instagram"; provider?: "evolution" | "cloud" | "meta"; name: string; color: string | null; sectorId: number | null; defaultBotId: number | null; botMode: BotMode;
   phone: string | null; profileName: string | null; status: ChannelStatus; statusReason: string | null; statusAt: string | null; connectedAt: string | null;
   settings: ChatSettings; memberIds: number[]; termsOk: boolean; historyDays: number;
   stats?: { sentToday: number; newToday: number; open: number; unread: number };
@@ -40,7 +40,7 @@ export interface Channel {
   botStats?: { total: number; enviada: number; editada: number; descartada: number; ignorada: number } | null;
 }
 export interface ChatMeta {
-  sectors: { id: string; name: string }[];
+  sectors: SectorOption[];
   botModes: { id: BotMode; name: string; description: string }[];
   terms: { version: string; title: string; intro: string; riscos: string[]; protecoes: string[]; boasPraticas: string[]; aceite: string };
   defaults: ChatSettings;
@@ -64,7 +64,7 @@ export interface ChatMetrics {
   days: number; from: string; channels: { id: number; name: string }[];
   totals: { conversations: number; newContacts: number; inbound: number; outbound: number; outHuman: number; outBot: number; outPhone: number; outAuto: number; resolved: number; open: number; waiting: number } | null;
   firstResponse: FirstResponse | null;
-  bySector: { sector: string | null; name: string; conversations: number; inbound: number; outbound: number; open: number; medianSec: number | null; within1h: number | null; unanswered: number }[];
+  bySector: { sector: number | null; name: string; conversations: number; inbound: number; outbound: number; open: number; medianSec: number | null; within1h: number | null; unanswered: number }[];
   byUser: { userId: number; name: string; imageUrl: string | null; messages: number; conversations: number; firstResponses: number; medianSec: number | null; open: number }[];
   byChannel: { channelId: number; name: string; color: string | null; type: string; conversations: number; inbound: number; outbound: number; medianSec: number | null; unanswered: number }[];
   byDay: { day: string; inbound: number; outbound: number }[];
@@ -83,7 +83,7 @@ export function duration(sec: number | null | undefined) {
 export const useChannelHealth = (id: number, enabled = true) => useQuery({ queryKey: [CHAT_KEY, "health", id], enabled, refetchInterval: 30000, queryFn: () => chatApi.get<ChannelHealth>(`channels/${id}/health`) });
 export type ConversationStatus = "aberta" | "aguardando" | "resolvida";
 export interface ConversationItem {
-  id: number; status: ConversationStatus; sector: string | null; unread: number; lastMessageAt: string | null; lastMessagePreview: string | null; lastDirection: "in" | "out" | null;
+  id: number; status: ConversationStatus; sectorId: number | null; sector: { id: number; name: string; color: string | null } | null; ticketId: number | null; unread: number; lastMessageAt: string | null; lastMessagePreview: string | null; lastDirection: "in" | "out" | null;
   channel: { id: number; name: string; color: string | null; type: string };
   contact: { id: number; name: string | null; pushName: string | null; phone: string | null; avatarUrl: string | null; optOut: boolean; isNew: boolean };
   customer: { id: number; name: string } | null;
@@ -91,9 +91,28 @@ export interface ConversationItem {
   tags: ChatTag[];
 }
 export interface ChatTag { id: number; name: string; color: string; conversations?: number }
-export interface QuickReply { id: number; shortcut: string; title: string; text: string; sector: string | null; uses: number }
-export type Box = "abertas" | "minhas" | "sem_dono" | "nao_lidas" | "resolvidas";
-export interface ConversationList { items: ConversationItem[]; counts: Record<Exclude<Box, "resolvidas">, number> }
+export interface QuickReply { id: number; shortcut: string; title: string; text: string; sectorId: number | null; uses: number }
+/** minhas · fila (sem dono, dos meus setores) · todas (visão geral) · resolvidas */
+export type Box = "minhas" | "fila" | "todas" | "trilha" | "resolvidas";
+export interface ConversationList {
+  items: ConversationItem[];
+  counts: { minhas: number; minhas_nao_lidas: number; fila: number; todas: number; trilha: number; sem_dono: number; nao_lidas: number; abertas: number };
+  seesAll: boolean;
+  /** vê mais que as suas e a fila (visão geral ou responsável de setor) */
+  wide: boolean;
+}
+/** Setor de atendimento (fila); o código `key` é o que os bots usam. */
+export interface SectorOption { id: number; key: string; name: string; color: string | null }
+export interface SectorMember { userId: number; role: "atende" | "responsavel"; name: string; imageUrl: string | null }
+export interface Sector extends SectorOption {
+  teamSeesAll: boolean; order: number; members: SectorMember[]; channels: { id: number; name: string }[]; open: number; waiting: number;
+}
+export const useSectors = (enabled = true) => useQuery({ queryKey: [CHAT_KEY, "sectors"], enabled, staleTime: 30000, queryFn: () => chatApi.get<Sector[]>("sectors") });
+/** Um trecho da conversa: cada vez que ela entra numa fila. */
+export interface ChatTicket {
+  id: number; status: "fila" | "atendendo" | "transferido" | "resolvido"; origin: "entrada" | "volta" | "transferencia" | "inicio";
+  startedAt: string; assignedAt: string | null; firstReplyAt: string | null; endedAt: string | null; sector: string | null; user: string | null;
+}
 export type MessageStatus = "queued" | "sending" | "sent" | "delivered" | "read" | "failed" | "received";
 export interface ChatMedia {
   url?: string | null; mimetype?: string | null; fileName?: string | null; size?: number | null; seconds?: number | null; ptt?: boolean;
@@ -107,7 +126,9 @@ export interface ChatMessage {
   origin: string; sentAt: string; sentBy: string | null;
 }
 export interface ConversationDetail extends ConversationItem {
-  channel: ConversationItem["channel"] & { status: ChannelStatus; phone: string | null; sector: string | null; botMode: BotMode; defaultBotId?: number | null };
+  channel: ConversationItem["channel"] & { status: ChannelStatus; phone: string | null; sectorId: number | null; botMode: BotMode; defaultBotId?: number | null };
+  /** atendimento aberto agora (protocolo) */
+  ticket: { id: number; status: ChatTicket["status"]; origin: ChatTicket["origin"]; startedAt: string } | null;
   messages: ChatMessage[];
   hasMore: boolean;
   /** Instagram: até quando dá para responder (24 h depois da última mensagem do cliente) */

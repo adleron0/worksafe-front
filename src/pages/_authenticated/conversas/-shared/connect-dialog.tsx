@@ -167,7 +167,7 @@ export default function ConnectDialog({ channel, open, onOpenChange }: { channel
                 <p className="text-lg font-semibold">Número conectado!</p>
                 <p className="text-sm text-muted-foreground">{[state?.profileName ?? channel.profileName, formatPhone(state?.phone ?? channel.phone)].filter(Boolean).join(" · ") || channel.name}</p>
               </div>
-              <p className="max-w-sm text-xs text-muted-foreground">As mensagens que chegarem neste número aparecem na caixa de entrada, já no setor {meta.data?.sectors.find((s) => s.id === channel.sector)?.name ?? "escolhido"}.</p>
+              <p className="max-w-sm text-xs text-muted-foreground">As mensagens que chegarem neste número aparecem na caixa de entrada, já no setor {meta.data?.sectors.find((s) => s.id === channel.sectorId)?.name ?? "escolhido"}.</p>
               <div className="flex gap-2 pt-2">
                 <Button variant="outline" onClick={() => onOpenChange(false)}>Fechar</Button>
                 <Button asChild><Link to={PAGES.inbox} search={{}}><Icon name="messages-square" className="mr-1.5 h-4 w-4" />Abrir as conversas</Link></Button>

@@ -67,7 +67,7 @@ function LibraryPage() {
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className="truncate text-sm font-medium">{reply.title}</span>
-                      {reply.sector && <span className="shrink-0 rounded-full border px-1.5 text-[10px] text-muted-foreground">{meta.data?.sectors.find((s) => s.id === reply.sector)?.name ?? reply.sector}</span>}
+                      {reply.sectorId && <span className="shrink-0 rounded-full border px-1.5 text-[10px] text-muted-foreground">{meta.data?.sectors.find((s) => s.id === reply.sectorId)?.name ?? "Setor"}</span>}
                     </span>
                     <span className="mt-0.5 line-clamp-2 block whitespace-pre-wrap text-xs text-muted-foreground">{reply.text}</span>
                   </span>
@@ -128,7 +128,7 @@ function ReplyForm({ reply, onDone }: { reply: QuickReply | null; onDone: () => 
   const [shortcut, setShortcut] = useState(reply?.shortcut ?? "");
   const [title, setTitle] = useState(reply?.title ?? "");
   const [text, setText] = useState(reply?.text ?? "");
-  const [sector, setSector] = useState(reply?.sector ?? "");
+  const [sector, setSector] = useState(reply?.sectorId ? String(reply.sectorId) : "");
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -136,7 +136,7 @@ function ReplyForm({ reply, onDone }: { reply: QuickReply | null; onDone: () => 
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { shortcut, title, text, sector: sector || null };
+      const body = { shortcut, title, text, sectorId: Number(sector) || null };
       return reply ? chatApi.put(`quick-replies/${reply.id}`, body) : chatApi.post("quick-replies", body);
     },
     onSuccess: () => { refresh(); toast({ title: reply ? "Resposta salva" : "Resposta criada", variant: "success" }); onDone(); },
@@ -186,7 +186,7 @@ function ReplyForm({ reply, onDone }: { reply: QuickReply | null; onDone: () => 
         <div>
           <Label>Setor</Label>
           <div className="mt-1">
-            <Select name="replySector" clearable options={meta.data?.sectors ?? []} state={sector} placeholder="Todos os setores" onChange={(_, value) => setSector(String(value ?? ""))} />
+            <Select name="replySector" clearable options={(meta.data?.sectors ?? []).map((s) => ({ id: String(s.id), name: s.name }))} state={sector} placeholder="Todos os setores" onChange={(_, value) => setSector(String(value ?? ""))} />
           </div>
           <p className="mt-1 text-xs text-muted-foreground">Com setor, a resposta só aparece nas conversas daquele setor.</p>
         </div>

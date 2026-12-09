@@ -18,7 +18,7 @@ import { formatDocumento } from "@/utils/documento";
 import { cn } from "@/lib/utils";
 import { Tip, errorMessage } from "../../../comercial/-shared/commercial";
 import CommercialSection from "./CommercialSection";
-import { CHAT_KEY, ChannelLogo, ChannelPill, ChatTag, ContactAvatar, ConversationDetail, TagChip, chatApi, contactHandle, contactName, useChatMeta, useChatTags, useLiveInterval } from "../../-shared/chat";
+import { CHAT_KEY, ChannelLogo, ChannelPill, ChatTag, ChatTicket, ContactAvatar, ConversationDetail, TagChip, chatApi, contactHandle, contactName, useChatTags, useLiveInterval } from "../../-shared/chat";
 
 /**
  * Ficha do contato (lado direito da conversa; no celular, painel por cima):
@@ -66,7 +66,6 @@ export default function ContactPanel({ id }: { id: number }) {
   const queryClient = useQueryClient();
   const refetchInterval = useLiveInterval(3000, 45000);
   const conv = useQuery({ queryKey: [CHAT_KEY, "conversation", id], refetchInterval, queryFn: () => chatApi.get<ConversationDetail>(`conversations/${id}`) });
-  const meta = useChatMeta();
   const data = conv.data;
   const canEdit = can("responder_conversas") || can("canais_conversas");
 
@@ -105,16 +104,13 @@ export default function ContactPanel({ id }: { id: number }) {
 
       <TagsSection conv={data} canEdit={canEdit} onSaved={done} />
 
-      <PanelSection title="Atendimento">
+      <PanelSection title={data.ticket ? `Atendimento nº ${data.ticket.id}` : "Atendimento"}>
         <div className="grid gap-3">
           <Field label="Número"><ChannelPill channel={data.channel} /></Field>
-          <Field label="Setor">
-            <Select name="sector" options={meta.data?.sectors ?? []} state={data.sector ?? ""} placeholder="Sem setor" onChange={(_, value) => patch.mutate({ sector: value || null })} />
-          </Field>
-          <Field label="Responsável">
-            <Select name="owner" searchable clearable options={(meta.data?.users ?? []).map((u) => ({ id: String(u.id), name: u.name }))} state={data.assignedUser ? String(data.assignedUser.id) : ""} placeholder="Sem dono"
-              onChange={(_, value) => patch.mutate({ assignedUserId: value ? Number(value) : null })} />
-          </Field>
+          <Field label="Setor"><p className="text-sm">{data.sector?.name ?? "Na entrada (sem setor)"}</p></Field>
+          <Field label="Com"><p className="text-sm">{data.assignedUser?.name ?? "Na fila"}</p></Field>
+          {data.ticket && <Field label="Desde"><p className="text-sm">{new Date(data.ticket.startedAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p></Field>}
+          <TicketHistory id={data.id} />
           <Field label="Situação">
             <Select name="status" options={[{ id: "aberta", name: "Aberta" }, { id: "aguardando", name: "Aguardando o cliente" }, { id: "resolvida", name: "Resolvida" }]}
               state={data.status} onChange={(_, value) => value && value !== data.status && patch.mutate({ status: value })} />
@@ -371,5 +367,29 @@ function TagsSection({ conv, canEdit, onSaved }: { conv: ConversationDetail; can
         )}
       </div>
     </PanelSection>
+  );
+}
+
+const TICKET_STATUS: Record<ChatTicket["status"], string> = { fila: "na fila", atendendo: "atendendo", transferido: "transferido", resolvido: "resolvido" };
+
+/** Por onde a conversa passou (atendimentos), só quando a pessoa abre. */
+function TicketHistory({ id }: { id: number }) {
+  const [open, setOpen] = useState(false);
+  const list = useQuery({ queryKey: [CHAT_KEY, "tickets", id], enabled: open, queryFn: () => chatApi.get<ChatTicket[]>(`conversations/${id}/tickets`) });
+  if (!open) {
+    return <button type="button" onClick={() => setOpen(true)} className="w-fit cursor-pointer text-xs font-medium text-primary hover:underline">Por onde passou</button>;
+  }
+  return (
+    <div className="grid gap-1.5">
+      <p className="text-xs font-medium text-muted-foreground">Por onde passou</p>
+      {list.isLoading && <Skeleton className="h-10" />}
+      {list.data?.map((t) => (
+        <p key={t.id} className="flex items-baseline gap-2 text-xs">
+          <span className="shrink-0 tabular-nums text-muted-foreground">{new Date(t.startedAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
+          <span className="min-w-0 flex-1 truncate">{t.sector ?? "Entrada"}{t.user ? ` · ${t.user}` : ""}</span>
+          <span className="shrink-0 text-muted-foreground">{TICKET_STATUS[t.status]}</span>
+        </p>
+      ))}
+    </div>
   );
 }

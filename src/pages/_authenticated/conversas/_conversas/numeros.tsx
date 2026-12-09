@@ -111,7 +111,7 @@ function ChannelCard({ channel, meta, manage, onConnect }: { channel: Channel; m
   const [confirm, setConfirm] = useState<"desconectar" | "remover" | null>(null);
   const bot = meta?.bots.find((b) => b.id === channel.defaultBotId);
   const mode = meta?.botModes.find((m) => m.id === channel.botMode);
-  const sector = meta?.sectors.find((s) => s.id === channel.sector);
+  const sector = meta?.sectors.find((s) => s.id === channel.sectorId);
   const members = (meta?.users ?? []).filter((u) => channel.memberIds.includes(u.id));
   const stats = channel.stats ?? { sentToday: 0, newToday: 0, open: 0, unread: 0 };
   const connected = channel.status === "conectado";

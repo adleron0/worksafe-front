@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import useVerify from "@/hooks/use-verify";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,17 +26,18 @@ const MAX = { novosPorDia: 30, porMinuto: 20, porHora: 300, porDia: 1500 };
 const MODE_ICON: Record<BotMode, string> = { desligado: "user-round", sugere: "pencil-line", triagem: "route", atende: "bot-message-square" };
 
 
-interface Draft { name: string; color: string; sector: string; defaultBotId: number | null; botMode: BotMode; memberIds: number[]; settings: ChatSettings; historyDays: number }
+interface Draft { name: string; color: string; sectorId: string; defaultBotId: number | null; botMode: BotMode; memberIds: number[]; settings: ChatSettings; historyDays: number }
 
 /** Cadastro e configuração de um número (tela própria, em seções). */
 export default function ChannelForm({ channel, meta, close }: { channel?: Channel; meta: ChatMeta; close: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { can } = useVerify();
   const [draft, setDraft] = useState<Draft>(() => ({
     name: channel?.name ?? "",
     color: channel?.color ?? COLORS[0],
-    sector: channel?.sector ?? "",
+    sectorId: channel?.sectorId ? String(channel.sectorId) : "",
     defaultBotId: channel?.defaultBotId ?? null,
     botMode: channel?.botMode ?? "sugere",
     memberIds: channel?.memberIds ?? (user?.sub ? [Number(user.sub)] : []),
@@ -56,7 +58,8 @@ export default function ChannelForm({ channel, meta, close }: { channel?: Channe
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...draft, name: draft.name.trim(), sector: draft.sector || null };
+      const { sectorId, ...rest } = draft;
+      const body = { ...rest, name: draft.name.trim(), sectorId: Number(sectorId) || null };
       return channel ? chatApi.put<Channel>(`channels/${channel.id}`, body) : chatApi.post<Channel>("channels", body);
     },
     onSuccess: (saved) => {
@@ -70,12 +73,12 @@ export default function ChannelForm({ channel, meta, close }: { channel?: Channe
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (draft.name.trim().length < 2) return setError("Dê um nome para o número (ex.: WhatsApp Serviços).");
-    if (!draft.sector) return setError("Escolha o setor para onde as conversas deste número vão.");
+    if (!draft.sectorId) return setError("Escolha o setor para onde as conversas deste número vão.");
     setError(""); save.mutate();
   };
 
   const bot = meta.bots.find((b) => b.id === draft.defaultBotId);
-  const sectorName = meta.sectors.find((s) => s.id === draft.sector)?.name;
+  const sectorName = meta.sectors.find((s) => String(s.id) === draft.sectorId)?.name;
   const toggleMember = (id: number) => set("memberIds", draft.memberIds.includes(id) ? draft.memberIds.filter((m) => m !== id) : [...draft.memberIds, id]);
   const { horario, limites } = draft.settings;
   const instagram = channel?.type === "instagram";
@@ -90,7 +93,7 @@ export default function ChannelForm({ channel, meta, close }: { channel?: Channe
             <SummaryRow label="Setor">{sectorName ?? "—"}</SummaryRow>
             <SummaryRow label="Bot">{bot ? `${bot.persona ?? bot.name} · ${meta.botModes.find((m) => m.id === draft.botMode)?.name}` : "Sem bot"}</SummaryRow>
             <SummaryRow label="Assinatura">{assinatura.enabled ? (assinatura.formato === "completo" ? "Nome completo" : "Primeiro nome") : "Sem nome"}</SummaryRow>
-            <SummaryRow label="Equipe">{draft.memberIds.length ? `${draft.memberIds.length} ${draft.memberIds.length === 1 ? "pessoa" : "pessoas"}` : "—"}</SummaryRow>
+            <SummaryRow label="Usam o número">{draft.memberIds.length ? `${draft.memberIds.length} ${draft.memberIds.length === 1 ? "pessoa" : "pessoas"}` : "—"}</SummaryRow>
             <SummaryRow label="Horário">{horario.enabled ? `${horario.inicio}–${horario.fim}` : "Sempre"}</SummaryRow>
             {!instagram && <SummaryRow label="Novos por dia">{limites.novosPorDia}</SummaryRow>}
           </div>
@@ -120,13 +123,15 @@ export default function ChannelForm({ channel, meta, close }: { channel?: Channe
           </div>
         </FormSection>
 
-        <FormSection title="Atendimento" description="As conversas que chegam neste número já caem no setor escolhido, e só a equipe marcada vê (além de quem vê todas).">
+        <FormSection title="Entrada" description="As conversas novas deste número caem direto na fila do setor escolhido. Quem vê cada conversa é a equipe do setor (configurada em Setores).">
           <div className="sm:max-w-sm">
             <Label>Setor <span>*</span></Label>
-            <div className="mt-1"><Select name="sector" options={meta.sectors} state={draft.sector} placeholder="Escolha o setor" onChange={(_, value) => set("sector", String(value))} /></div>
+            <div className="mt-1"><Select name="sector" options={meta.sectors.map((s) => ({ id: String(s.id), name: s.name }))} state={draft.sectorId} placeholder="Escolha o setor" onChange={(_, value) => set("sectorId", String(value))} /></div>
+            {can("canais_conversas") && <Link to={PAGES.sectors} className="mt-1.5 inline-block text-xs font-medium text-primary hover:underline">Configurar setores e equipes</Link>}
           </div>
           <div>
-            <Label>Equipe</Label>
+            <Label>Quem usa este número</Label>
+            <p className="mt-0.5 text-xs text-muted-foreground">Podem começar conversas por ele. Para ver as conversas, a pessoa precisa estar na equipe do setor.</p>
             <div className="mt-2 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {meta.users.map((user) => {
                 const on = draft.memberIds.includes(user.id);

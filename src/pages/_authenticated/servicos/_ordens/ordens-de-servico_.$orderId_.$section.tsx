@@ -44,7 +44,7 @@ function OrderSectionPage() {
   if (isLoading || !order) return <div className="grid gap-3"><Skeleton className="h-16 w-full" /><Skeleton className="h-64 w-full" /></div>;
 
   const locked = order.status === "cancelada" || order.status === "encerrada";
-  const visible = SECTIONS.filter((item) => item.id !== "resultado" || order.canSeeCosts);
+  const visible = SECTIONS.filter((item) => item.id !== "resultado" || order.canSeeResult);
   const current = visible.find((item) => item.id === section) ?? null;
 
   return (
@@ -77,7 +77,7 @@ function OrderSectionPage() {
       {section === "materiais" && <OrderMaterials orderId={order.id} orderNumber={order.number} locked={locked} />}
       {section === "equipe" && <TeamSection order={order} />}
       {section === "arquivos" && <RecordFilesPanel entity="service_order" entityId={order.id} title="Arquivos da obra" hint="ART, projetos, autorizações e o que mais for desta ordem de serviço. Quem vê a OS vê os arquivos." />}
-      {section === "resultado" && order.canSeeCosts && <ResultPanel orderId={order.id} />}
+      {section === "resultado" && order.canSeeResult && <ResultPanel orderId={order.id} />}
       {section === "historico" && <HistorySection order={order} />}
     </div>
   );

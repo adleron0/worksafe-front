@@ -28,7 +28,7 @@ export interface Report {
   startTime: string | null; endTime: string | null; breakMinutes: number; weatherEnd: string | null;
   startCondition: string | null; endCondition: string | null; startNote: string | null; endNote: string | null;
   crew: CrewMember[]; absent?: ReportAbsence[]; scheduled?: ScheduledPerson[]; activities: string | null; progress: StepProgress[]; occurrences: Occurrence[]; equipment: string | null; photos: Photo[]; notes: string | null;
-  createdBy: string | null; closedAt: string | null; closedBy: string | null; returned?: ReportReturn | null; order: ReportOrder; roles: string[]; roleOptions?: Array<{ name: string; professionalId: number | null }>; hoursPerDay?: number;
+  createdBy: string | null; createdByUserId?: number | null; closedAt: string | null; closedBy: string | null; returned?: ReportReturn | null; order: ReportOrder; roles: string[]; roleOptions?: Array<{ name: string; professionalId: number | null }>; hoursPerDay?: number;
 }
 /** Devolvido para quem preencheu corrigir: vale até fechar de novo. */
 export interface ReportReturn { note: string | null; at: string; by?: string | null }

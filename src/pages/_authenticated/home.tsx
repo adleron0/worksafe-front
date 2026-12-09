@@ -85,9 +85,9 @@ function Home() {
     operations && (
       <Kpi
         key="backlog"
-        label="Serviço contratado a executar"
-        value={moneyShort(operations.backlog.value)}
-        hint={`${operations.backlog.count} ${operations.backlog.count === 1 ? "obra aberta" : "obras abertas"}`}
+        label={operations.backlog.value === null ? "Obras abertas" : "Serviço contratado a executar"}
+        value={operations.backlog.value === null ? String(operations.backlog.count) : moneyShort(operations.backlog.value)}
+        hint={operations.backlog.value === null ? "a começar ou em andamento" : `${operations.backlog.count} ${operations.backlog.count === 1 ? "obra aberta" : "obras abertas"}`}
         trend={operations.backlog.trend}
         trendColor="#7c3aed"
         link={operations.link}

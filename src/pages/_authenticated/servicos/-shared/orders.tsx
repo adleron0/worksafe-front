@@ -44,7 +44,8 @@ export interface Order {
   entityId?: number | null; status: OrderStatus; statusLabel: string; nextStatuses: OrderStatus[]; title: string; description: string | null; statusNote: string | null; late: boolean;
   customer: { id: number; name: string; corporateName: string; cnpj: string; phone: string | null; email: string | null } | null;
   proposal: { id: number; number: string } | null; contract: { id: number; number: string } | null;
-  customerOrder: { number: string | null; date: string | null; fileUrl: string | null; fileName: string | null } | null;
+  /** fileUrl e fileName só chegam com view_valores_os; hasFile diz que existe o PDF. */
+  customerOrder: { number: string | null; date: string | null; fileUrl: string | null; fileName: string | null; hasFile?: boolean } | null;
   contactName: string | null; contactPhone: string | null; contactEmail: string | null; location: string | null;
   /** Ponto da obra no mapa: o próprio, o do local da empresa ou, sem eles, o do cliente. */
   point?: { latitude: number | null; longitude: number | null; source: "obra" | "local" | "cliente" | null; own: { latitude: number; longitude: number } | null; place: { id: number; name: string } | null; customer: { latitude: number; longitude: number } | null };
@@ -56,7 +57,8 @@ export interface Order {
   /** Riscos e EPIs obrigatórios (saem na folha). */
   safety: string | null; publicEnabled: boolean; canSeeValues: boolean;
   checklist: ChecklistItem[]; notes: string | null; conclusionNotes: string | null; closedAt: string | null;
-  canSeeCosts: boolean; budget: { revenue: number; cost: number; tax: number; commission: number; profit: number; groups: Array<{ type: string; label: string; cost: number }> } | null;
+  /** canSeeCosts: custos das obras (R$); canSeeResult: resultado (R$ ou só %); canClose: concluir/encerrar/reabrir. */
+  canSeeCosts: boolean; canSeeResult?: boolean; canClose?: boolean; budget: { revenue: number; cost: number; tax: number; commission: number; profit: number; groups: Array<{ type: string; label: string; cost: number }> } | null;
   events: OrderEvent[];
 }
 export interface OrderSchedule { unit: "dia" | "semana" | "mes"; steps: Array<{ title: string; start: number; duration: number; details?: string | null }> }
@@ -77,6 +79,10 @@ export const ORDER_PUBLIC_KEY = "serviceOrderPublic";
 export const ORDERS_ABILITY = "ordens_de_servico";
 /** Lançar e fechar RDO tem permissão própria: o encarregado preenche o diário sem poder alterar a OS. */
 export const RDO_PERMISSION = "update_rdo";
+/** Devolver RDO e reabrir o RDO de outra pessoa. */
+export const REVIEW_RDO_PERMISSION = "conferir_rdo";
+/** Concluir, encerrar e reabrir a OS. */
+export const CLOSE_ORDERS_PERMISSION = "concluir_ordens_de_servico";
 
 /** Rotas da OS recebem JSON (o helper padrão envia multipart). */
 export const ordersApi = {
@@ -106,6 +112,11 @@ export const ORDER_MOVES: Record<OrderStatus, OrderStatus[]> = {
 };
 export const isForward = (from: OrderStatus, to: OrderStatus) => to !== "cancelada" && from !== "cancelada" && ORDER.indexOf(to) > ORDER.indexOf(from);
 /** O próximo passo natural de cada etapa (o botão em destaque). */
+/** Etapas de gestão: entrar ou sair delas pede concluir_ordens_de_servico. */
+const CLOSING: OrderStatus[] = ["concluida", "encerrada"];
+/** As passagens que a pessoa pode fazer (sem concluir/encerrar/reabrir, se ela não tem a permissão). */
+export const orderMoves = (status: OrderStatus, canClose: boolean): OrderStatus[] =>
+  canClose ? ORDER_MOVES[status] : CLOSING.includes(status) ? [] : ORDER_MOVES[status].filter((target) => !CLOSING.includes(target));
 export const nextStage = (status: OrderStatus): OrderStatus | null => ORDER_MOVES[status].find((to) => isForward(status, to)) ?? (status === "cancelada" ? "a_mobilizar" : null);
 /** Nome da ação de uma passagem. */
 export function moveLabel(from: OrderStatus, to: OrderStatus): string {

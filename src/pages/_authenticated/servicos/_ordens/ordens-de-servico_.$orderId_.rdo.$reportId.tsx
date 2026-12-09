@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { post } from "@/services/api";
 import { toast } from "@/hooks/use-toast";
 import useVerify from "@/hooks/use-verify";
+import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input as ShadInput } from "@/components/ui/input";
@@ -17,7 +18,7 @@ import Icon from "@/components/general-components/Icon";
 import Select from "@/components/general-components/Select";
 import { cn } from "@/lib/utils";
 import { dateBr, errorMessage } from "../../comercial/-shared/commercial";
-import { ORDERS_ABILITY, RDO_PERMISSION, ORDERS_KEY, ORDER_KEY, ordersApi } from "../-shared/orders";
+import { ORDERS_ABILITY, RDO_PERMISSION, REVIEW_RDO_PERMISSION, ORDERS_KEY, ORDER_KEY, ordersApi } from "../-shared/orders";
 import {
   CONDITION_OPTIONS, CrewMember, DIARY_KEY, ReportAbsence, ScheduledPerson, OCCURRENCE_OPTIONS, Occurrence, Photo, RECENT_REPORTS_KEY, REPORT_KEY, Report, ReportStatusBadge, SHIFT_OPTIONS, StepProgress, TimeField, WEATHER_OPTIONS,
   hoursText, isTime, reportsApi, spanMinutes, workedHours,
@@ -127,6 +128,7 @@ function ReportPage() {
   const { orderId, reportId } = Route.useParams();
   const search = Route.useSearch();
   const { can } = useVerify();
+  const { user } = useAuth();
   const [moment, setMoment] = useState<Moment | null>(null);
   const [otherSteps, setOtherSteps] = useState(false);
   const navigate = useNavigate();
@@ -204,7 +206,9 @@ function ReportPage() {
 
   const editable = report.editable && can(RDO_PERMISSION);
   // devolver para quem preencheu é do coordenador (quem altera a OS)
-  const canReturn = !isNew && can(`update_${ORDERS_ABILITY}`) && !report.returned;
+  // devolver e reabrir o RDO de outra pessoa é conferência (conferir_rdo); o próprio, quem lança reabre
+  const canReturn = !isNew && can(REVIEW_RDO_PERMISSION) && !report.returned;
+  const canReopen = report.status === "fechado" && can(RDO_PERMISSION) && (can(REVIEW_RDO_PERMISSION) || (!!user?.sub && report.createdByUserId === user.sub));
   const dirty = isNew || JSON.stringify(form) !== JSON.stringify(formOf(report));
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => (current ? { ...current, [key]: value } : current));
   /** Recarrega o modelo do RDO novo para outro dia: a equipe e as etapas previstas são as daquele dia, não as de hoje. */
@@ -563,7 +567,7 @@ function ReportPage() {
               </ConfirmDialog>
             )}
             {canReturn && <Button type="button" variant="outline" onClick={() => setNoting("return")}><Icon name="undo-2" className="w-4 h-4 mr-1" /> Devolver para correção</Button>}
-            {report.status === "fechado" && can(RDO_PERMISSION) && <Button type="button" variant="outline" onClick={() => setNoting("reopen")}><Icon name="lock-open" className="w-4 h-4 mr-1" /> Reabrir para corrigir</Button>}
+            {canReopen && <Button type="button" variant="outline" onClick={() => setNoting("reopen")}><Icon name="lock-open" className="w-4 h-4 mr-1" /> Reabrir para corrigir</Button>}
           </div>
         </div>
       )}

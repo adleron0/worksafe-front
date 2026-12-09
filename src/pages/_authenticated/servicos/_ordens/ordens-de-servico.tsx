@@ -14,7 +14,7 @@ import { EntityFilter } from "@/components/general-components/EntitySelect";
 import ViewToggle, { useStoredView } from "@/components/general-components/ViewToggle";
 import { errorMessage } from "../../comercial/-shared/commercial";
 import {
-  MoveDialog, ORDERS_ABILITY, ORDERS_KEY, ORDER_MOVES, ORDER_STAGES, ORDER_STATUS_LABEL, OrderList, OrderRow, OrderStatus,
+  CLOSE_ORDERS_PERMISSION, MoveDialog, ORDERS_ABILITY, ORDERS_KEY, ORDER_MOVES, ORDER_STAGES, ORDER_STATUS_LABEL, OrderList, OrderRow, OrderStatus, orderMoves,
   nextStage, ordersApi,
 } from "../-shared/orders";
 import OrderRowActions from "./-components/OrderRowActions";
@@ -75,6 +75,9 @@ function OrdersPage() {
         title: `De "${ORDER_STATUS_LABEL[order.status]}" não dá para ir direto para "${ORDER_STATUS_LABEL[to]}"`,
         description: next ? `O próximo passo é "${ORDER_STATUS_LABEL[next]}".` : undefined, variant: "destructive",
       });
+    }
+    if (!orderMoves(order.status, can(CLOSE_ORDERS_PERMISSION)).includes(to)) {
+      return toast({ title: "Sem permissão para concluir, encerrar ou reabrir a OS", description: "Peça a quem tem a permissão de concluir ordens de serviço.", variant: "destructive" });
     }
     setMoving({ order, target: to });
   };

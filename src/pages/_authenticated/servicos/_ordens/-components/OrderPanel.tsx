@@ -5,7 +5,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import Icon from "@/components/general-components/Icon";
 import KanbanPanel, { panelEvents } from "@/components/general-components/KanbanPanel";
 import { errorMessage } from "../../../comercial/-shared/commercial";
-import { ORDER_KEY, ORDER_MOVES, ORDER_STATUS_LABEL, Order, OrderRow, OrderStageBadge, OrderStatus, moveLabel, nextStage, ordersApi, periodText } from "../../-shared/orders";
+import useVerify from "@/hooks/use-verify";
+import { CLOSE_ORDERS_PERMISSION, ORDER_KEY, ORDER_MOVES, ORDER_STATUS_LABEL, Order, OrderRow, OrderStageBadge, OrderStatus, moveLabel, nextStage, orderMoves, ordersApi, periodText } from "../../-shared/orders";
 
 /**
  * Painel da OS, aberto ao clicar no cartão do kanban: período, responsável, avanço ou
@@ -25,8 +26,9 @@ export default function OrderPanel({ row, onClose, canUpdate, onMove }: {
     enabled: !!row,
   });
   const loaded = order && row && order.id === row.id ? order : undefined;
+  const { can } = useVerify();
   const next = row ? nextStage(row.status) : null;
-  const canMove = canUpdate && row && next && (!loaded || loaded.nextStatuses.includes(next));
+  const canMove = canUpdate && row && next && orderMoves(row.status, can(CLOSE_ORDERS_PERMISSION)).includes(next) && (!loaded || loaded.nextStatuses.includes(next));
   const canCancel = canUpdate && row && ORDER_MOVES[row.status].includes("cancelada") && (!loaded || loaded.nextStatuses.includes("cancelada"));
   const progress = row?.progress && row.progress.done !== null
     ? { label: "Avanço da obra", value: row.progress.done, hint: row.progress.planned !== null ? `${Math.round(row.progress.done)}% de ${Math.round(row.progress.planned)}% previsto` : undefined }

@@ -103,7 +103,7 @@ export const groups: SidebarGroup[] = [
           { title: "Ordens de Serviço", ability: "ordens_de_servico", icon: "scroll-text", path: "/servicos/ordens-de-servico" },
           { title: "Diário de Obra (RDO)", ability: "ordens_de_servico", icon: "calendar-days", path: "/servicos/diario-de-obra" },
           { title: "Estatísticas do Diário", ability: "ordens_de_servico", icon: "chart-column", path: "/servicos/estatisticas-do-diario" },
-          { title: "Resultado das Obras", ability: "custos_comercial", icon: "chart-column-big", path: "/servicos/resultado-das-obras" },
+          { title: "Resultado das Obras", permissions: ["view_custos_obras", "view_resultado_obras"], icon: "chart-column-big", path: "/servicos/resultado-das-obras" },
         ],
       },
     ],

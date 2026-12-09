@@ -76,7 +76,9 @@ function OrderPage() {
   const canRdo = can(RDO_PERMISSION);
   const locked = order.status === "cancelada" || order.status === "encerrada";
   const editable = canUpdate && !locked;
-  const next = nextStage(order.status);
+  // a API já tira concluir/encerrar/reabrir de quem não tem concluir_ordens_de_servico
+  const proposed = nextStage(order.status);
+  const next = proposed && order.nextStatuses.includes(proposed) ? proposed : null;
   const others = order.nextStatuses.filter((target) => target !== next);
   const today = timeline?.today;
   const todayDay = timeline?.days.find((day) => day.date === today);
@@ -191,7 +193,7 @@ function OrderPage() {
             line={order.team.length ? `${order.team.length} pessoa${order.team.length === 1 ? "" : "s"} escalada${order.team.length === 1 ? "" : "s"}` : "Ninguém escalado"}
             detail="Documentos da equipe e pacote para a integração" />
           <OpCard to="arquivos" orderId={orderId} icon="folder" title="Arquivos da obra" line="ART, projetos, autorizações" />
-          {order.canSeeCosts && <OpCard to="resultado" orderId={orderId} icon="chart-column" title="Resultado" line="Orçado × realizado × projeção" detail="Uso interno" />}
+          {order.canSeeResult && <OpCard to="resultado" orderId={orderId} icon="chart-column" title="Resultado" line="Orçado × realizado × projeção" detail="Uso interno" />}
           <OpCard to="historico" orderId={orderId} icon="history" title="Histórico" line={order.events.length ? `Última: ${dateBr(order.events[order.events.length - 1].at.slice(0, 10))}` : "Sem eventos"} detail="Etapas e acompanhamento comercial" />
 
           <section className="rounded-card border bg-card p-3 text-sm grid gap-0.5">
@@ -200,6 +202,7 @@ function OrderPage() {
               <>
                 <p><b>{order.customerOrder.number || "sem número"}</b>{order.customerOrder.date ? <span className="text-muted-foreground"> · de {dateBr(order.customerOrder.date)}</span> : null}</p>
                 {order.customerOrder.fileUrl && <a href={order.customerOrder.fileUrl} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1 underline text-xs"><Icon name="paperclip" className="w-3 h-3" /> {order.customerOrder.fileName || "Abrir o arquivo"}</a>}
+                {!order.customerOrder.fileUrl && order.customerOrder.hasFile && <p className="text-xs text-muted-foreground">O PDF do pedido tem os preços: abre só para quem vê os valores da OS.</p>}
               </>
             ) : <p className="text-amber-700 dark:text-amber-400">Ainda não chegou. Quem informa é o Comercial.</p>}
             {order.proposal && can("view_comercial") && <p className="mt-1 text-xs">Proposta <Link to="/comercial/propostas/$proposalId" params={{ proposalId: String(order.proposal.id) }} className="underline font-medium">{order.proposal.number}</Link></p>}

@@ -44,7 +44,8 @@ export interface CommercialSection {
 }
 
 export interface OperationsSection {
-  backlog: { value: number; count: number; trend: number[] };
+  /** value só para quem vê valores da OS ou custos das obras */
+  backlog: { value: number | null; count: number; trend: number[] };
   orders: {
     id: number;
     title: string;

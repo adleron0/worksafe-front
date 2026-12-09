@@ -4,6 +4,7 @@ import api from "@/services/api";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import ConfirmDialog from "@/components/general-components/ConfirmDialog";
 import Icon from "@/components/general-components/Icon";
 import { sizeText } from "@/lib/open-file";
@@ -52,6 +53,14 @@ export function RecordFilesPanel({ entity, entityId, title = "Arquivos", hint, c
     onSuccess: () => { refresh(); toast({ title: "Arquivo restaurado", variant: "success" }); },
     onError: (err) => toast({ title: "Não foi possível restaurar", description: errorMessage(err), variant: "destructive" }),
   });
+
+  // arquivo de proposta: a equipe escolhe, um por um, o que aparece na página do cliente
+  const { mutate: setClientVisible, isPending: savingVisibility } = useMutation({
+    mutationFn: ({ file, visible }: { file: FileInfo; visible: boolean }) => api.put(`${BASE}/files/${file.id}`, { clientVisible: visible }),
+    onSuccess: (_, { visible, file }) => { refresh(); toast({ title: visible ? `O cliente passa a ver "${file.name}"` : `"${file.name}" saiu da página do cliente`, variant: "success" }); },
+    onError: (err) => toast({ title: "Não foi possível mudar quem vê o arquivo", description: errorMessage(err), variant: "destructive" }),
+  });
+  const forClient = entity === "proposal";
 
   // apagar de vez é de quem administra os Arquivos: o arquivo e as versões dele saem do sistema e do armazenamento
   const { mutate: purge, isPending: purging } = useMutation({
@@ -137,6 +146,14 @@ export function RecordFilesPanel({ entity, entityId, title = "Arquivos", hint, c
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
+                    {forClient && (canWrite ? (
+                      <Tip text={file.clientVisible ? "O cliente vê e baixa este arquivo pela página da proposta" : "Só a equipe vê este arquivo"}>
+                        <label className="mr-2 flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer whitespace-nowrap">
+                          <Switch checked={!!file.clientVisible} disabled={savingVisibility} aria-label={`O cliente vê ${file.name}`} onCheckedChange={(visible) => setClientVisible({ file, visible })} />
+                          Cliente vê
+                        </label>
+                      </Tip>
+                    ) : file.clientVisible && <span className="mr-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800 dark:bg-green-950 dark:text-green-200">cliente vê</span>)}
                     {file.inline && <Tip text="Ver"><Button type="button" variant="ghost" size="sm" className={action} aria-label={`Ver ${file.name}`} onClick={() => openFile(file, false, BASE)}><Icon name="eye" className="w-4 h-4" /></Button></Tip>}
                     <Tip text="Baixar"><Button type="button" variant="ghost" size="sm" className={action} aria-label={`Baixar ${file.name}`} onClick={() => openFile(file, true, BASE)}><Icon name="download" className="w-4 h-4" /></Button></Tip>
                     {canWrite && <Tip text="Enviar versão nova"><Button type="button" variant="ghost" size="sm" className={action} aria-label={`Enviar versão nova de ${file.name}`} onClick={() => setReplacing(file)}><Icon name="refresh-cw" className="w-4 h-4" /></Button></Tip>}

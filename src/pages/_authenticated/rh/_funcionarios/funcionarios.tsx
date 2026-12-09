@@ -21,7 +21,9 @@ export const Route = createFileRoute("/_authenticated/rh/_funcionarios/funcionar
 });
 
 const LIMIT = 20;
-const STATUS_COLOR: Record<string, string> = { ativo: "#22c55e", ferias: "#3b82f6", afastado: "#f59e0b", suspenso: "#ef4444", indisponivel: "#f59e0b", desligado: "#6b7280" };
+const STATUS_COLOR: Record<string, string> = {
+  ativo: "#22c55e", ferias: "#3b82f6", licenca: "#6366f1", folga: "#06b6d4", atestado: "#f59e0b", falta: "#dc2626", afastado: "#f59e0b", suspenso: "#ef4444", indisponivel: "#f59e0b", desligado: "#6b7280",
+};
 
 /** Funcionários: quem trabalha para a empresa, a função de cada um e a situação de hoje. */
 function EmployeesPage() {

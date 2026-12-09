@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
 import useVerify from "@/hooks/use-verify";
@@ -17,12 +17,13 @@ import Select from "@/components/general-components/Select";
 import { EntitySelect } from "@/components/general-components/EntitySelect";
 import { Tip, dateBr, errorMessage } from "../../comercial/-shared/commercial";
 import {
-  EMPLOYEES_ABILITY, EMPLOYEES_KEY, EMPLOYEE_KEY, EMPLOYEE_OPTIONS_KEY, Employee, EmployeeEvent, EmployeeEventDialog, EmployeeOptions, EmployeeStatusBadge, employeesApi, periodText,
+  EMPLOYEES_ABILITY, EMPLOYEES_KEY, EMPLOYEE_KEY, EMPLOYEE_OPTIONS_KEY, Employee, EmployeeEvent, EmployeeEventDialog, EmployeeOptions, EmployeeStatusBadge, employeesApi, openEventFile, periodText, refreshAbsences, uploadEventFile,
 } from "../-shared/employees";
 import { DOCS_ABILITY, EmployeeDocuments } from "../-shared/documents";
 import { EmployeeAllocation } from "../-shared/allocation";
 import { EmployeePpeTab } from "../../suprimentos/-shared/ppe";
 import { useBotContext } from "@/pages/_authenticated/bots/-shared/bot-chat";
+import { PROFESSIONALS_KEY, ProfessionalDialog, useProfessionalAccess } from "../-shared/professionals";
 
 export const Route = createFileRoute("/_authenticated/rh/_funcionarios/funcionarios_/$employeeId")({
   component: EmployeePage,
@@ -41,7 +42,6 @@ const draftOf = (employee?: Employee): Draft => ({
   emergencyName: employee?.emergencyName ?? "", emergencyPhone: employee?.emergencyPhone ?? "",
   entityId: employee?.entityId ?? null,
 });
-const PERIOD_TYPES = ["ferias", "afastamento", "suspensao"];
 
 /** Ficha do funcionário: dados, funções e o histórico de onde sai a situação. */
 function EmployeePage() {
@@ -52,6 +52,9 @@ function EmployeePage() {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(isNew ? draftOf() : null);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<EmployeeEvent | null>(null);
+  const [newRole, setNewRole] = useState(false);
+  const { canCreate: canCreateRole } = useProfessionalAccess();
   const [error, setError] = useState("");
 
   const { data: employee, isLoading, error: loadError } = useQuery({
@@ -95,13 +98,18 @@ function EmployeePage() {
   });
   const { mutate: removeEvent } = useMutation({
     mutationFn: (eventId: number) => employeesApi.delete<Employee>(`${employeeId}/events/${eventId}`),
-    onSuccess: (result) => { apply(result); toast({ title: "Registro retirado do histórico", variant: "success" }); },
+    onSuccess: (result) => { apply(result); refreshAbsences(queryClient); toast({ title: "Registro retirado do histórico", variant: "success" }); },
     onError: (err) => toast({ title: "Não foi possível retirar o registro", description: errorMessage(err), variant: "destructive" }),
   });
   const { mutate: endEvent } = useMutation({
     mutationFn: ({ eventId, endDate }: { eventId: number; endDate: string }) => employeesApi.patch<Employee>(`${employeeId}/events/${eventId}`, { endDate }),
-    onSuccess: (result) => { apply(result); toast({ title: "Data de volta registrada", variant: "success" }); },
+    onSuccess: (result) => { apply(result); refreshAbsences(queryClient); toast({ title: "Data de volta registrada", variant: "success" }); },
     onError: (err) => toast({ title: "Não foi possível registrar a volta", description: errorMessage(err), variant: "destructive" }),
+  });
+  const { mutate: attachFile } = useMutation({
+    mutationFn: ({ eventId, file }: { eventId: number; file: File }) => uploadEventFile(Number(employeeId), eventId, file),
+    onSuccess: (result) => { apply(result); toast({ title: "Anexo enviado", variant: "success" }); },
+    onError: (err) => toast({ title: "Não foi possível enviar o anexo", description: errorMessage(err), variant: "destructive" }),
   });
   const { mutate: setActive } = useMutation({
     mutationFn: (active: boolean) => employeesApi.patch<Employee>(`${employeeId}/${active ? "active" : "inactive"}`),
@@ -206,7 +214,18 @@ function EmployeePage() {
               <div>
                 <Label>Funções que exerce</Label>
                 <Select name="roles" multiple options={professionals} state={draft.roles} disabled={!editable} onChange={(_, value) => setRoles(Array.isArray(value) ? value.map(String) : value ? [String(value)] : [])} placeholder="Escolha uma ou mais" />
-                {!professionals.length && <p className="text-xs text-muted-foreground mt-1">Nenhuma função cadastrada. Cadastre os profissionais em Comercial → Base de cálculo.</p>}
+                {!professionals.length && <p className="text-xs text-muted-foreground mt-1">Nenhuma função cadastrada ainda.</p>}
+                {editable && canCreateRole && (
+                  <Button type="button" variant="link" size="sm" className="h-auto px-0 mt-1" onClick={() => setNewRole(true)}><Icon name="plus" className="w-3.5 h-3.5 mr-1" /> Nova função</Button>
+                )}
+                {newRole && (
+                  <ProfessionalDialog onClose={() => setNewRole(false)} onSaved={async (saved) => {
+                    // a função nova já entra nas opções e fica marcada para esta pessoa
+                    await queryClient.invalidateQueries({ queryKey: [EMPLOYEE_OPTIONS_KEY] });
+                    queryClient.invalidateQueries({ queryKey: [PROFESSIONALS_KEY] });
+                    if (saved.id) setRoles([...draft.roles, String(saved.id)]);
+                  }} />
+                )}
               </div>
               <div>
                 <Label>Função principal</Label>
@@ -277,6 +296,7 @@ function EmployeePage() {
 
         <aside className="grid gap-4">
           {isNew && <p className="rounded-card border bg-card p-4 text-sm text-muted-foreground">Depois de cadastrar, o histórico (férias, afastamentos, advertências e desligamento) fica nesta coluna.</p>}
+          {employee?.vacation && <VacationCard vacation={employee.vacation} canWrite={employee.canWriteOccurrences && employee.status !== "desligado"} onSchedule={() => setAdding(true)} />}
           {employee && (
             <section className="rounded-card border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
@@ -287,7 +307,8 @@ function EmployeePage() {
               </div>
               <ul className="mt-3 grid gap-3 text-sm">
                 {employee.canSeeOccurrences && employee.events.map((event) => (
-                  <EventLine key={event.id} event={event} canWrite={employee.canWriteOccurrences} onRemove={() => removeEvent(event.id)} onEnd={(endDate) => endEvent({ eventId: event.id, endDate })} />
+                  <EventLine key={event.id} event={event} canWrite={employee.canWriteOccurrences} onRemove={() => removeEvent(event.id)} onEnd={(endDate) => endEvent({ eventId: event.id, endDate })}
+                    onEdit={() => setEditing(event)} onOpenFile={() => openEventFile(employee.id, event)} onAttach={(file) => attachFile({ eventId: event.id, file })} />
                 ))}
                 {!employee.canSeeOccurrences && employee.unavailable.map((period, index) => (
                   <li key={index} className="border-l-2 pl-3">
@@ -311,15 +332,42 @@ function EmployeePage() {
         </TabsContent>
       </Tabs>
 
-      {adding && employee && options && <EmployeeEventDialog employee={employee} types={options.eventTypes} onClose={() => setAdding(false)} />}
+      {adding && employee && options && <EmployeeEventDialog employee={employee} types={options.eventTypes} licenseSubtypes={options.licenseSubtypes} onClose={() => setAdding(false)} onSaved={apply} />}
+      {editing && employee && options && <EmployeeEventDialog employee={employee} types={options.eventTypes} licenseSubtypes={options.licenseSubtypes} event={editing} onClose={() => setEditing(null)} onSaved={apply} />}
     </>
   );
 }
 
-/** Um registro do histórico, com "registrar volta" no afastamento em aberto e a retirada do que foi lançado por engano. */
-function EventLine({ event, canWrite, onRemove, onEnd }: { event: EmployeeEvent; canWrite: boolean; onRemove: () => void; onEnd: (endDate: string) => void }) {
+/** Férias pela admissão: o período aberto, quanto falta tirar e até quando. Estimativa, não folha. */
+function VacationCard({ vacation, canWrite, onSchedule }: { vacation: NonNullable<Employee["vacation"]>; canWrite: boolean; onSchedule: () => void }) {
+  const open = vacation.open;
+  const late = open && open.left > 0 && open.deadline < new Date().toISOString().slice(0, 10);
+  return (
+    <section className="rounded-card border bg-card p-4 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">Férias</h2>
+        {canWrite && open && open.left > 0 && <Button type="button" variant="outline" size="sm" onClick={onSchedule}><Icon name="plane" className="w-3 h-3 mr-1" /> Programar</Button>}
+      </div>
+      {open ? (
+        <>
+          <p className="mt-2"><span className={open.left > 0 ? "text-lg font-bold" : "text-lg font-bold text-green-700 dark:text-green-400"}>{open.left}</span> {open.left === 1 ? "dia" : "dias"} por tirar{open.taken ? ` (${open.taken} já lançados)` : ""}</p>
+          <p className={late ? "mt-1 text-xs font-medium text-red-600 dark:text-red-400" : "mt-1 text-xs text-muted-foreground"}>
+            Período aquisitivo completo em {dateBr(open.acquiredOn)}. {late ? "Prazo vencido em" : "Tirar até"} {dateBr(open.deadline)}.
+          </p>
+        </>
+      ) : <p className="mt-2 text-muted-foreground">Completa o primeiro período de 12 meses em {dateBr(vacation.nextAcquisition)}.</p>}
+      <p className="mt-2 text-xs text-muted-foreground">Estimativa pela admissão e pelas férias lançadas aqui; não desconta faltas.</p>
+    </section>
+  );
+}
+
+/** Um registro do histórico: corrigir o período, anexar (atestado, aviso de férias), registrar a volta e retirar o que foi lançado por engano. */
+function EventLine({ event, canWrite, onRemove, onEnd, onEdit, onOpenFile, onAttach }: {
+  event: EmployeeEvent; canWrite: boolean; onRemove: () => void; onEnd: (endDate: string) => void; onEdit: () => void; onOpenFile: () => void; onAttach: (file: File) => void;
+}) {
   const [ending, setEnding] = useState(false);
-  const period = PERIOD_TYPES.includes(event.type);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const period = event.editable;
   return (
     <li className="border-l-2 pl-3">
       <div className="flex items-start justify-between gap-2">
@@ -327,14 +375,24 @@ function EventLine({ event, canWrite, onRemove, onEnd }: { event: EmployeeEvent;
           <p className="font-medium">{event.typeLabel}</p>
           <p className="text-xs text-muted-foreground">{periodText(event.startDate, event.endDate, period)}{event.createdBy ? ` · lançado por ${event.createdBy}` : ""}</p>
         </div>
-        {canWrite && event.removable && (
-          <ConfirmDialog title="Retirar este registro do histórico?" description={event.type === "desligamento" ? "A pessoa volta a aparecer como ativa." : "Use quando o registro foi lançado por engano."} onConfirm={onRemove}>
-            <span><Tip text="Retirar do histórico"><Button type="button" variant="ghost" size="sm" className="h-7 w-7 p-0 shrink-0" aria-label={`Retirar ${event.typeLabel} do histórico`}><Icon name="trash-2" className="w-3 h-3" /></Button></Tip></span>
-          </ConfirmDialog>
-        )}
+        <div className="flex shrink-0 items-center">
+          {canWrite && period && (
+            <Tip text="Corrigir datas ou motivo"><Button type="button" variant="ghost" size="sm" className="h-7 w-7 p-0" aria-label={`Corrigir ${event.typeLabel}`} onClick={onEdit}><Icon name="pencil" className="w-3 h-3" /></Button></Tip>
+          )}
+          {canWrite && event.removable && (
+            <ConfirmDialog title="Retirar este registro do histórico?" description={event.type === "desligamento" ? "A pessoa volta a aparecer como ativa." : "Use quando o registro foi lançado por engano."} onConfirm={onRemove}>
+              <span><Tip text="Retirar do histórico"><Button type="button" variant="ghost" size="sm" className="h-7 w-7 p-0" aria-label={`Retirar ${event.typeLabel} do histórico`}><Icon name="trash-2" className="w-3 h-3" /></Button></Tip></span>
+            </ConfirmDialog>
+          )}
+        </div>
       </div>
       {event.reason && <p className="mt-1 whitespace-pre-wrap">{event.reason}</p>}
-      {canWrite && period && !event.endDate && !ending && <button type="button" className="mt-1 text-xs underline text-primary" onClick={() => setEnding(true)}>Registrar a volta</button>}
+      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+        {event.file && <button type="button" className="inline-flex items-center gap-1 underline text-primary" onClick={onOpenFile}><Icon name="paperclip" className="w-3 h-3" /> {event.file.name}</button>}
+        {canWrite && period && !event.file && <button type="button" className="inline-flex items-center gap-1 underline text-muted-foreground" onClick={() => fileInput.current?.click()}><Icon name="paperclip" className="w-3 h-3" /> Anexar</button>}
+        {canWrite && period && !event.endDate && !ending && <button type="button" className="underline text-primary" onClick={() => setEnding(true)}>Registrar a volta</button>}
+      </div>
+      <input ref={fileInput} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif" className="hidden" onChange={(change) => { const file = change.target.files?.[0]; if (file) onAttach(file); change.target.value = ""; }} />
       {ending && (
         <div className="mt-2">
           <Label className="text-xs">Último dia fora</Label>

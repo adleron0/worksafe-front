@@ -51,18 +51,20 @@ interface ActivityFormProps {
   activity?: Activity;
   /** Quem já vem marcado numa atividade nova (por exemplo, a pessoa da ficha). */
   employeeIds?: number[];
+  /** Primeiro dia já escolhido (o dia clicado no mapa). */
+  startDate?: string;
   employees: Array<{ id: number; name: string }>;
   canWrite: boolean;
   close: () => void;
 }
 
 /** Lançar ou alterar uma atividade (o que é, quem, onde, quando e em que parte do dia), em tela cheia. */
-export function ActivityForm({ activity, employeeIds = [], employees, canWrite, close }: ActivityFormProps) {
+export function ActivityForm({ activity, employeeIds = [], startDate: initialStart, employees, canWrite, close }: ActivityFormProps) {
   const queryClient = useQueryClient();
   const { data: types } = useActivityTypes();
   const [typeId, setTypeId] = useState(activity ? String(activity.typeId) : "");
   const [people, setPeople] = useState<string[]>(() => (activity ? activity.employees.map((employee) => String(employee.id)) : employeeIds.map(String)));
-  const [startDate, setStartDate] = useState(activity?.startDate ?? todayIso());
+  const [startDate, setStartDate] = useState(activity?.startDate ?? initialStart ?? todayIso());
   const [endDate, setEndDate] = useState(activity?.endDate ?? "");
   const [shift, setShift] = useState<Shift>(activity?.shift ?? "integral");
   const [location, setLocation] = useState(activity?.location ?? "");

@@ -53,7 +53,7 @@ export function WorkMeasurementsSection({ contract, canUpdate, canBill, canUnbil
   const [viewing, setViewing] = useState<WorkMeasurement | null>(null);
   const [releasing, setReleasing] = useState(false);
   const fail = (title: string) => (err: unknown) => toast({ title, description: errorMessage(err), variant: "destructive" });
-  const { mutate: send } = useMutation({
+  const { mutate: send, isPending: sending } = useMutation({
     mutationFn: (m: WorkMeasurement) => commercialApi.post<Contract & { sent: { publicKey: string } }>(`contracts/${contract.id}/works/${m.id}/send`),
     onSuccess: (result) => {
       onDone(result);
@@ -143,7 +143,13 @@ export function WorkMeasurementsSection({ contract, canUpdate, canBill, canUnbil
             <div className="flex flex-wrap gap-1 md:pl-[13rem]">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setViewing(m)}><Icon name="file-text" className="w-4 h-4 mr-1" /> Boletim</Button>
                 {canUpdate && active && ["rascunho", "contestada"].includes(m.status) && <Button type="button" variant="outline" size="sm" onClick={() => setEditing(m)}>Editar</Button>}
-                {canUpdate && active && ["rascunho", "contestada"].includes(m.status) && <Button type="button" size="sm" onClick={() => send(m)}><Icon name="send" className="w-4 h-4 mr-1" /> Enviar ao cliente</Button>}
+                {canUpdate && active && ["rascunho", "contestada"].includes(m.status) && (
+                  <ConfirmDialog title="Enviar este boletim ao cliente?" confirmLabel="Enviar"
+                    description="O boletim é congelado como está e ganha um link para o cliente ver e aprovar. O link é copiado para você mandar por onde quiser. Para mudar algo depois, crie outro boletim."
+                    onConfirm={() => { if (!sending) send(m); }}>
+                    <Button type="button" size="sm" disabled={sending}><Icon name="send" className="w-4 h-4 mr-1" /> Enviar ao cliente</Button>
+                  </ConfirmDialog>
+                )}
                 {m.status === "enviada" && m.publicKey && <Button type="button" variant="outline" size="sm" onClick={() => copy(m.publicKey!)}><Icon name="link" className="w-4 h-4 mr-1" /> Copiar link</Button>}
                 {canUpdate && active && ["rascunho", "enviada", "contestada"].includes(m.status) && <Button type="button" variant="outline" size="sm" onClick={() => setApproving(m)}>Registrar aprovação</Button>}
                 {canBill && m.status === "aprovada" && contract.status !== "cancelado" && <Button type="button" size="sm" onClick={() => setBilling(m)}><Icon name="receipt" className="w-4 h-4 mr-1" /> Faturar</Button>}

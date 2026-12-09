@@ -17,8 +17,8 @@ export interface KanbanCardData {
   status?: { text: string; tone?: KanbanTone };
   /** linha 4: valor e data */
   footer?: ReactNode;
-  /** faixa fina embaixo do cartão: vermelha para problema, verde para concluído */
-  stripe?: "danger" | "success";
+  /** faixa fina embaixo do cartão: vermelha para problema, amarela para espera, verde para concluído */
+  stripe?: "danger" | "warning" | "success";
   /** menu ⋯ (fica por cima do cartão, nunca dentro do botão que abre) */
   menu?: ReactNode;
   /** botões pequenos no rodapé (ex.: "Registrar NF"); também por cima do botão que abre */
@@ -36,6 +36,7 @@ const TONE_TEXT: Record<KanbanTone, string> = {
 const TONE_DOT: Partial<Record<KanbanTone, string>> = { warning: "bg-amber-500", danger: "bg-red-500" };
 const STRIPE: Record<NonNullable<KanbanCardData["stripe"]>, string> = {
   danger: "shadow-[inset_0_-2px_0_var(--color-red-500)]",
+  warning: "shadow-[inset_0_-2px_0_var(--color-amber-500)]",
   success: "shadow-[inset_0_-2px_0_var(--color-emerald-500)]",
 };
 

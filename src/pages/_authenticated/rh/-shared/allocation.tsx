@@ -32,9 +32,13 @@ export interface Allocation {
   activities?: AllocationActivity[];
   /** Turmas em que a pessoa dá aula ou é aluna: saem do cadastro de turmas, pelo CPF. */
   classes?: AllocationClass[];
-  unavailable: Array<{ employeeId: number; start: string; end: string | null; label: string }>;
+  /** Indisponível: férias, atestado, licença... (eventId vazio = registro que a pessoa não pode abrir). */
+  unavailable: Array<{ eventId: number | null; employeeId: number; start: string; end: string | null; label: string; type: string; planned: boolean }>;
+  /** Feriados nacionais (calculados) e os da empresa, um por dia. */
+  holidays?: HolidayDay[];
   worked: Array<{ employeeId: number; date: string; orderId: number; hours: number }>;
 }
+export interface HolidayDay { date: string; name: string; kind: string; id?: number }
 export const ALLOCATION_KEY = "hrAllocation";
 export const ALLOCATION_ABILITY = "alocacao";
 
@@ -71,7 +75,7 @@ export function EmployeeAllocation({ employeeId }: { employeeId: number }) {
 
   return (
     <div className="grid gap-4">
-      <TimelineView from={data.from} to={data.to} today={data.today} dayWidth={22}
+      <TimelineView from={data.from} to={data.to} today={data.today} dayWidth={22} holidays={data.holidays}
         rows={[{
           id: employee.id, title: employee.name, subtitle: employee.primaryRole ?? undefined,
           bars: [
@@ -79,7 +83,7 @@ export function EmployeeAllocation({ employeeId }: { employeeId: number }) {
             ...(data.activities ?? []).map((item) => ({ id: `a${item.activityId}`, start: item.start, end: item.end, label: item.typeName, color: item.color, part: PART[item.shift], hint: [item.typeName, item.location].filter(Boolean).join(" · ") })),
             ...(data.classes ?? []).map((item) => ({ id: `c${item.classId}${item.role}`, start: item.start, end: item.end, label: `${CLASS_LABEL[item.role]}: ${item.className}`, color: CLASS_COLOR[item.role], part: PART[item.shift], hint: `${CLASS_LABEL[item.role]} · ${item.className}`, onClick: item.hidden ? undefined : () => openClass(item.classId) })),
           ],
-          bands: data.unavailable.map((item, index) => ({ id: index, start: item.start, end: item.end, label: item.label })),
+          bands: data.unavailable.map((item, index) => ({ id: index, start: item.start, end: item.end, label: item.planned ? `${item.label} (programada)` : item.label, planned: item.planned })),
           marks: data.worked.map((row) => ({ date: row.date, hint: `Trabalhou ${row.hours} h` })),
         }]} />
       <p className="-mt-2 text-xs text-muted-foreground">Barra: escalado na obra ou em atividade (meia altura: só manhã ou só tarde). Ponto: dia com RDO lançado para a pessoa. Faixa listrada: férias, afastamento ou suspensão.</p>

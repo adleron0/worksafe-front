@@ -56,8 +56,11 @@ export const groups: SidebarGroup[] = [
         subitems: [
           { title: "Caixa de entrada", permissions: ["view_conversas", "todas_conversas", "canais_conversas"], icon: "inbox", path: "/conversas/caixa", badge: "chatUnread" },
           { title: "Respostas e etiquetas", permissions: ["view_conversas", "todas_conversas", "canais_conversas"], icon: "zap", path: "/conversas/respostas" },
+          { title: "Supervisão", permissions: ["todas_conversas", "canais_conversas"], icon: "monitor-check", path: "/conversas/supervisao" },
           { title: "Métricas", permissions: ["todas_conversas", "canais_conversas"], icon: "chart-column", path: "/conversas/metricas" },
           { title: "Números", permissions: ["canais_conversas"], icon: "smartphone", path: "/conversas/numeros" },
+          { title: "Setores", permissions: ["canais_conversas"], icon: "users-round", path: "/conversas/setores" },
+          { title: "Trilhas de entrada", permissions: ["canais_conversas"], icon: "route", path: "/conversas/trilhas" },
         ],
       },
       {
@@ -82,6 +85,7 @@ export const groups: SidebarGroup[] = [
           { divider: "configuração" },
           { title: "Identidade e modelos", ability: "comercial", icon: "file-pen-line", path: "/comercial/modelos" },
           { title: "Base de cálculo", ability: "comercial", icon: "calculator", path: "/comercial/base-calculo" },
+          { title: "Etapas do funil", permissions: ["manage_etapas_comercial"], icon: "kanban", path: "/comercial/etapas" },
         ],
       },
     ],
@@ -188,12 +192,15 @@ export const groups: SidebarGroup[] = [
         icon: "id-card",
         path: "/rh",
         isProduct: "servicos",
-        ability: "funcionarios",
+        // aparece para quem enxerga qualquer parte de Pessoas (não só a lista de funcionários)
+        permissions: ["view_funcionarios", "view_alocacao", "view_documentos_funcionarios", "view_locais", "list_profissionais"],
         subitems: [
           { title: "Funcionários", ability: "funcionarios", icon: "users-round", path: "/rh/funcionarios" },
           { title: "Escala", ability: "alocacao", icon: "chart-gantt", path: "/rh/mapa-de-alocacao" },
+          { title: "Ausências", permissions: ["view_funcionarios", "view_alocacao"], icon: "plane", path: "/rh/ausencias" },
           { title: "Vencimentos", ability: "documentos_funcionarios", icon: "calendar-clock", path: "/rh/vencimentos" },
           { divider: "cadastros" },
+          { title: "Profissionais", permissions: ["list_profissionais", "list_comercial"], icon: "briefcase", path: "/rh/profissionais" },
           { title: "Locais", ability: "locais", icon: "map-pinned", path: "/rh/locais" },
           { title: "Tipos de Documento", ability: "documentos_funcionarios", icon: "folder-cog", path: "/rh/tipos-de-documento" },
         ],

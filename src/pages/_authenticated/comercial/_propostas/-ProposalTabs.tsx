@@ -140,7 +140,7 @@ export function ProposalInfoStep({ draft, setDraft, options, readOnly, canSeeCos
       <div className="border-t pt-3">
         <button type="button" className="flex items-center gap-2 text-sm font-medium" aria-expanded={more} onClick={() => setMore(!more)}>
           <Icon name={more ? "chevron-down" : "chevron-right"} className="w-4 h-4" /> Mais opções
-          <span className="font-normal text-muted-foreground">solicitante, vendedor, {canSeeCosts ? "comissão, base de cálculo, imposto, " : ""}observações</span>
+          <span className="font-normal text-muted-foreground">solicitante, vendedor{canSeeCosts ? ", comissão, base de cálculo, imposto" : ""}</span>
         </button>
       </div>
 
@@ -217,11 +217,16 @@ export function ProposalInfoStep({ draft, setDraft, options, readOnly, canSeeCos
             </Card>
           )}
 
-          <Card title="Observações internas" description="Não aparecem para o cliente.">
-            <Textarea value={draft.internalNotes ?? ""} rows={3} disabled={readOnly} aria-label="Observações internas" onChange={(event) => set("internalNotes", event.target.value || null)} />
-          </Card>
         </div>
       )}
+
+      {/* largura toda e sempre à vista: a equipe anota bastante coisa aqui */}
+      <Card title="Observações internas" description="Só para a equipe: não aparecem para o cliente nem no documento.">
+        <Textarea value={draft.internalNotes ?? ""} rows={6} disabled={readOnly} aria-label="Observações internas"
+          className="min-h-36 max-h-[60vh] field-sizing-content"
+          placeholder="Combinados com o cliente, histórico da negociação, pontos de atenção da obra..."
+          onChange={(event) => set("internalNotes", event.target.value || null)} />
+      </Card>
     </div>
   );
 }

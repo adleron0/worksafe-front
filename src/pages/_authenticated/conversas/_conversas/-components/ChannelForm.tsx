@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import useVerify from "@/hooks/use-verify";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,8 +17,9 @@ import { cn } from "@/lib/utils";
 import { BotAvatar } from "../../../bots/-shared/avatar";
 import HiddenContacts from "./HiddenContacts";
 import CloudSection from "./CloudSection";
+import { ChoiceCards, HoursFields } from "./HoursFields";
 import { NumField, errorMessage } from "../../../comercial/-shared/commercial";
-import { BotMode, CHAT_KEY, Channel, ChatMeta, ChatSettings, ContactAvatar, DAYS, PAGES, chatApi } from "../../-shared/chat";
+import { BotMode, CHAT_KEY, Channel, ChatMeta, ChatSettings, ContactAvatar, PAGES, chatApi } from "../../-shared/chat";
 
 /** Cores da identidade (verde, azul-aço, amarelo, vermelho, grafite): só a bolinha do número na caixa. */
 const COLORS = ["#149E5E", "#3E6F98", "#F0C419", "#E52127", "#78716C"];
@@ -25,17 +27,20 @@ const MAX = { novosPorDia: 30, porMinuto: 20, porHora: 300, porDia: 1500 };
 const MODE_ICON: Record<BotMode, string> = { desligado: "user-round", sugere: "pencil-line", triagem: "route", atende: "bot-message-square" };
 
 
-interface Draft { name: string; color: string; sector: string; defaultBotId: number | null; botMode: BotMode; memberIds: number[]; settings: ChatSettings; historyDays: number }
+interface Draft { name: string; color: string; sectorId: string; entry: "direto" | "trilha"; flowId: string; defaultBotId: number | null; botMode: BotMode; memberIds: number[]; settings: ChatSettings; historyDays: number }
 
 /** Cadastro e configuração de um número (tela própria, em seções). */
 export default function ChannelForm({ channel, meta, close }: { channel?: Channel; meta: ChatMeta; close: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { can } = useVerify();
   const [draft, setDraft] = useState<Draft>(() => ({
     name: channel?.name ?? "",
     color: channel?.color ?? COLORS[0],
-    sector: channel?.sector ?? "",
+    sectorId: channel?.sectorId ? String(channel.sectorId) : "",
+    entry: channel?.entry ?? "direto",
+    flowId: channel?.flowId ? String(channel.flowId) : "",
     defaultBotId: channel?.defaultBotId ?? null,
     botMode: channel?.botMode ?? "sugere",
     memberIds: channel?.memberIds ?? (user?.sub ? [Number(user.sub)] : []),
@@ -56,7 +61,8 @@ export default function ChannelForm({ channel, meta, close }: { channel?: Channe
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...draft, name: draft.name.trim(), sector: draft.sector || null };
+      const { sectorId, flowId, ...rest } = draft;
+      const body = { ...rest, name: draft.name.trim(), sectorId: Number(sectorId) || null, flowId: draft.entry === "trilha" ? Number(flowId) || null : null };
       return channel ? chatApi.put<Channel>(`channels/${channel.id}`, body) : chatApi.post<Channel>("channels", body);
     },
     onSuccess: (saved) => {
@@ -70,15 +76,17 @@ export default function ChannelForm({ channel, meta, close }: { channel?: Channe
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (draft.name.trim().length < 2) return setError("Dê um nome para o número (ex.: WhatsApp Serviços).");
-    if (!draft.sector) return setError("Escolha o setor para onde as conversas deste número vão.");
+    if (!draft.sectorId) return setError("Escolha o setor para onde as conversas deste número vão.");
+    if (draft.entry === "trilha" && !draft.flowId) return setError("Escolha a trilha de entrada (ou deixe as conversas irem direto para o setor).");
     setError(""); save.mutate();
   };
 
   const bot = meta.bots.find((b) => b.id === draft.defaultBotId);
-  const sectorName = meta.sectors.find((s) => s.id === draft.sector)?.name;
+  const sectorName = meta.sectors.find((s) => String(s.id) === draft.sectorId)?.name;
   const toggleMember = (id: number) => set("memberIds", draft.memberIds.includes(id) ? draft.memberIds.filter((m) => m !== id) : [...draft.memberIds, id]);
   const { horario, limites } = draft.settings;
   const instagram = channel?.type === "instagram";
+  const flows = (meta.flows ?? []).filter((f) => f.published);
 
   return (
     <form onSubmit={submit}>
@@ -87,10 +95,11 @@ export default function ChannelForm({ channel, meta, close }: { channel?: Channe
           <div className="flex flex-col gap-2.5 p-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Resumo</p>
             <SummaryRow label="Número"><span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: draft.color }} />{draft.name.trim() || "—"}</span></SummaryRow>
+            <SummaryRow label="Entrada">{draft.entry === "trilha" ? flows.find((f) => String(f.id) === draft.flowId)?.name ?? "Trilha" : "Direto no setor"}</SummaryRow>
             <SummaryRow label="Setor">{sectorName ?? "—"}</SummaryRow>
             <SummaryRow label="Bot">{bot ? `${bot.persona ?? bot.name} · ${meta.botModes.find((m) => m.id === draft.botMode)?.name}` : "Sem bot"}</SummaryRow>
             <SummaryRow label="Assinatura">{assinatura.enabled ? (assinatura.formato === "completo" ? "Nome completo" : "Primeiro nome") : "Sem nome"}</SummaryRow>
-            <SummaryRow label="Equipe">{draft.memberIds.length ? `${draft.memberIds.length} ${draft.memberIds.length === 1 ? "pessoa" : "pessoas"}` : "—"}</SummaryRow>
+            <SummaryRow label="Usam o número">{draft.memberIds.length ? `${draft.memberIds.length} ${draft.memberIds.length === 1 ? "pessoa" : "pessoas"}` : "—"}</SummaryRow>
             <SummaryRow label="Horário">{horario.enabled ? `${horario.inicio}–${horario.fim}` : "Sempre"}</SummaryRow>
             {!instagram && <SummaryRow label="Novos por dia">{limites.novosPorDia}</SummaryRow>}
           </div>
@@ -120,13 +129,27 @@ export default function ChannelForm({ channel, meta, close }: { channel?: Channe
           </div>
         </FormSection>
 
-        <FormSection title="Atendimento" description="As conversas que chegam neste número já caem no setor escolhido, e só a equipe marcada vê (além de quem vê todas).">
+        <FormSection title="Entrada" description="Como as conversas novas chegam: direto na fila de um setor ou passando antes por um menu (trilha) que pergunta o assunto e manda para o setor certo.">
+          <ChoiceCards value={draft.entry} onChange={(entry) => set("entry", entry)} options={[
+            { id: "direto", name: "Direto no setor", icon: "inbox", description: "A conversa cai na fila do setor escolhido abaixo." },
+            { id: "trilha", name: "Trilha de entrada", icon: "route", description: "O cliente escolhe o assunto num menu e vai para o setor certo." },
+          ]} />
+          {draft.entry === "trilha" && (
+            <div className="sm:max-w-sm">
+              <Label>Trilha <span>*</span></Label>
+              <div className="mt-1"><Select name="flow" options={flows.map((f) => ({ id: String(f.id), name: f.name }))} state={draft.flowId} placeholder={flows.length ? "Escolha a trilha" : "Nenhuma trilha publicada"} onChange={(_, value) => set("flowId", String(value ?? ""))} /></div>
+              {can("canais_conversas") && <Link to={PAGES.flows} className="mt-1.5 inline-block text-xs font-medium text-primary hover:underline">{flows.length ? "Ver e editar as trilhas" : "Criar uma trilha"}</Link>}
+            </div>
+          )}
           <div className="sm:max-w-sm">
-            <Label>Setor <span>*</span></Label>
-            <div className="mt-1"><Select name="sector" options={meta.sectors} state={draft.sector} placeholder="Escolha o setor" onChange={(_, value) => set("sector", String(value))} /></div>
+            <Label>{draft.entry === "trilha" ? "Setor do número" : "Setor"} <span>*</span></Label>
+            {draft.entry === "trilha" && <p className="mt-0.5 text-xs text-muted-foreground">Recebe o que a trilha não resolver, se ela não tiver um setor próprio para isso.</p>}
+            <div className="mt-1"><Select name="sector" options={meta.sectors.map((s) => ({ id: String(s.id), name: s.name }))} state={draft.sectorId} placeholder="Escolha o setor" onChange={(_, value) => set("sectorId", String(value))} /></div>
+            {can("canais_conversas") && <Link to={PAGES.sectors} className="mt-1.5 inline-block text-xs font-medium text-primary hover:underline">Configurar setores e equipes</Link>}
           </div>
           <div>
-            <Label>Equipe</Label>
+            <Label>Quem usa este número</Label>
+            <p className="mt-0.5 text-xs text-muted-foreground">Podem começar conversas por ele. Para ver as conversas, a pessoa precisa estar na equipe do setor.</p>
             <div className="mt-2 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {meta.users.map((user) => {
                 const on = draft.memberIds.includes(user.id);
@@ -232,19 +255,7 @@ export default function ChannelForm({ channel, meta, close }: { channel?: Channe
           </label>
           {horario.enabled && (
             <>
-              <div className="flex flex-wrap gap-1.5">
-                {DAYS.map((label, day) => {
-                  const on = horario.dias.includes(day);
-                  return (
-                    <button key={label} type="button" onClick={() => setHours({ dias: on ? horario.dias.filter((d) => d !== day) : [...horario.dias, day].sort() })}
-                      className={cn("h-9 w-12 cursor-pointer rounded-lg border text-xs font-medium transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>{label}</button>
-                  );
-                })}
-              </div>
-              <div className="grid gap-4 sm:max-w-sm sm:grid-cols-2">
-                <TimeField label="Começa às" value={horario.inicio} onChange={(inicio) => setHours({ inicio })} />
-                <TimeField label="Termina às" value={horario.fim} onChange={(fim) => setHours({ fim })} />
-              </div>
+              <HoursFields value={horario} onChange={setHours} />
               {!instagram && <div>
                 <Label htmlFor="outOfHours">Mensagem fora do horário</Label>
                 <Textarea id="outOfHours" value={horario.mensagemFora} maxLength={1000} onChange={(event) => setHours({ mensagemFora: event.target.value })} className="mt-1 min-h-20"
@@ -290,16 +301,6 @@ function LimitField({ label, hint, value, max, onChange }: { label: string; hint
         <span className="text-xs text-muted-foreground">teto {max.toLocaleString("pt-BR")}</span>
       </div>
       {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
-
-const TIMES = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`).map((t) => ({ id: t, name: t }));
-function TimeField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <div>
-      <Label className="text-xs">{label}</Label>
-      <div className="mt-1"><Select name={label} options={TIMES} state={value} searchable onChange={(_, next) => onChange(String(next))} /></div>
     </div>
   );
 }

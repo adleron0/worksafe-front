@@ -12,7 +12,8 @@ import TimelineView, { TimelineRow } from "@/components/general-components/Timel
 import { dateBr, errorMessage, todayIso } from "../../comercial/-shared/commercial";
 import { ALLOCATION_ABILITY, ALLOCATION_KEY, Allocation, CLASS_COLOR, CLASS_LABEL, PART, PART_LABEL, addDays, overlaps, spanColor, spanText } from "../-shared/allocation";
 import { ActivityTypesDialog, SHIFT_OPTIONS, Shift, shiftsClash } from "../-shared/activities";
-import { EmployeeStatusBadge, employeesApi } from "../-shared/employees";
+import { EMPLOYEE_KEY, Employee, EmployeeEventDialog, EmployeeOptions, EmployeeStatusBadge, employeesApi } from "../-shared/employees";
+import { AbsenceDialog, HolidaysDialog, useEmployeeOptions } from "../-shared/absences";
 import { AllocationMapView } from "../-shared/allocation-map";
 import { SCHEDULE_PERMISSION, UnstaffedOrders } from "../-shared/schedule";
 
@@ -34,6 +35,11 @@ function AllocationPage() {
   const [freeTo, setFreeTo] = useState("");
   const [freeShift, setFreeShift] = useState<Shift>("integral");
   const [managingTypes, setManagingTypes] = useState(false);
+  const [holidaysOpen, setHolidaysOpen] = useState(false);
+  const [absence, setAbsence] = useState<{ employeeIds?: number[]; startDate?: string } | null>(null);
+  const [editing, setEditing] = useState<{ employeeId: number; eventId: number } | null>(null);
+  // clique num dia vazio de uma pessoa: o menu do que fazer naquele dia
+  const [dayMenu, setDayMenu] = useState<{ employeeId: number; date: string; x: number; y: number } | null>(null);
   // linha do tempo (quando) ou mapa (onde); a escolha fica guardada neste navegador
   const [mode, setMode] = useState<"tempo" | "mapa">(() => { try { return localStorage.getItem("worksafe.rh.alocacao.modo") === "mapa" ? "mapa" : "tempo"; } catch { return "tempo"; } });
   const changeMode = (next: "tempo" | "mapa") => { setMode(next); try { localStorage.setItem("worksafe.rh.alocacao.modo", next); } catch { /* sem armazenamento: vale só nesta visita */ } };
@@ -41,11 +47,15 @@ function AllocationPage() {
   const to = addDays(from, Number(size) - 1);
   const params = { from, to };
   const { data, isLoading, error } = useQuery({ queryKey: [ALLOCATION_KEY, params], queryFn: () => employeesApi.get<Allocation>("allocation", params), placeholderData: (previous) => previous });
+  const { data: options } = useEmployeeOptions(can("list_funcionarios"));
 
   if (!can(`view_${ALLOCATION_ABILITY}`)) return null;
   const canWrite = can(`update_${ALLOCATION_ABILITY}`);
   const canSchedule = can(SCHEDULE_PERMISSION);
   const schedule = (search: { os?: number; de?: string; funcionario?: number } = {}) => navigate({ to: "/rh/mapa-de-alocacao/escalar", search });
+  // ausências: lançar pede a permissão de ocorrências (e as opções, que vêm da lista de funcionários)
+  const canAbsence = can("update_ocorrencias_funcionarios") && !!options;
+  const canEditAbsence = canAbsence && can("view_funcionarios");
   const openOrder = (orderId: number) => navigate({ to: "/servicos/ordens-de-servico/$orderId", params: { orderId: String(orderId) } });
   const openEmployee = (id: number) => navigate({ to: "/rh/funcionarios/$employeeId", params: { employeeId: String(id) } });
   const openActivity = (id: number) => navigate({ to: "/rh/mapa-de-alocacao/atividades/$activityId", params: { activityId: String(id) } });
@@ -83,7 +93,11 @@ function AllocationPage() {
         hint: `${item.typeName} · ${spanText(item.start, item.end)} · ${PART_LABEL[item.shift]}`, onClick: () => openActivity(item.activityId),
       })),
     ],
-    bands: (data?.unavailable ?? []).filter((item) => item.employeeId === employee.id).map((item, index) => ({ id: index, start: item.start, end: item.end, label: item.label })),
+    bands: (data?.unavailable ?? []).filter((item) => item.employeeId === employee.id).map((item, index) => ({
+      id: item.eventId ?? `u${index}`, start: item.start, end: item.end, label: item.planned ? `${item.label} (programada)` : item.label, planned: item.planned,
+      hint: `${item.label} · ${spanText(item.start, item.end)}${canEditAbsence && item.eventId ? " · clique para corrigir" : ""}`,
+      onClick: canEditAbsence && item.eventId ? () => setEditing({ employeeId: employee.id, eventId: item.eventId as number }) : undefined,
+    })),
     marks: (data?.worked ?? []).filter((row) => row.employeeId === employee.id).map((row) => ({ date: row.date, hint: `Trabalhou ${row.hours} h` })),
   }));
   // hoje: quem está em obra e quem está livre (a visão do celular)
@@ -124,15 +138,15 @@ function AllocationPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
         <h1 className="text-xl font-bold">Escala</h1>
-        <p className="text-sm text-muted-foreground">Quem está em qual obra e em que dia, quem está livre e quem está de férias ou afastado. É aqui que se escala; o RDO de cada dia confirma quem foi.</p>
+        <p className="text-sm text-muted-foreground">Quem está em qual obra e em que dia, quem está livre e quem está de férias, de atestado ou de folga. É aqui que se escala; o RDO de cada dia confirma quem foi. Clique num dia vazio de uma pessoa para escalar, criar uma atividade ou registrar uma ausência.</p>
       </div>
-        {(canWrite || canSchedule) && (
-          <div className="flex flex-wrap gap-2">
-            {canWrite && <Button type="button" variant="outline" onClick={() => setManagingTypes(true)}><Icon name="tags" className="w-4 h-4 mr-1" /> Tipos de atividade</Button>}
-            {canWrite && <Button type="button" variant="outline" onClick={() => navigate({ to: "/rh/mapa-de-alocacao/atividades/nova" })}><Icon name="plus" className="w-4 h-4 mr-1" /> Nova atividade</Button>}
-            {canSchedule && <Button type="button" onClick={() => schedule()}><Icon name="user-plus" className="w-4 h-4 mr-1" /> Escalar</Button>}
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => setHolidaysOpen(true)}><Icon name="calendar-x" className="w-4 h-4 mr-1" /> Feriados e recesso</Button>
+          {canWrite && <Button type="button" variant="outline" onClick={() => setManagingTypes(true)}><Icon name="tags" className="w-4 h-4 mr-1" /> Tipos de atividade</Button>}
+          {canAbsence && <Button type="button" variant="outline" onClick={() => setAbsence({})}><Icon name="plane" className="w-4 h-4 mr-1" /> Registrar ausência</Button>}
+          {canWrite && <Button type="button" variant="outline" onClick={() => navigate({ to: "/rh/mapa-de-alocacao/atividades/nova" })}><Icon name="plus" className="w-4 h-4 mr-1" /> Nova atividade</Button>}
+          {canSchedule && <Button type="button" onClick={() => schedule()}><Icon name="user-plus" className="w-4 h-4 mr-1" /> Escalar</Button>}
+        </div>
       </div>
 
       <div className="mt-4 flex gap-1 p-1 bg-muted rounded-lg w-fit">
@@ -176,7 +190,7 @@ function AllocationPage() {
           <TodayCount icon="hard-hat" label="Em obra hoje" value={counts.obra} tone="text-blue-600 dark:text-blue-400" />
           <TodayCount icon="graduation-cap" label="Em turma ou atividade" value={counts.atividade} tone="text-violet-600 dark:text-violet-400" />
           <TodayCount icon="circle-check" label="Livres hoje" value={counts.livre} tone="text-primary" />
-          <TodayCount icon="plane" label="Férias ou afastados" value={counts.ausente} tone="text-amber-600 dark:text-amber-400" />
+          <TodayCount icon="plane" label="Ausentes hoje" value={counts.ausente} tone="text-amber-600 dark:text-amber-400" />
         </div>
       )}
       {error && <p className="p-4 text-destructive font-medium">Erro: {errorMessage(error)}</p>}
@@ -195,12 +209,14 @@ function AllocationPage() {
           {/* telas largas: o mapa */}
           <div className="hidden md:block">
             <TimelineView from={data.from} to={data.to} today={data.today} rows={rows} focus={searching ? { start: freeFrom, end: searchTo } : null}
-              minBodyHeight={280} overlay={overlay} />
+              minBodyHeight={280} overlay={overlay} holidays={data.holidays}
+              onDayClick={canWrite || canAbsence || canSchedule ? (rowId, date, at) => setDayMenu({ employeeId: Number(rowId), date, x: at.x, y: at.y }) : undefined} />
             <Legend />
           </div>
           {/* celular: quem está onde hoje */}
           <div className="md:hidden rounded-lg border">
             <h2 className="border-b px-4 py-3 font-semibold">Hoje, {dateBr(data.today)}</h2>
+            {(data.holidays ?? []).filter((day) => day.date === data.today).map((day) => <p key={day.name} className="border-b bg-rose-50 px-4 py-2 text-xs text-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{day.name}</p>)}
             {!employees.length && overlay && <div className="p-5 text-center">{overlay}</div>}
             {employees.map((employee) => {
               const now = todayOf(employee.id);
@@ -230,6 +246,48 @@ function AllocationPage() {
       )}
       </>)}
       {managingTypes && <ActivityTypesDialog onClose={() => setManagingTypes(false)} />}
+      {holidaysOpen && <HolidaysDialog canWrite={canWrite} onClose={() => setHolidaysOpen(false)} />}
+      {absence && options && (
+        <AbsenceDialog options={options} initial={absence} onClose={() => setAbsence(null)}
+          employees={(data?.employees ?? []).filter((employee) => employee.status !== "desligado").map(({ id, name }) => ({ id, name }))} />
+      )}
+      {editing && options && <EditAbsence {...editing} options={options} onClose={() => setEditing(null)} />}
+      {dayMenu && (
+        <DayMenu {...dayMenu} name={data?.employees.find((employee) => employee.id === dayMenu.employeeId)?.name ?? ""} onClose={() => setDayMenu(null)}
+          onAbsence={canAbsence ? () => { setAbsence({ employeeIds: [dayMenu.employeeId], startDate: dayMenu.date }); setDayMenu(null); } : undefined}
+          onActivity={canWrite ? () => navigate({ to: "/rh/mapa-de-alocacao/atividades/nova", search: { pessoa: dayMenu.employeeId, data: dayMenu.date } }) : undefined}
+          onOrder={canSchedule ? () => schedule({ funcionario: dayMenu.employeeId, de: dayMenu.date }) : undefined} onEmployee={() => openEmployee(dayMenu.employeeId)} />
+      )}
+    </>
+  );
+}
+
+/** Corrigir uma ausência a partir do mapa: lê a ficha da pessoa e abre o registro. */
+function EditAbsence({ employeeId, eventId, options, onClose }: { employeeId: number; eventId: number; options: EmployeeOptions; onClose: () => void }) {
+  const { data: employee, error } = useQuery({ queryKey: [EMPLOYEE_KEY, String(employeeId)], queryFn: () => employeesApi.get<Employee>(String(employeeId)) });
+  const event = employee?.events.find((item) => item.id === eventId);
+  if (error) return null;
+  if (!employee || !event) return null;
+  return <EmployeeEventDialog employee={employee} types={options.eventTypes} licenseSubtypes={options.licenseSubtypes} event={event} onClose={onClose} />;
+}
+
+/** O que fazer num dia vazio de uma pessoa: aparece onde o clique foi. */
+function DayMenu({ x, y, date, name, onClose, onAbsence, onActivity, onOrder, onEmployee }: {
+  x: number; y: number; date: string; name: string; onClose: () => void; onAbsence?: () => void; onActivity?: () => void; onOrder?: () => void; onEmployee: () => void;
+}) {
+  const left = Math.min(x, window.innerWidth - 240);
+  const top = Math.min(y, window.innerHeight - 220);
+  const item = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted";
+  return (
+    <>
+      <button type="button" aria-label="Fechar o menu" className="fixed inset-0 z-40 cursor-default" onClick={onClose} />
+      <div role="menu" className="fixed z-50 w-56 rounded-lg border bg-popover p-1 shadow-lg" style={{ left, top }} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
+        <p className="truncate px-2 py-1 text-xs text-muted-foreground">{name} · {dateBr(date)}</p>
+        {onAbsence && <button type="button" role="menuitem" autoFocus className={item} onClick={onAbsence}><Icon name="plane" className="h-4 w-4" /> Registrar ausência</button>}
+        {onActivity && <button type="button" role="menuitem" className={item} onClick={onActivity}><Icon name="plus" className="h-4 w-4" /> Nova atividade</button>}
+        {onOrder && <button type="button" role="menuitem" className={item} onClick={onOrder}><Icon name="hard-hat" className="h-4 w-4" /> Escalar numa OS</button>}
+        <button type="button" role="menuitem" className={item} onClick={onEmployee}><Icon name="user" className="h-4 w-4" /> Abrir a ficha</button>
+      </div>
     </>
   );
 }
@@ -274,7 +332,9 @@ function Legend() {
       <span className={item}><span className={bar} style={{ backgroundColor: "#0f766e" }} /> Atividade (cor do tipo)</span>
       <span className={item}><span className="inline-flex h-3 w-6 flex-col justify-between"><span className="h-[5px] rounded-sm bg-muted-foreground" /><span className="h-[5px] rounded-sm border border-dashed border-muted-foreground" /></span> Manhã (em cima) / tarde (embaixo)</span>
       <span className={item}><span className={bar} style={{ backgroundColor: "#475569", backgroundImage: "repeating-linear-gradient(90deg, rgba(0,0,0,.35) 0 3px, transparent 3px 6px)" }} /> Noite</span>
-      <span className={item}><span className={`${bar} border border-dashed border-muted-foreground/50`} style={{ backgroundImage: STRIPES }} /> Férias, afastamento ou suspensão</span>
+      <span className={item}><span className={`${bar} border border-dashed border-muted-foreground/50`} style={{ backgroundImage: STRIPES }} /> Ausente (férias, atestado, licença, folga...)</span>
+      <span className={item}><span className={`${bar} border border-dotted border-muted-foreground/50 opacity-70`} style={{ backgroundImage: STRIPES }} /> Ausência programada</span>
+      <span className={item}><span className="inline-flex h-4 w-5 items-center justify-center rounded-sm bg-rose-100 text-[9px] font-semibold text-rose-700 dark:bg-rose-950 dark:text-rose-300">F</span> Feriado ou recesso</span>
       <span className={item}><span className="inline-block h-1.5 w-1.5 rounded-full bg-foreground" /> RDO lançado no dia</span>
       <span className={item}><span className="inline-block h-3 w-0.5 bg-primary" /> Hoje</span>
       <span className={item}><span className="inline-flex flex-col gap-px"><span className="h-1.5 w-6 rounded-sm bg-red-500" /><span className="h-1.5 w-6 rounded-sm bg-red-500" /></span> Duas barras no mesmo dia: conflito de escala</span>

@@ -87,10 +87,12 @@ import { Route as AuthenticatedServicosOrdensResultadoDasObrasRouteImport } from
 import { Route as AuthenticatedServicosOrdensOrdensDeServicoRouteImport } from './pages/_authenticated/servicos/_ordens/ordens-de-servico'
 import { Route as AuthenticatedServicosOrdensEstatisticasDoDiarioRouteImport } from './pages/_authenticated/servicos/_ordens/estatisticas-do-diario'
 import { Route as AuthenticatedServicosOrdensDiarioDeObraRouteImport } from './pages/_authenticated/servicos/_ordens/diario-de-obra'
+import { Route as AuthenticatedRhProfissionaisProfissionaisRouteImport } from './pages/_authenticated/rh/_profissionais/profissionais'
 import { Route as AuthenticatedRhLocaisLocaisRouteImport } from './pages/_authenticated/rh/_locais/locais'
 import { Route as AuthenticatedRhFuncionariosFuncionariosRouteImport } from './pages/_authenticated/rh/_funcionarios/funcionarios'
 import { Route as AuthenticatedRhDocumentosVencimentosRouteImport } from './pages/_authenticated/rh/_documentos/vencimentos'
 import { Route as AuthenticatedRhDocumentosTiposDeDocumentoRouteImport } from './pages/_authenticated/rh/_documentos/tipos-de-documento'
+import { Route as AuthenticatedRhAusenciasAusenciasRouteImport } from './pages/_authenticated/rh/_ausencias/ausencias'
 import { Route as AuthenticatedRhAlocacaoMapaDeAlocacaoRouteImport } from './pages/_authenticated/rh/_alocacao/mapa-de-alocacao'
 import { Route as AuthenticatedInventariosAreasAreaIdRouteImport } from './pages/_authenticated/inventarios/areas/$areaId'
 import { Route as AuthenticatedFinanceiroRetencoesRetencoesRouteImport } from './pages/_authenticated/financeiro/_retencoes/retencoes'
@@ -109,6 +111,9 @@ import { Route as AuthenticatedFinanceiroConciliacaoConciliacaoRouteImport } fro
 import { Route as AuthenticatedFinanceiroCentrosCustoCentrosCustoRouteImport } from './pages/_authenticated/financeiro/_centros-custo/centros-custo'
 import { Route as AuthenticatedEmpresaCnpjsNovoRouteImport } from './pages/_authenticated/empresa/cnpjs_.novo'
 import { Route as AuthenticatedEmpresaCnpjsEntityIdRouteImport } from './pages/_authenticated/empresa/cnpjs_.$entityId'
+import { Route as AuthenticatedConversasConversasTrilhasRouteImport } from './pages/_authenticated/conversas/_conversas/trilhas'
+import { Route as AuthenticatedConversasConversasSupervisaoRouteImport } from './pages/_authenticated/conversas/_conversas/supervisao'
+import { Route as AuthenticatedConversasConversasSetoresRouteImport } from './pages/_authenticated/conversas/_conversas/setores'
 import { Route as AuthenticatedConversasConversasRespostasRouteImport } from './pages/_authenticated/conversas/_conversas/respostas'
 import { Route as AuthenticatedConversasConversasNumerosRouteImport } from './pages/_authenticated/conversas/_conversas/numeros'
 import { Route as AuthenticatedConversasConversasMetricasRouteImport } from './pages/_authenticated/conversas/_conversas/metricas'
@@ -117,6 +122,7 @@ import { Route as AuthenticatedComercialVendedoresVendedoresRouteImport } from '
 import { Route as AuthenticatedComercialPropostasPropostasRouteImport } from './pages/_authenticated/comercial/_propostas/propostas'
 import { Route as AuthenticatedComercialNegociacoesNegociacoesRouteImport } from './pages/_authenticated/comercial/_negociacoes/negociacoes'
 import { Route as AuthenticatedComercialModelosModelosRouteImport } from './pages/_authenticated/comercial/_modelos/modelos'
+import { Route as AuthenticatedComercialEtapasEtapasRouteImport } from './pages/_authenticated/comercial/_etapas/etapas'
 import { Route as AuthenticatedComercialCuponsCuponsRouteImport } from './pages/_authenticated/comercial/_cupons/cupons'
 import { Route as AuthenticatedComercialContratosContratosRouteImport } from './pages/_authenticated/comercial/_contratos/contratos'
 import { Route as AuthenticatedComercialBaseCalculoBaseCalculoRouteImport } from './pages/_authenticated/comercial/_base-calculo/base-calculo'
@@ -185,10 +191,14 @@ import { Route as AuthenticatedFinanceiroFornecedoresFornecedoresSupplierIdRoute
 import { Route as AuthenticatedFinanceiroFiscalFiscalImpostosRouteImport } from './pages/_authenticated/financeiro/_fiscal/fiscal_.impostos'
 import { Route as AuthenticatedFinanceiroContasBancariasContasBancariasNovaRouteImport } from './pages/_authenticated/financeiro/_contas-bancarias/contas-bancarias_.nova'
 import { Route as AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRouteImport } from './pages/_authenticated/financeiro/_contas-bancarias/contas-bancarias_.$bankAccountId'
+import { Route as AuthenticatedConversasConversasTrilhasFlowIdRouteImport } from './pages/_authenticated/conversas/_conversas/trilhas_.$flowId'
+import { Route as AuthenticatedConversasConversasSetoresNovoRouteImport } from './pages/_authenticated/conversas/_conversas/setores_.novo'
+import { Route as AuthenticatedConversasConversasSetoresSectorIdRouteImport } from './pages/_authenticated/conversas/_conversas/setores_.$sectorId'
 import { Route as AuthenticatedConversasConversasNumerosNovoRouteImport } from './pages/_authenticated/conversas/_conversas/numeros_.novo'
 import { Route as AuthenticatedConversasConversasNumerosChannelIdRouteImport } from './pages/_authenticated/conversas/_conversas/numeros_.$channelId'
 import { Route as AuthenticatedComercialVendedoresVendedoresSellerIdRouteImport } from './pages/_authenticated/comercial/_vendedores/vendedores_.$sellerId'
 import { Route as AuthenticatedComercialPropostasPropostasNovaRouteImport } from './pages/_authenticated/comercial/_propostas/propostas_.nova'
+import { Route as AuthenticatedComercialPropostasPropostasEtapasRouteImport } from './pages/_authenticated/comercial/_propostas/propostas_.etapas'
 import { Route as AuthenticatedComercialPropostasPropostasProposalIdRouteImport } from './pages/_authenticated/comercial/_propostas/propostas_.$proposalId'
 import { Route as AuthenticatedComercialNegociacoesNegociacoesDealIdRouteImport } from './pages/_authenticated/comercial/_negociacoes/negociacoes_.$dealId'
 import { Route as AuthenticatedComercialCuponsCuponsNovoRouteImport } from './pages/_authenticated/comercial/_cupons/cupons_.novo'
@@ -659,6 +669,12 @@ const AuthenticatedServicosOrdensDiarioDeObraRoute =
     path: '/servicos/diario-de-obra',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedRhProfissionaisProfissionaisRoute =
+  AuthenticatedRhProfissionaisProfissionaisRouteImport.update({
+    id: '/rh/_profissionais/profissionais',
+    path: '/rh/profissionais',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedRhLocaisLocaisRoute =
   AuthenticatedRhLocaisLocaisRouteImport.update({
     id: '/rh/_locais/locais',
@@ -681,6 +697,12 @@ const AuthenticatedRhDocumentosTiposDeDocumentoRoute =
   AuthenticatedRhDocumentosTiposDeDocumentoRouteImport.update({
     id: '/rh/_documentos/tipos-de-documento',
     path: '/rh/tipos-de-documento',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedRhAusenciasAusenciasRoute =
+  AuthenticatedRhAusenciasAusenciasRouteImport.update({
+    id: '/rh/_ausencias/ausencias',
+    path: '/rh/ausencias',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedRhAlocacaoMapaDeAlocacaoRoute =
@@ -791,6 +813,24 @@ const AuthenticatedEmpresaCnpjsEntityIdRoute =
     path: '/empresa/cnpjs/$entityId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedConversasConversasTrilhasRoute =
+  AuthenticatedConversasConversasTrilhasRouteImport.update({
+    id: '/conversas/_conversas/trilhas',
+    path: '/conversas/trilhas',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedConversasConversasSupervisaoRoute =
+  AuthenticatedConversasConversasSupervisaoRouteImport.update({
+    id: '/conversas/_conversas/supervisao',
+    path: '/conversas/supervisao',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedConversasConversasSetoresRoute =
+  AuthenticatedConversasConversasSetoresRouteImport.update({
+    id: '/conversas/_conversas/setores',
+    path: '/conversas/setores',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedConversasConversasRespostasRoute =
   AuthenticatedConversasConversasRespostasRouteImport.update({
     id: '/conversas/_conversas/respostas',
@@ -837,6 +877,12 @@ const AuthenticatedComercialModelosModelosRoute =
   AuthenticatedComercialModelosModelosRouteImport.update({
     id: '/comercial/_modelos/modelos',
     path: '/comercial/modelos',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedComercialEtapasEtapasRoute =
+  AuthenticatedComercialEtapasEtapasRouteImport.update({
+    id: '/comercial/_etapas/etapas',
+    path: '/comercial/etapas',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedComercialCuponsCuponsRoute =
@@ -1253,6 +1299,24 @@ const AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute =
       getParentRoute: () => AuthenticatedRoute,
     } as any,
   )
+const AuthenticatedConversasConversasTrilhasFlowIdRoute =
+  AuthenticatedConversasConversasTrilhasFlowIdRouteImport.update({
+    id: '/conversas/_conversas/trilhas_/$flowId',
+    path: '/conversas/trilhas/$flowId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedConversasConversasSetoresNovoRoute =
+  AuthenticatedConversasConversasSetoresNovoRouteImport.update({
+    id: '/conversas/_conversas/setores_/novo',
+    path: '/conversas/setores/novo',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedConversasConversasSetoresSectorIdRoute =
+  AuthenticatedConversasConversasSetoresSectorIdRouteImport.update({
+    id: '/conversas/_conversas/setores_/$sectorId',
+    path: '/conversas/setores/$sectorId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedConversasConversasNumerosNovoRoute =
   AuthenticatedConversasConversasNumerosNovoRouteImport.update({
     id: '/conversas/_conversas/numeros_/novo',
@@ -1275,6 +1339,12 @@ const AuthenticatedComercialPropostasPropostasNovaRoute =
   AuthenticatedComercialPropostasPropostasNovaRouteImport.update({
     id: '/comercial/_propostas/propostas_/nova',
     path: '/comercial/propostas/nova',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedComercialPropostasPropostasEtapasRoute =
+  AuthenticatedComercialPropostasPropostasEtapasRouteImport.update({
+    id: '/comercial/_propostas/propostas_/etapas',
+    path: '/comercial/propostas/etapas',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedComercialPropostasPropostasProposalIdRoute =
@@ -1484,6 +1554,7 @@ export interface FileRoutesByFullPath {
   '/comercial/base-calculo': typeof AuthenticatedComercialBaseCalculoBaseCalculoRoute
   '/comercial/contratos': typeof AuthenticatedComercialContratosContratosRoute
   '/comercial/cupons': typeof AuthenticatedComercialCuponsCuponsRoute
+  '/comercial/etapas': typeof AuthenticatedComercialEtapasEtapasRoute
   '/comercial/modelos': typeof AuthenticatedComercialModelosModelosRoute
   '/comercial/negociacoes': typeof AuthenticatedComercialNegociacoesNegociacoesRoute
   '/comercial/propostas': typeof AuthenticatedComercialPropostasPropostasRoute
@@ -1492,6 +1563,9 @@ export interface FileRoutesByFullPath {
   '/conversas/metricas': typeof AuthenticatedConversasConversasMetricasRoute
   '/conversas/numeros': typeof AuthenticatedConversasConversasNumerosRoute
   '/conversas/respostas': typeof AuthenticatedConversasConversasRespostasRoute
+  '/conversas/setores': typeof AuthenticatedConversasConversasSetoresRoute
+  '/conversas/supervisao': typeof AuthenticatedConversasConversasSupervisaoRoute
+  '/conversas/trilhas': typeof AuthenticatedConversasConversasTrilhasRoute
   '/empresa/cnpjs/$entityId': typeof AuthenticatedEmpresaCnpjsEntityIdRoute
   '/empresa/cnpjs/novo': typeof AuthenticatedEmpresaCnpjsNovoRoute
   '/financeiro/centros-custo': typeof AuthenticatedFinanceiroCentrosCustoCentrosCustoRoute
@@ -1510,10 +1584,12 @@ export interface FileRoutesByFullPath {
   '/financeiro/retencoes': typeof AuthenticatedFinanceiroRetencoesRetencoesRoute
   '/inventarios/areas/$areaId': typeof AuthenticatedInventariosAreasAreaIdRoute
   '/rh/mapa-de-alocacao': typeof AuthenticatedRhAlocacaoMapaDeAlocacaoRoute
+  '/rh/ausencias': typeof AuthenticatedRhAusenciasAusenciasRoute
   '/rh/tipos-de-documento': typeof AuthenticatedRhDocumentosTiposDeDocumentoRoute
   '/rh/vencimentos': typeof AuthenticatedRhDocumentosVencimentosRoute
   '/rh/funcionarios': typeof AuthenticatedRhFuncionariosFuncionariosRoute
   '/rh/locais': typeof AuthenticatedRhLocaisLocaisRoute
+  '/rh/profissionais': typeof AuthenticatedRhProfissionaisProfissionaisRoute
   '/servicos/diario-de-obra': typeof AuthenticatedServicosOrdensDiarioDeObraRoute
   '/servicos/estatisticas-do-diario': typeof AuthenticatedServicosOrdensEstatisticasDoDiarioRoute
   '/servicos/ordens-de-servico': typeof AuthenticatedServicosOrdensOrdensDeServicoRoute
@@ -1573,10 +1649,14 @@ export interface FileRoutesByFullPath {
   '/comercial/cupons/novo': typeof AuthenticatedComercialCuponsCuponsNovoRoute
   '/comercial/negociacoes/$dealId': typeof AuthenticatedComercialNegociacoesNegociacoesDealIdRoute
   '/comercial/propostas/$proposalId': typeof AuthenticatedComercialPropostasPropostasProposalIdRoute
+  '/comercial/propostas/etapas': typeof AuthenticatedComercialPropostasPropostasEtapasRoute
   '/comercial/propostas/nova': typeof AuthenticatedComercialPropostasPropostasNovaRoute
   '/comercial/vendedores/$sellerId': typeof AuthenticatedComercialVendedoresVendedoresSellerIdRoute
   '/conversas/numeros/$channelId': typeof AuthenticatedConversasConversasNumerosChannelIdRoute
   '/conversas/numeros/novo': typeof AuthenticatedConversasConversasNumerosNovoRoute
+  '/conversas/setores/$sectorId': typeof AuthenticatedConversasConversasSetoresSectorIdRoute
+  '/conversas/setores/novo': typeof AuthenticatedConversasConversasSetoresNovoRoute
+  '/conversas/trilhas/$flowId': typeof AuthenticatedConversasConversasTrilhasFlowIdRoute
   '/financeiro/contas-bancarias/$bankAccountId': typeof AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute
   '/financeiro/contas-bancarias/nova': typeof AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute
   '/financeiro/fiscal/impostos': typeof AuthenticatedFinanceiroFiscalFiscalImpostosRoute
@@ -1687,6 +1767,7 @@ export interface FileRoutesByTo {
   '/comercial/base-calculo': typeof AuthenticatedComercialBaseCalculoBaseCalculoRoute
   '/comercial/contratos': typeof AuthenticatedComercialContratosContratosRoute
   '/comercial/cupons': typeof AuthenticatedComercialCuponsCuponsRoute
+  '/comercial/etapas': typeof AuthenticatedComercialEtapasEtapasRoute
   '/comercial/modelos': typeof AuthenticatedComercialModelosModelosRoute
   '/comercial/negociacoes': typeof AuthenticatedComercialNegociacoesNegociacoesRoute
   '/comercial/propostas': typeof AuthenticatedComercialPropostasPropostasRoute
@@ -1695,6 +1776,9 @@ export interface FileRoutesByTo {
   '/conversas/metricas': typeof AuthenticatedConversasConversasMetricasRoute
   '/conversas/numeros': typeof AuthenticatedConversasConversasNumerosRoute
   '/conversas/respostas': typeof AuthenticatedConversasConversasRespostasRoute
+  '/conversas/setores': typeof AuthenticatedConversasConversasSetoresRoute
+  '/conversas/supervisao': typeof AuthenticatedConversasConversasSupervisaoRoute
+  '/conversas/trilhas': typeof AuthenticatedConversasConversasTrilhasRoute
   '/empresa/cnpjs/$entityId': typeof AuthenticatedEmpresaCnpjsEntityIdRoute
   '/empresa/cnpjs/novo': typeof AuthenticatedEmpresaCnpjsNovoRoute
   '/financeiro/centros-custo': typeof AuthenticatedFinanceiroCentrosCustoCentrosCustoRoute
@@ -1713,10 +1797,12 @@ export interface FileRoutesByTo {
   '/financeiro/retencoes': typeof AuthenticatedFinanceiroRetencoesRetencoesRoute
   '/inventarios/areas/$areaId': typeof AuthenticatedInventariosAreasAreaIdRoute
   '/rh/mapa-de-alocacao': typeof AuthenticatedRhAlocacaoMapaDeAlocacaoRoute
+  '/rh/ausencias': typeof AuthenticatedRhAusenciasAusenciasRoute
   '/rh/tipos-de-documento': typeof AuthenticatedRhDocumentosTiposDeDocumentoRoute
   '/rh/vencimentos': typeof AuthenticatedRhDocumentosVencimentosRoute
   '/rh/funcionarios': typeof AuthenticatedRhFuncionariosFuncionariosRoute
   '/rh/locais': typeof AuthenticatedRhLocaisLocaisRoute
+  '/rh/profissionais': typeof AuthenticatedRhProfissionaisProfissionaisRoute
   '/servicos/diario-de-obra': typeof AuthenticatedServicosOrdensDiarioDeObraRoute
   '/servicos/estatisticas-do-diario': typeof AuthenticatedServicosOrdensEstatisticasDoDiarioRoute
   '/servicos/ordens-de-servico': typeof AuthenticatedServicosOrdensOrdensDeServicoRoute
@@ -1776,10 +1862,14 @@ export interface FileRoutesByTo {
   '/comercial/cupons/novo': typeof AuthenticatedComercialCuponsCuponsNovoRoute
   '/comercial/negociacoes/$dealId': typeof AuthenticatedComercialNegociacoesNegociacoesDealIdRoute
   '/comercial/propostas/$proposalId': typeof AuthenticatedComercialPropostasPropostasProposalIdRoute
+  '/comercial/propostas/etapas': typeof AuthenticatedComercialPropostasPropostasEtapasRoute
   '/comercial/propostas/nova': typeof AuthenticatedComercialPropostasPropostasNovaRoute
   '/comercial/vendedores/$sellerId': typeof AuthenticatedComercialVendedoresVendedoresSellerIdRoute
   '/conversas/numeros/$channelId': typeof AuthenticatedConversasConversasNumerosChannelIdRoute
   '/conversas/numeros/novo': typeof AuthenticatedConversasConversasNumerosNovoRoute
+  '/conversas/setores/$sectorId': typeof AuthenticatedConversasConversasSetoresSectorIdRoute
+  '/conversas/setores/novo': typeof AuthenticatedConversasConversasSetoresNovoRoute
+  '/conversas/trilhas/$flowId': typeof AuthenticatedConversasConversasTrilhasFlowIdRoute
   '/financeiro/contas-bancarias/$bankAccountId': typeof AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute
   '/financeiro/contas-bancarias/nova': typeof AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute
   '/financeiro/fiscal/impostos': typeof AuthenticatedFinanceiroFiscalFiscalImpostosRoute
@@ -1894,6 +1984,7 @@ export interface FileRoutesById {
   '/_authenticated/comercial/_base-calculo/base-calculo': typeof AuthenticatedComercialBaseCalculoBaseCalculoRoute
   '/_authenticated/comercial/_contratos/contratos': typeof AuthenticatedComercialContratosContratosRoute
   '/_authenticated/comercial/_cupons/cupons': typeof AuthenticatedComercialCuponsCuponsRoute
+  '/_authenticated/comercial/_etapas/etapas': typeof AuthenticatedComercialEtapasEtapasRoute
   '/_authenticated/comercial/_modelos/modelos': typeof AuthenticatedComercialModelosModelosRoute
   '/_authenticated/comercial/_negociacoes/negociacoes': typeof AuthenticatedComercialNegociacoesNegociacoesRoute
   '/_authenticated/comercial/_propostas/propostas': typeof AuthenticatedComercialPropostasPropostasRoute
@@ -1902,6 +1993,9 @@ export interface FileRoutesById {
   '/_authenticated/conversas/_conversas/metricas': typeof AuthenticatedConversasConversasMetricasRoute
   '/_authenticated/conversas/_conversas/numeros': typeof AuthenticatedConversasConversasNumerosRoute
   '/_authenticated/conversas/_conversas/respostas': typeof AuthenticatedConversasConversasRespostasRoute
+  '/_authenticated/conversas/_conversas/setores': typeof AuthenticatedConversasConversasSetoresRoute
+  '/_authenticated/conversas/_conversas/supervisao': typeof AuthenticatedConversasConversasSupervisaoRoute
+  '/_authenticated/conversas/_conversas/trilhas': typeof AuthenticatedConversasConversasTrilhasRoute
   '/_authenticated/empresa/cnpjs_/$entityId': typeof AuthenticatedEmpresaCnpjsEntityIdRoute
   '/_authenticated/empresa/cnpjs_/novo': typeof AuthenticatedEmpresaCnpjsNovoRoute
   '/_authenticated/financeiro/_centros-custo/centros-custo': typeof AuthenticatedFinanceiroCentrosCustoCentrosCustoRoute
@@ -1920,10 +2014,12 @@ export interface FileRoutesById {
   '/_authenticated/financeiro/_retencoes/retencoes': typeof AuthenticatedFinanceiroRetencoesRetencoesRoute
   '/_authenticated/inventarios/areas/$areaId': typeof AuthenticatedInventariosAreasAreaIdRoute
   '/_authenticated/rh/_alocacao/mapa-de-alocacao': typeof AuthenticatedRhAlocacaoMapaDeAlocacaoRoute
+  '/_authenticated/rh/_ausencias/ausencias': typeof AuthenticatedRhAusenciasAusenciasRoute
   '/_authenticated/rh/_documentos/tipos-de-documento': typeof AuthenticatedRhDocumentosTiposDeDocumentoRoute
   '/_authenticated/rh/_documentos/vencimentos': typeof AuthenticatedRhDocumentosVencimentosRoute
   '/_authenticated/rh/_funcionarios/funcionarios': typeof AuthenticatedRhFuncionariosFuncionariosRoute
   '/_authenticated/rh/_locais/locais': typeof AuthenticatedRhLocaisLocaisRoute
+  '/_authenticated/rh/_profissionais/profissionais': typeof AuthenticatedRhProfissionaisProfissionaisRoute
   '/_authenticated/servicos/_ordens/diario-de-obra': typeof AuthenticatedServicosOrdensDiarioDeObraRoute
   '/_authenticated/servicos/_ordens/estatisticas-do-diario': typeof AuthenticatedServicosOrdensEstatisticasDoDiarioRoute
   '/_authenticated/servicos/_ordens/ordens-de-servico': typeof AuthenticatedServicosOrdensOrdensDeServicoRoute
@@ -1983,10 +2079,14 @@ export interface FileRoutesById {
   '/_authenticated/comercial/_cupons/cupons_/novo': typeof AuthenticatedComercialCuponsCuponsNovoRoute
   '/_authenticated/comercial/_negociacoes/negociacoes_/$dealId': typeof AuthenticatedComercialNegociacoesNegociacoesDealIdRoute
   '/_authenticated/comercial/_propostas/propostas_/$proposalId': typeof AuthenticatedComercialPropostasPropostasProposalIdRoute
+  '/_authenticated/comercial/_propostas/propostas_/etapas': typeof AuthenticatedComercialPropostasPropostasEtapasRoute
   '/_authenticated/comercial/_propostas/propostas_/nova': typeof AuthenticatedComercialPropostasPropostasNovaRoute
   '/_authenticated/comercial/_vendedores/vendedores_/$sellerId': typeof AuthenticatedComercialVendedoresVendedoresSellerIdRoute
   '/_authenticated/conversas/_conversas/numeros_/$channelId': typeof AuthenticatedConversasConversasNumerosChannelIdRoute
   '/_authenticated/conversas/_conversas/numeros_/novo': typeof AuthenticatedConversasConversasNumerosNovoRoute
+  '/_authenticated/conversas/_conversas/setores_/$sectorId': typeof AuthenticatedConversasConversasSetoresSectorIdRoute
+  '/_authenticated/conversas/_conversas/setores_/novo': typeof AuthenticatedConversasConversasSetoresNovoRoute
+  '/_authenticated/conversas/_conversas/trilhas_/$flowId': typeof AuthenticatedConversasConversasTrilhasFlowIdRoute
   '/_authenticated/financeiro/_contas-bancarias/contas-bancarias_/$bankAccountId': typeof AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute
   '/_authenticated/financeiro/_contas-bancarias/contas-bancarias_/nova': typeof AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute
   '/_authenticated/financeiro/_fiscal/fiscal_/impostos': typeof AuthenticatedFinanceiroFiscalFiscalImpostosRoute
@@ -2100,6 +2200,7 @@ export interface FileRouteTypes {
     | '/comercial/base-calculo'
     | '/comercial/contratos'
     | '/comercial/cupons'
+    | '/comercial/etapas'
     | '/comercial/modelos'
     | '/comercial/negociacoes'
     | '/comercial/propostas'
@@ -2108,6 +2209,9 @@ export interface FileRouteTypes {
     | '/conversas/metricas'
     | '/conversas/numeros'
     | '/conversas/respostas'
+    | '/conversas/setores'
+    | '/conversas/supervisao'
+    | '/conversas/trilhas'
     | '/empresa/cnpjs/$entityId'
     | '/empresa/cnpjs/novo'
     | '/financeiro/centros-custo'
@@ -2126,10 +2230,12 @@ export interface FileRouteTypes {
     | '/financeiro/retencoes'
     | '/inventarios/areas/$areaId'
     | '/rh/mapa-de-alocacao'
+    | '/rh/ausencias'
     | '/rh/tipos-de-documento'
     | '/rh/vencimentos'
     | '/rh/funcionarios'
     | '/rh/locais'
+    | '/rh/profissionais'
     | '/servicos/diario-de-obra'
     | '/servicos/estatisticas-do-diario'
     | '/servicos/ordens-de-servico'
@@ -2189,10 +2295,14 @@ export interface FileRouteTypes {
     | '/comercial/cupons/novo'
     | '/comercial/negociacoes/$dealId'
     | '/comercial/propostas/$proposalId'
+    | '/comercial/propostas/etapas'
     | '/comercial/propostas/nova'
     | '/comercial/vendedores/$sellerId'
     | '/conversas/numeros/$channelId'
     | '/conversas/numeros/novo'
+    | '/conversas/setores/$sectorId'
+    | '/conversas/setores/novo'
+    | '/conversas/trilhas/$flowId'
     | '/financeiro/contas-bancarias/$bankAccountId'
     | '/financeiro/contas-bancarias/nova'
     | '/financeiro/fiscal/impostos'
@@ -2303,6 +2413,7 @@ export interface FileRouteTypes {
     | '/comercial/base-calculo'
     | '/comercial/contratos'
     | '/comercial/cupons'
+    | '/comercial/etapas'
     | '/comercial/modelos'
     | '/comercial/negociacoes'
     | '/comercial/propostas'
@@ -2311,6 +2422,9 @@ export interface FileRouteTypes {
     | '/conversas/metricas'
     | '/conversas/numeros'
     | '/conversas/respostas'
+    | '/conversas/setores'
+    | '/conversas/supervisao'
+    | '/conversas/trilhas'
     | '/empresa/cnpjs/$entityId'
     | '/empresa/cnpjs/novo'
     | '/financeiro/centros-custo'
@@ -2329,10 +2443,12 @@ export interface FileRouteTypes {
     | '/financeiro/retencoes'
     | '/inventarios/areas/$areaId'
     | '/rh/mapa-de-alocacao'
+    | '/rh/ausencias'
     | '/rh/tipos-de-documento'
     | '/rh/vencimentos'
     | '/rh/funcionarios'
     | '/rh/locais'
+    | '/rh/profissionais'
     | '/servicos/diario-de-obra'
     | '/servicos/estatisticas-do-diario'
     | '/servicos/ordens-de-servico'
@@ -2392,10 +2508,14 @@ export interface FileRouteTypes {
     | '/comercial/cupons/novo'
     | '/comercial/negociacoes/$dealId'
     | '/comercial/propostas/$proposalId'
+    | '/comercial/propostas/etapas'
     | '/comercial/propostas/nova'
     | '/comercial/vendedores/$sellerId'
     | '/conversas/numeros/$channelId'
     | '/conversas/numeros/novo'
+    | '/conversas/setores/$sectorId'
+    | '/conversas/setores/novo'
+    | '/conversas/trilhas/$flowId'
     | '/financeiro/contas-bancarias/$bankAccountId'
     | '/financeiro/contas-bancarias/nova'
     | '/financeiro/fiscal/impostos'
@@ -2509,6 +2629,7 @@ export interface FileRouteTypes {
     | '/_authenticated/comercial/_base-calculo/base-calculo'
     | '/_authenticated/comercial/_contratos/contratos'
     | '/_authenticated/comercial/_cupons/cupons'
+    | '/_authenticated/comercial/_etapas/etapas'
     | '/_authenticated/comercial/_modelos/modelos'
     | '/_authenticated/comercial/_negociacoes/negociacoes'
     | '/_authenticated/comercial/_propostas/propostas'
@@ -2517,6 +2638,9 @@ export interface FileRouteTypes {
     | '/_authenticated/conversas/_conversas/metricas'
     | '/_authenticated/conversas/_conversas/numeros'
     | '/_authenticated/conversas/_conversas/respostas'
+    | '/_authenticated/conversas/_conversas/setores'
+    | '/_authenticated/conversas/_conversas/supervisao'
+    | '/_authenticated/conversas/_conversas/trilhas'
     | '/_authenticated/empresa/cnpjs_/$entityId'
     | '/_authenticated/empresa/cnpjs_/novo'
     | '/_authenticated/financeiro/_centros-custo/centros-custo'
@@ -2535,10 +2659,12 @@ export interface FileRouteTypes {
     | '/_authenticated/financeiro/_retencoes/retencoes'
     | '/_authenticated/inventarios/areas/$areaId'
     | '/_authenticated/rh/_alocacao/mapa-de-alocacao'
+    | '/_authenticated/rh/_ausencias/ausencias'
     | '/_authenticated/rh/_documentos/tipos-de-documento'
     | '/_authenticated/rh/_documentos/vencimentos'
     | '/_authenticated/rh/_funcionarios/funcionarios'
     | '/_authenticated/rh/_locais/locais'
+    | '/_authenticated/rh/_profissionais/profissionais'
     | '/_authenticated/servicos/_ordens/diario-de-obra'
     | '/_authenticated/servicos/_ordens/estatisticas-do-diario'
     | '/_authenticated/servicos/_ordens/ordens-de-servico'
@@ -2598,10 +2724,14 @@ export interface FileRouteTypes {
     | '/_authenticated/comercial/_cupons/cupons_/novo'
     | '/_authenticated/comercial/_negociacoes/negociacoes_/$dealId'
     | '/_authenticated/comercial/_propostas/propostas_/$proposalId'
+    | '/_authenticated/comercial/_propostas/propostas_/etapas'
     | '/_authenticated/comercial/_propostas/propostas_/nova'
     | '/_authenticated/comercial/_vendedores/vendedores_/$sellerId'
     | '/_authenticated/conversas/_conversas/numeros_/$channelId'
     | '/_authenticated/conversas/_conversas/numeros_/novo'
+    | '/_authenticated/conversas/_conversas/setores_/$sectorId'
+    | '/_authenticated/conversas/_conversas/setores_/novo'
+    | '/_authenticated/conversas/_conversas/trilhas_/$flowId'
     | '/_authenticated/financeiro/_contas-bancarias/contas-bancarias_/$bankAccountId'
     | '/_authenticated/financeiro/_contas-bancarias/contas-bancarias_/nova'
     | '/_authenticated/financeiro/_fiscal/fiscal_/impostos'
@@ -3212,6 +3342,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedServicosOrdensDiarioDeObraRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/rh/_profissionais/profissionais': {
+      id: '/_authenticated/rh/_profissionais/profissionais'
+      path: '/rh/profissionais'
+      fullPath: '/rh/profissionais'
+      preLoaderRoute: typeof AuthenticatedRhProfissionaisProfissionaisRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/rh/_locais/locais': {
       id: '/_authenticated/rh/_locais/locais'
       path: '/rh/locais'
@@ -3238,6 +3375,13 @@ declare module '@tanstack/react-router' {
       path: '/rh/tipos-de-documento'
       fullPath: '/rh/tipos-de-documento'
       preLoaderRoute: typeof AuthenticatedRhDocumentosTiposDeDocumentoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/rh/_ausencias/ausencias': {
+      id: '/_authenticated/rh/_ausencias/ausencias'
+      path: '/rh/ausencias'
+      fullPath: '/rh/ausencias'
+      preLoaderRoute: typeof AuthenticatedRhAusenciasAusenciasRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/rh/_alocacao/mapa-de-alocacao': {
@@ -3366,6 +3510,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEmpresaCnpjsEntityIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/conversas/_conversas/trilhas': {
+      id: '/_authenticated/conversas/_conversas/trilhas'
+      path: '/conversas/trilhas'
+      fullPath: '/conversas/trilhas'
+      preLoaderRoute: typeof AuthenticatedConversasConversasTrilhasRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/conversas/_conversas/supervisao': {
+      id: '/_authenticated/conversas/_conversas/supervisao'
+      path: '/conversas/supervisao'
+      fullPath: '/conversas/supervisao'
+      preLoaderRoute: typeof AuthenticatedConversasConversasSupervisaoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/conversas/_conversas/setores': {
+      id: '/_authenticated/conversas/_conversas/setores'
+      path: '/conversas/setores'
+      fullPath: '/conversas/setores'
+      preLoaderRoute: typeof AuthenticatedConversasConversasSetoresRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/conversas/_conversas/respostas': {
       id: '/_authenticated/conversas/_conversas/respostas'
       path: '/conversas/respostas'
@@ -3420,6 +3585,13 @@ declare module '@tanstack/react-router' {
       path: '/comercial/modelos'
       fullPath: '/comercial/modelos'
       preLoaderRoute: typeof AuthenticatedComercialModelosModelosRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/comercial/_etapas/etapas': {
+      id: '/_authenticated/comercial/_etapas/etapas'
+      path: '/comercial/etapas'
+      fullPath: '/comercial/etapas'
+      preLoaderRoute: typeof AuthenticatedComercialEtapasEtapasRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/comercial/_cupons/cupons': {
@@ -3898,6 +4070,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/conversas/_conversas/trilhas_/$flowId': {
+      id: '/_authenticated/conversas/_conversas/trilhas_/$flowId'
+      path: '/conversas/trilhas/$flowId'
+      fullPath: '/conversas/trilhas/$flowId'
+      preLoaderRoute: typeof AuthenticatedConversasConversasTrilhasFlowIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/conversas/_conversas/setores_/novo': {
+      id: '/_authenticated/conversas/_conversas/setores_/novo'
+      path: '/conversas/setores/novo'
+      fullPath: '/conversas/setores/novo'
+      preLoaderRoute: typeof AuthenticatedConversasConversasSetoresNovoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/conversas/_conversas/setores_/$sectorId': {
+      id: '/_authenticated/conversas/_conversas/setores_/$sectorId'
+      path: '/conversas/setores/$sectorId'
+      fullPath: '/conversas/setores/$sectorId'
+      preLoaderRoute: typeof AuthenticatedConversasConversasSetoresSectorIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/conversas/_conversas/numeros_/novo': {
       id: '/_authenticated/conversas/_conversas/numeros_/novo'
       path: '/conversas/numeros/novo'
@@ -3924,6 +4117,13 @@ declare module '@tanstack/react-router' {
       path: '/comercial/propostas/nova'
       fullPath: '/comercial/propostas/nova'
       preLoaderRoute: typeof AuthenticatedComercialPropostasPropostasNovaRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/comercial/_propostas/propostas_/etapas': {
+      id: '/_authenticated/comercial/_propostas/propostas_/etapas'
+      path: '/comercial/propostas/etapas'
+      fullPath: '/comercial/propostas/etapas'
+      preLoaderRoute: typeof AuthenticatedComercialPropostasPropostasEtapasRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/comercial/_propostas/propostas_/$proposalId': {
@@ -4138,6 +4338,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedComercialBaseCalculoBaseCalculoRoute: typeof AuthenticatedComercialBaseCalculoBaseCalculoRoute
   AuthenticatedComercialContratosContratosRoute: typeof AuthenticatedComercialContratosContratosRoute
   AuthenticatedComercialCuponsCuponsRoute: typeof AuthenticatedComercialCuponsCuponsRoute
+  AuthenticatedComercialEtapasEtapasRoute: typeof AuthenticatedComercialEtapasEtapasRoute
   AuthenticatedComercialModelosModelosRoute: typeof AuthenticatedComercialModelosModelosRoute
   AuthenticatedComercialNegociacoesNegociacoesRoute: typeof AuthenticatedComercialNegociacoesNegociacoesRoute
   AuthenticatedComercialPropostasPropostasRoute: typeof AuthenticatedComercialPropostasPropostasRoute
@@ -4146,6 +4347,9 @@ interface AuthenticatedRouteChildren {
   AuthenticatedConversasConversasMetricasRoute: typeof AuthenticatedConversasConversasMetricasRoute
   AuthenticatedConversasConversasNumerosRoute: typeof AuthenticatedConversasConversasNumerosRoute
   AuthenticatedConversasConversasRespostasRoute: typeof AuthenticatedConversasConversasRespostasRoute
+  AuthenticatedConversasConversasSetoresRoute: typeof AuthenticatedConversasConversasSetoresRoute
+  AuthenticatedConversasConversasSupervisaoRoute: typeof AuthenticatedConversasConversasSupervisaoRoute
+  AuthenticatedConversasConversasTrilhasRoute: typeof AuthenticatedConversasConversasTrilhasRoute
   AuthenticatedEmpresaCnpjsEntityIdRoute: typeof AuthenticatedEmpresaCnpjsEntityIdRoute
   AuthenticatedEmpresaCnpjsNovoRoute: typeof AuthenticatedEmpresaCnpjsNovoRoute
   AuthenticatedFinanceiroCentrosCustoCentrosCustoRoute: typeof AuthenticatedFinanceiroCentrosCustoCentrosCustoRoute
@@ -4164,10 +4368,12 @@ interface AuthenticatedRouteChildren {
   AuthenticatedFinanceiroRetencoesRetencoesRoute: typeof AuthenticatedFinanceiroRetencoesRetencoesRoute
   AuthenticatedInventariosAreasAreaIdRoute: typeof AuthenticatedInventariosAreasAreaIdRoute
   AuthenticatedRhAlocacaoMapaDeAlocacaoRoute: typeof AuthenticatedRhAlocacaoMapaDeAlocacaoRoute
+  AuthenticatedRhAusenciasAusenciasRoute: typeof AuthenticatedRhAusenciasAusenciasRoute
   AuthenticatedRhDocumentosTiposDeDocumentoRoute: typeof AuthenticatedRhDocumentosTiposDeDocumentoRoute
   AuthenticatedRhDocumentosVencimentosRoute: typeof AuthenticatedRhDocumentosVencimentosRoute
   AuthenticatedRhFuncionariosFuncionariosRoute: typeof AuthenticatedRhFuncionariosFuncionariosRoute
   AuthenticatedRhLocaisLocaisRoute: typeof AuthenticatedRhLocaisLocaisRoute
+  AuthenticatedRhProfissionaisProfissionaisRoute: typeof AuthenticatedRhProfissionaisProfissionaisRoute
   AuthenticatedServicosOrdensDiarioDeObraRoute: typeof AuthenticatedServicosOrdensDiarioDeObraRoute
   AuthenticatedServicosOrdensEstatisticasDoDiarioRoute: typeof AuthenticatedServicosOrdensEstatisticasDoDiarioRoute
   AuthenticatedServicosOrdensOrdensDeServicoRoute: typeof AuthenticatedServicosOrdensOrdensDeServicoRoute
@@ -4223,10 +4429,14 @@ interface AuthenticatedRouteChildren {
   AuthenticatedComercialCuponsCuponsNovoRoute: typeof AuthenticatedComercialCuponsCuponsNovoRoute
   AuthenticatedComercialNegociacoesNegociacoesDealIdRoute: typeof AuthenticatedComercialNegociacoesNegociacoesDealIdRoute
   AuthenticatedComercialPropostasPropostasProposalIdRoute: typeof AuthenticatedComercialPropostasPropostasProposalIdRoute
+  AuthenticatedComercialPropostasPropostasEtapasRoute: typeof AuthenticatedComercialPropostasPropostasEtapasRoute
   AuthenticatedComercialPropostasPropostasNovaRoute: typeof AuthenticatedComercialPropostasPropostasNovaRoute
   AuthenticatedComercialVendedoresVendedoresSellerIdRoute: typeof AuthenticatedComercialVendedoresVendedoresSellerIdRoute
   AuthenticatedConversasConversasNumerosChannelIdRoute: typeof AuthenticatedConversasConversasNumerosChannelIdRoute
   AuthenticatedConversasConversasNumerosNovoRoute: typeof AuthenticatedConversasConversasNumerosNovoRoute
+  AuthenticatedConversasConversasSetoresSectorIdRoute: typeof AuthenticatedConversasConversasSetoresSectorIdRoute
+  AuthenticatedConversasConversasSetoresNovoRoute: typeof AuthenticatedConversasConversasSetoresNovoRoute
+  AuthenticatedConversasConversasTrilhasFlowIdRoute: typeof AuthenticatedConversasConversasTrilhasFlowIdRoute
   AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute: typeof AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute
   AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute: typeof AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute
   AuthenticatedFinanceiroFiscalFiscalImpostosRoute: typeof AuthenticatedFinanceiroFiscalFiscalImpostosRoute
@@ -4341,6 +4551,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedComercialContratosContratosRoute,
   AuthenticatedComercialCuponsCuponsRoute:
     AuthenticatedComercialCuponsCuponsRoute,
+  AuthenticatedComercialEtapasEtapasRoute:
+    AuthenticatedComercialEtapasEtapasRoute,
   AuthenticatedComercialModelosModelosRoute:
     AuthenticatedComercialModelosModelosRoute,
   AuthenticatedComercialNegociacoesNegociacoesRoute:
@@ -4357,6 +4569,12 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedConversasConversasNumerosRoute,
   AuthenticatedConversasConversasRespostasRoute:
     AuthenticatedConversasConversasRespostasRoute,
+  AuthenticatedConversasConversasSetoresRoute:
+    AuthenticatedConversasConversasSetoresRoute,
+  AuthenticatedConversasConversasSupervisaoRoute:
+    AuthenticatedConversasConversasSupervisaoRoute,
+  AuthenticatedConversasConversasTrilhasRoute:
+    AuthenticatedConversasConversasTrilhasRoute,
   AuthenticatedEmpresaCnpjsEntityIdRoute:
     AuthenticatedEmpresaCnpjsEntityIdRoute,
   AuthenticatedEmpresaCnpjsNovoRoute: AuthenticatedEmpresaCnpjsNovoRoute,
@@ -4392,6 +4610,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedInventariosAreasAreaIdRoute,
   AuthenticatedRhAlocacaoMapaDeAlocacaoRoute:
     AuthenticatedRhAlocacaoMapaDeAlocacaoRoute,
+  AuthenticatedRhAusenciasAusenciasRoute:
+    AuthenticatedRhAusenciasAusenciasRoute,
   AuthenticatedRhDocumentosTiposDeDocumentoRoute:
     AuthenticatedRhDocumentosTiposDeDocumentoRoute,
   AuthenticatedRhDocumentosVencimentosRoute:
@@ -4399,6 +4619,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedRhFuncionariosFuncionariosRoute:
     AuthenticatedRhFuncionariosFuncionariosRoute,
   AuthenticatedRhLocaisLocaisRoute: AuthenticatedRhLocaisLocaisRoute,
+  AuthenticatedRhProfissionaisProfissionaisRoute:
+    AuthenticatedRhProfissionaisProfissionaisRoute,
   AuthenticatedServicosOrdensDiarioDeObraRoute:
     AuthenticatedServicosOrdensDiarioDeObraRoute,
   AuthenticatedServicosOrdensEstatisticasDoDiarioRoute:
@@ -4506,6 +4728,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedComercialNegociacoesNegociacoesDealIdRoute,
   AuthenticatedComercialPropostasPropostasProposalIdRoute:
     AuthenticatedComercialPropostasPropostasProposalIdRoute,
+  AuthenticatedComercialPropostasPropostasEtapasRoute:
+    AuthenticatedComercialPropostasPropostasEtapasRoute,
   AuthenticatedComercialPropostasPropostasNovaRoute:
     AuthenticatedComercialPropostasPropostasNovaRoute,
   AuthenticatedComercialVendedoresVendedoresSellerIdRoute:
@@ -4514,6 +4738,12 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedConversasConversasNumerosChannelIdRoute,
   AuthenticatedConversasConversasNumerosNovoRoute:
     AuthenticatedConversasConversasNumerosNovoRoute,
+  AuthenticatedConversasConversasSetoresSectorIdRoute:
+    AuthenticatedConversasConversasSetoresSectorIdRoute,
+  AuthenticatedConversasConversasSetoresNovoRoute:
+    AuthenticatedConversasConversasSetoresNovoRoute,
+  AuthenticatedConversasConversasTrilhasFlowIdRoute:
+    AuthenticatedConversasConversasTrilhasFlowIdRoute,
   AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute:
     AuthenticatedFinanceiroContasBancariasContasBancariasBankAccountIdRoute,
   AuthenticatedFinanceiroContasBancariasContasBancariasNovaRoute:

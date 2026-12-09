@@ -82,6 +82,7 @@ export const groups: SidebarGroup[] = [
           { divider: "configuração" },
           { title: "Identidade e modelos", ability: "comercial", icon: "file-pen-line", path: "/comercial/modelos" },
           { title: "Base de cálculo", ability: "comercial", icon: "calculator", path: "/comercial/base-calculo" },
+          { title: "Etapas do funil", permissions: ["manage_etapas_comercial"], icon: "kanban", path: "/comercial/etapas" },
         ],
       },
     ],

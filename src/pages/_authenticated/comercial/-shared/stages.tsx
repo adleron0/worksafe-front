@@ -108,7 +108,7 @@ export function ProposalStageBox({ proposal, className }: {
     if (!data?.canManage) return null;
     return (
       <p className={cn("text-xs text-muted-foreground", className)}>
-        Funil sem etapas. <Link to="/comercial/propostas/etapas" className="underline">Criar as etapas do funil</Link>
+        Funil sem etapas. <Link to="/comercial/etapas" className="underline">Criar as etapas do funil</Link>
       </p>
     );
   }

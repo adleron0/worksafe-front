@@ -243,7 +243,7 @@ function ProposalsPage() {
                 : "Cada situação é uma coluna do quadro. Para esconder alguma, use o botão “Colunas”."}
             </p>
             {stageList?.canManage && (
-              <Button variant="outline" size="sm" className="h-8" onClick={() => navigate({ to: "/comercial/propostas/etapas" })}><Icon name="settings-2" className="w-4 h-4 mr-1" /> Etapas do funil</Button>
+              <Button variant="outline" size="sm" className="h-8" onClick={() => navigate({ to: "/comercial/etapas" })}><Icon name="settings-2" className="w-4 h-4 mr-1" /> Etapas do funil</Button>
             )}
           </div>
           {byStage && !stages.length && (

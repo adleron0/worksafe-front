@@ -119,6 +119,7 @@ import { Route as AuthenticatedComercialVendedoresVendedoresRouteImport } from '
 import { Route as AuthenticatedComercialPropostasPropostasRouteImport } from './pages/_authenticated/comercial/_propostas/propostas'
 import { Route as AuthenticatedComercialNegociacoesNegociacoesRouteImport } from './pages/_authenticated/comercial/_negociacoes/negociacoes'
 import { Route as AuthenticatedComercialModelosModelosRouteImport } from './pages/_authenticated/comercial/_modelos/modelos'
+import { Route as AuthenticatedComercialEtapasEtapasRouteImport } from './pages/_authenticated/comercial/_etapas/etapas'
 import { Route as AuthenticatedComercialCuponsCuponsRouteImport } from './pages/_authenticated/comercial/_cupons/cupons'
 import { Route as AuthenticatedComercialContratosContratosRouteImport } from './pages/_authenticated/comercial/_contratos/contratos'
 import { Route as AuthenticatedComercialBaseCalculoBaseCalculoRouteImport } from './pages/_authenticated/comercial/_base-calculo/base-calculo'
@@ -853,6 +854,12 @@ const AuthenticatedComercialModelosModelosRoute =
     path: '/comercial/modelos',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedComercialEtapasEtapasRoute =
+  AuthenticatedComercialEtapasEtapasRouteImport.update({
+    id: '/comercial/_etapas/etapas',
+    path: '/comercial/etapas',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedComercialCuponsCuponsRoute =
   AuthenticatedComercialCuponsCuponsRouteImport.update({
     id: '/comercial/_cupons/cupons',
@@ -1498,6 +1505,7 @@ export interface FileRoutesByFullPath {
   '/comercial/base-calculo': typeof AuthenticatedComercialBaseCalculoBaseCalculoRoute
   '/comercial/contratos': typeof AuthenticatedComercialContratosContratosRoute
   '/comercial/cupons': typeof AuthenticatedComercialCuponsCuponsRoute
+  '/comercial/etapas': typeof AuthenticatedComercialEtapasEtapasRoute
   '/comercial/modelos': typeof AuthenticatedComercialModelosModelosRoute
   '/comercial/negociacoes': typeof AuthenticatedComercialNegociacoesNegociacoesRoute
   '/comercial/propostas': typeof AuthenticatedComercialPropostasPropostasRoute
@@ -1703,6 +1711,7 @@ export interface FileRoutesByTo {
   '/comercial/base-calculo': typeof AuthenticatedComercialBaseCalculoBaseCalculoRoute
   '/comercial/contratos': typeof AuthenticatedComercialContratosContratosRoute
   '/comercial/cupons': typeof AuthenticatedComercialCuponsCuponsRoute
+  '/comercial/etapas': typeof AuthenticatedComercialEtapasEtapasRoute
   '/comercial/modelos': typeof AuthenticatedComercialModelosModelosRoute
   '/comercial/negociacoes': typeof AuthenticatedComercialNegociacoesNegociacoesRoute
   '/comercial/propostas': typeof AuthenticatedComercialPropostasPropostasRoute
@@ -1912,6 +1921,7 @@ export interface FileRoutesById {
   '/_authenticated/comercial/_base-calculo/base-calculo': typeof AuthenticatedComercialBaseCalculoBaseCalculoRoute
   '/_authenticated/comercial/_contratos/contratos': typeof AuthenticatedComercialContratosContratosRoute
   '/_authenticated/comercial/_cupons/cupons': typeof AuthenticatedComercialCuponsCuponsRoute
+  '/_authenticated/comercial/_etapas/etapas': typeof AuthenticatedComercialEtapasEtapasRoute
   '/_authenticated/comercial/_modelos/modelos': typeof AuthenticatedComercialModelosModelosRoute
   '/_authenticated/comercial/_negociacoes/negociacoes': typeof AuthenticatedComercialNegociacoesNegociacoesRoute
   '/_authenticated/comercial/_propostas/propostas': typeof AuthenticatedComercialPropostasPropostasRoute
@@ -2120,6 +2130,7 @@ export interface FileRouteTypes {
     | '/comercial/base-calculo'
     | '/comercial/contratos'
     | '/comercial/cupons'
+    | '/comercial/etapas'
     | '/comercial/modelos'
     | '/comercial/negociacoes'
     | '/comercial/propostas'
@@ -2325,6 +2336,7 @@ export interface FileRouteTypes {
     | '/comercial/base-calculo'
     | '/comercial/contratos'
     | '/comercial/cupons'
+    | '/comercial/etapas'
     | '/comercial/modelos'
     | '/comercial/negociacoes'
     | '/comercial/propostas'
@@ -2533,6 +2545,7 @@ export interface FileRouteTypes {
     | '/_authenticated/comercial/_base-calculo/base-calculo'
     | '/_authenticated/comercial/_contratos/contratos'
     | '/_authenticated/comercial/_cupons/cupons'
+    | '/_authenticated/comercial/_etapas/etapas'
     | '/_authenticated/comercial/_modelos/modelos'
     | '/_authenticated/comercial/_negociacoes/negociacoes'
     | '/_authenticated/comercial/_propostas/propostas'
@@ -3462,6 +3475,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedComercialModelosModelosRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/comercial/_etapas/etapas': {
+      id: '/_authenticated/comercial/_etapas/etapas'
+      path: '/comercial/etapas'
+      fullPath: '/comercial/etapas'
+      preLoaderRoute: typeof AuthenticatedComercialEtapasEtapasRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/comercial/_cupons/cupons': {
       id: '/_authenticated/comercial/_cupons/cupons'
       path: '/comercial/cupons'
@@ -4178,6 +4198,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedComercialBaseCalculoBaseCalculoRoute: typeof AuthenticatedComercialBaseCalculoBaseCalculoRoute
   AuthenticatedComercialContratosContratosRoute: typeof AuthenticatedComercialContratosContratosRoute
   AuthenticatedComercialCuponsCuponsRoute: typeof AuthenticatedComercialCuponsCuponsRoute
+  AuthenticatedComercialEtapasEtapasRoute: typeof AuthenticatedComercialEtapasEtapasRoute
   AuthenticatedComercialModelosModelosRoute: typeof AuthenticatedComercialModelosModelosRoute
   AuthenticatedComercialNegociacoesNegociacoesRoute: typeof AuthenticatedComercialNegociacoesNegociacoesRoute
   AuthenticatedComercialPropostasPropostasRoute: typeof AuthenticatedComercialPropostasPropostasRoute
@@ -4383,6 +4404,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedComercialContratosContratosRoute,
   AuthenticatedComercialCuponsCuponsRoute:
     AuthenticatedComercialCuponsCuponsRoute,
+  AuthenticatedComercialEtapasEtapasRoute:
+    AuthenticatedComercialEtapasEtapasRoute,
   AuthenticatedComercialModelosModelosRoute:
     AuthenticatedComercialModelosModelosRoute,
   AuthenticatedComercialNegociacoesNegociacoesRoute:

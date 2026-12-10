@@ -18,7 +18,7 @@ const errorMessage = (error: unknown, fallback: string) => error instanceof Erro
     ? ((error as ApiError).response?.data?.message || fallback)
     : fallback;
 
-/** Menu ⋯ de um usuário: editar, mudar senha, permissões, inativar e reativar. */
+/** Menu ⋯ de um usuário: editar, mudar senha, permissões, sessões, inativar e reativar. */
 export default function UserRowActions({ user, onEdit, onPassword }: { user: IEntity; onEdit: (user: IEntity) => void; onPassword: (user: IEntity) => void }) {
   const { can, is } = useVerify();
   const queryClient = useQueryClient();
@@ -63,8 +63,9 @@ export default function UserRowActions({ user, onEdit, onPassword }: { user: IEn
   const canUpdate = can("update_user");
   const canPassword = can("update_user_password");
   const canPermissions = can("list_profile");
+  const canSessions = can("sessoes_user");
   const canToggle = user.active ? can("inactive_user") : can("activate_user");
-  if (!canUpdate && !canPassword && !canPermissions && !canToggle) return null;
+  if (!canUpdate && !canPassword && !canPermissions && !canSessions && !canToggle) return null;
 
   const CONFIRMS = {
     deactivate: { title: `Inativar o usuário ${user.name}?`, description: `Ao prosseguir, o usuário ${user.name} será inativo e não poderá acessar a plataforma.` },
@@ -83,7 +84,12 @@ export default function UserRowActions({ user, onEdit, onPassword }: { user: IEn
               <Link to="/usuarios/$userId/permissoes" params={{ userId: String(user.id) }}><Icon name="lock-keyhole-open" className="w-3.5 h-3.5" /> Permissões</Link>
             </DropdownMenuItem>
           )}
-          {canToggle && (canUpdate || canPassword || canPermissions) && <DropdownMenuSeparator />}
+          {canSessions && (
+            <DropdownMenuItem asChild className="gap-2">
+              <Link to="/usuarios/sessoes" search={{ userId: user.id }}><Icon name="monitor-smartphone" className="w-3.5 h-3.5" /> Sessões</Link>
+            </DropdownMenuItem>
+          )}
+          {canToggle && (canUpdate || canPassword || canPermissions || canSessions) && <DropdownMenuSeparator />}
           {canToggle && (user.active
             ? <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("deactivate")}><Icon name="power-off" className="w-3.5 h-3.5" /> Inativar</DropdownMenuItem>
             : <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("activate")}><Icon name="power" className="w-3.5 h-3.5" /> Reativar</DropdownMenuItem>)}

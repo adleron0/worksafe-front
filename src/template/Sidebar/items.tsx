@@ -338,6 +338,7 @@ export const footerGroup: SidebarGroup = {
         { title: "Perfis", icon: "user-pen", ability: "profile", path: "/usuarios/perfis" },
         { title: "Pedidos de acesso", icon: "user-check", permissions: ["aprovar_acesso_user"], path: "/usuarios/pedidos-acesso", badge: "accessRequests" },
         { title: "Convidados", icon: "user-plus", permissions: ["convidar_externo_user"], path: "/usuarios/convidados" },
+        { title: "Sessões", icon: "monitor-smartphone", permissions: ["sessoes_user"], path: "/usuarios/sessoes" },
       ],
     },
     { title: "Integrações", icon: "unplug", path: "/integracoes", ability: "financeiro" },

@@ -5,6 +5,7 @@ import StatusBadge from "@/components/general-components/StatusBadge";
 import type { DataColumn } from "@/components/general-components/DataTable";
 import { formatCPF } from "@/utils/cpf-mask";
 import { IEntity } from "../-interfaces/entity.interface";
+import { LastSeen } from "../../-shared/sessions";
 
 const muted = "text-xs text-muted-foreground";
 
@@ -54,6 +55,10 @@ export const userColumns: DataColumn<IEntity>[] = [
         {user.email && <p className={`${muted} truncate`}>{user.email}</p>}
       </div>
     ),
+  },
+  {
+    id: "lastSeenAt", header: "Último acesso", className: "whitespace-nowrap",
+    cell: (user) => <LastSeen value={user.lastSeenAt} />,
   },
   {
     id: "createdAt", header: "Criado em", className: "whitespace-nowrap",

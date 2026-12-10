@@ -13,6 +13,8 @@ export interface IEntity {
   createdAt?: string;
   updatedAt?: string;
   inactiveAt?: string | null;
+  /** última vez que fez qualquer coisa no sistema */
+  lastSeenAt?: string | null;
   profile?: {
     name: string;
   };

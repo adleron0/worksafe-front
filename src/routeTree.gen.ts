@@ -50,6 +50,7 @@ import { Route as IndexPropostaRascunhoProposalIdRouteImport } from './pages/_in
 import { Route as IndexOsOrderIdImprimirRouteImport } from './pages/_index/os.$orderId.imprimir'
 import { Route as IndexCertificadosNomeIdRouteImport } from './pages/_index/certificados/$nome.$id'
 import { Route as IndexAuthStudentLoginRouteImport } from './pages/_index/auth/student/login'
+import { Route as AuthenticatedUsuariosUsuariosSessoesRouteImport } from './pages/_authenticated/usuarios/_usuarios/sessoes'
 import { Route as AuthenticatedUsuariosUsuariosPedidosAcessoRouteImport } from './pages/_authenticated/usuarios/_usuarios/pedidos-acesso'
 import { Route as AuthenticatedUsuariosUsuariosNovoRouteImport } from './pages/_authenticated/usuarios/_usuarios/novo'
 import { Route as AuthenticatedUsuariosUsuariosConvidadosRouteImport } from './pages/_authenticated/usuarios/_usuarios/convidados'
@@ -445,6 +446,12 @@ const IndexAuthStudentLoginRoute = IndexAuthStudentLoginRouteImport.update({
   path: '/auth/student/login',
   getParentRoute: () => IndexRoute,
 } as any)
+const AuthenticatedUsuariosUsuariosSessoesRoute =
+  AuthenticatedUsuariosUsuariosSessoesRouteImport.update({
+    id: '/usuarios/_usuarios/sessoes',
+    path: '/usuarios/sessoes',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedUsuariosUsuariosPedidosAcessoRoute =
   AuthenticatedUsuariosUsuariosPedidosAcessoRouteImport.update({
     id: '/usuarios/_usuarios/pedidos-acesso',
@@ -1627,6 +1634,7 @@ export interface FileRoutesByFullPath {
   '/usuarios/convidados': typeof AuthenticatedUsuariosUsuariosConvidadosRoute
   '/usuarios/novo': typeof AuthenticatedUsuariosUsuariosNovoRoute
   '/usuarios/pedidos-acesso': typeof AuthenticatedUsuariosUsuariosPedidosAcessoRoute
+  '/usuarios/sessoes': typeof AuthenticatedUsuariosUsuariosSessoesRoute
   '/auth/student/login': typeof IndexAuthStudentLoginRoute
   '/certificados/$nome/$id': typeof IndexCertificadosNomeIdRoute
   '/os/$orderId/imprimir': typeof IndexOsOrderIdImprimirRoute
@@ -1840,6 +1848,7 @@ export interface FileRoutesByTo {
   '/usuarios/convidados': typeof AuthenticatedUsuariosUsuariosConvidadosRoute
   '/usuarios/novo': typeof AuthenticatedUsuariosUsuariosNovoRoute
   '/usuarios/pedidos-acesso': typeof AuthenticatedUsuariosUsuariosPedidosAcessoRoute
+  '/usuarios/sessoes': typeof AuthenticatedUsuariosUsuariosSessoesRoute
   '/auth/student/login': typeof IndexAuthStudentLoginRoute
   '/certificados/$nome/$id': typeof IndexCertificadosNomeIdRoute
   '/os/$orderId/imprimir': typeof IndexOsOrderIdImprimirRoute
@@ -2057,6 +2066,7 @@ export interface FileRoutesById {
   '/_authenticated/usuarios/_usuarios/convidados': typeof AuthenticatedUsuariosUsuariosConvidadosRoute
   '/_authenticated/usuarios/_usuarios/novo': typeof AuthenticatedUsuariosUsuariosNovoRoute
   '/_authenticated/usuarios/_usuarios/pedidos-acesso': typeof AuthenticatedUsuariosUsuariosPedidosAcessoRoute
+  '/_authenticated/usuarios/_usuarios/sessoes': typeof AuthenticatedUsuariosUsuariosSessoesRoute
   '/_index/auth/student/login': typeof IndexAuthStudentLoginRoute
   '/_index/certificados/$nome/$id': typeof IndexCertificadosNomeIdRoute
   '/_index/os/$orderId/imprimir': typeof IndexOsOrderIdImprimirRoute
@@ -2273,6 +2283,7 @@ export interface FileRouteTypes {
     | '/usuarios/convidados'
     | '/usuarios/novo'
     | '/usuarios/pedidos-acesso'
+    | '/usuarios/sessoes'
     | '/auth/student/login'
     | '/certificados/$nome/$id'
     | '/os/$orderId/imprimir'
@@ -2486,6 +2497,7 @@ export interface FileRouteTypes {
     | '/usuarios/convidados'
     | '/usuarios/novo'
     | '/usuarios/pedidos-acesso'
+    | '/usuarios/sessoes'
     | '/auth/student/login'
     | '/certificados/$nome/$id'
     | '/os/$orderId/imprimir'
@@ -2702,6 +2714,7 @@ export interface FileRouteTypes {
     | '/_authenticated/usuarios/_usuarios/convidados'
     | '/_authenticated/usuarios/_usuarios/novo'
     | '/_authenticated/usuarios/_usuarios/pedidos-acesso'
+    | '/_authenticated/usuarios/_usuarios/sessoes'
     | '/_index/auth/student/login'
     | '/_index/certificados/$nome/$id'
     | '/_index/os/$orderId/imprimir'
@@ -3082,6 +3095,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/auth/student/login'
       preLoaderRoute: typeof IndexAuthStudentLoginRouteImport
       parentRoute: typeof IndexRoute
+    }
+    '/_authenticated/usuarios/_usuarios/sessoes': {
+      id: '/_authenticated/usuarios/_usuarios/sessoes'
+      path: '/usuarios/sessoes'
+      fullPath: '/usuarios/sessoes'
+      preLoaderRoute: typeof AuthenticatedUsuariosUsuariosSessoesRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/usuarios/_usuarios/pedidos-acesso': {
       id: '/_authenticated/usuarios/_usuarios/pedidos-acesso'
@@ -4411,6 +4431,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedUsuariosUsuariosConvidadosRoute: typeof AuthenticatedUsuariosUsuariosConvidadosRoute
   AuthenticatedUsuariosUsuariosNovoRoute: typeof AuthenticatedUsuariosUsuariosNovoRoute
   AuthenticatedUsuariosUsuariosPedidosAcessoRoute: typeof AuthenticatedUsuariosUsuariosPedidosAcessoRoute
+  AuthenticatedUsuariosUsuariosSessoesRoute: typeof AuthenticatedUsuariosUsuariosSessoesRoute
   AuthenticatedInventariosAreasIndexRoute: typeof AuthenticatedInventariosAreasIndexRoute
   AuthenticatedSuprimentosEquipamentosIndexRoute: typeof AuthenticatedSuprimentosEquipamentosIndexRoute
   AuthenticatedSuprimentosEstoqueIndexRoute: typeof AuthenticatedSuprimentosEstoqueIndexRoute
@@ -4694,6 +4715,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
     AuthenticatedUsuariosUsuariosNovoRoute,
   AuthenticatedUsuariosUsuariosPedidosAcessoRoute:
     AuthenticatedUsuariosUsuariosPedidosAcessoRoute,
+  AuthenticatedUsuariosUsuariosSessoesRoute:
+    AuthenticatedUsuariosUsuariosSessoesRoute,
   AuthenticatedInventariosAreasIndexRoute:
     AuthenticatedInventariosAreasIndexRoute,
   AuthenticatedSuprimentosEquipamentosIndexRoute:

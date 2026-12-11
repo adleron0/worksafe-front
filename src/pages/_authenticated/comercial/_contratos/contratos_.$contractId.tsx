@@ -27,6 +27,7 @@ import { SwitchToMeasurementDialog, WorkMeasurementsSection } from "./-WorkMeasu
 import { ProgressMeasurementsSection } from "./-ProgressMeasurements";
 import { NumField } from "../-shared/commercial";
 import { DocumentPaper } from "../-shared/document";
+import { CancelImpactNotes, useCancelImpact } from "../-shared/cancel-sale";
 import { KIND_LABEL, formatCnpj } from "../-shared/proposals";
 import { docLabel } from "@/utils/documento";
 import VagasDoItem, { useContractReservations } from "@/pages/_authenticated/treinamentos/_turmas/-empresas/VagasDoItem";
@@ -451,17 +452,20 @@ function ClassDialog({ contract, slot, onClose, onDone }: { contract: Contract; 
 
 const STATUS_TEXT: Record<ContractStatus, { title: string; description: string; action: string }> = {
   concluido: { title: "Concluir o contrato", description: "Marca o serviço ou treinamento como entregue. Contrato concluído não recebe faturamento novo; os títulos já lançados continuam no financeiro.", action: "Concluir" },
-  cancelado: { title: "Cancelar a venda", description: "Só é possível se não houver conta a receber em aberto desta venda. A proposta continua aceita no histórico, e dá para reabrir a venda depois.", action: "Cancelar a venda" },
+  cancelado: { title: "Cancelar a venda", description: "A proposta continua aceita no histórico, e dá para reabrir a venda depois.", action: "Cancelar a venda" },
   vigente: { title: "Reabrir o contrato", description: "O contrato volta a ficar vigente e pode receber faturamento.", action: "Reabrir" },
 };
 
 function StatusDialog({ contract, target, onClose, onDone }: { contract: Contract; target: ContractStatus; onClose: () => void; onDone: (contract: Contract) => void }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
+  const [cancelReceivables, setCancelReceivables] = useState(true);
+  const cancelling = target === "cancelado";
+  const { data: impact, isLoading: loadingImpact } = useCancelImpact(cancelling ? contract.id : null);
   const text = STATUS_TEXT[target];
   const { mutate, isPending } = useMutation({
-    mutationFn: () => commercialApi.patch<Contract>(`contracts/status/${contract.id}`, { status: target, note }),
-    onSuccess: (result) => { onDone(result); toast({ title: "Contrato atualizado", variant: "success" }); onClose(); },
+    mutationFn: () => commercialApi.patch<Contract>(`contracts/status/${contract.id}`, { status: target, note, ...(cancelling ? { cancelReceivables } : {}) }),
+    onSuccess: (result) => { onDone(result); toast({ title: cancelling ? "Venda cancelada" : "Contrato atualizado", variant: "success" }); onClose(); },
     onError: (err) => setError(errorMessage(err)),
   });
   return (
@@ -471,12 +475,13 @@ function StatusDialog({ contract, target, onClose, onDone }: { contract: Contrac
           <DialogTitle>{text.title} {contract.number}</DialogTitle>
           <DialogDescription>{text.description}</DialogDescription>
         </DialogHeader>
+        {cancelling && <CancelImpactNotes impact={impact} loading={loadingImpact} cancelReceivables={cancelReceivables} onCancelReceivables={setCancelReceivables} />}
         <div><Label htmlFor="statusNote">Observação (opcional)</Label>
           <Textarea id="statusNote" className="mt-1" rows={3} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></div>
         {error && <p className="text-red-500 text-sm">{error}</p>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
-          <Button type="button" disabled={isPending} onClick={() => mutate()}>{text.action}</Button>
+          <Button type="button" variant={cancelling ? "destructive" : "default"} disabled={isPending || (cancelling && loadingImpact)} onClick={() => mutate()}>{text.action}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

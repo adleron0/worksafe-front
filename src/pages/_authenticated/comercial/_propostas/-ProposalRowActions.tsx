@@ -7,7 +7,10 @@ import Icon from "@/components/general-components/Icon";
 import { RowActionsTrigger } from "@/components/general-components/DataTable";
 import { COMMERCIAL_ABILITY } from "../-shared/commercial";
 import { CancelProposalDialog } from "../-shared/cancel-sale";
-import { ProposalRow, ProposalStatus, REVISE_WARNING } from "../-shared/proposals";
+import { ProposalRow, ProposalStatus, reviseWarning } from "../-shared/proposals";
+
+/** Situações em que dá para enviar (de novo): enviada e visualizada já estão com o cliente. */
+const UNSENT: ProposalStatus[] = ["rascunho", "recusada", "expirada", "cancelada"];
 
 /** Situações em que a proposta já tem link do cliente. */
 const LINKED: ProposalStatus[] = ["enviada", "visualizada", "aceita", "recusada", "expirada"];
@@ -37,21 +40,22 @@ type Confirm = "link" | "email" | "archive" | "revise";
 export default function ProposalRowActions({ row, handlers, onCard = false }: { row: ProposalRow; handlers: ProposalRowHandlers; onCard?: boolean }) {
   const { can } = useVerify();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  // cancelar, ou recusar a aceita: a venda vai junto, com a escolha das contas em aberto
+  const [cancelling, setCancelling] = useState<"cancelada" | "recusada" | null>(null);
   const canCreate = can(`create_${COMMERCIAL_ABILITY}`);
   const canUpdate = can(`update_${COMMERCIAL_ABILITY}`);
   const { open, openPanel, pdf, copyLink, send, decide, act } = handlers;
 
   const CONFIRMS: Record<Confirm, { title: string; description: string; run: () => void; slide?: string }> = {
-    revise: { title: `Criar uma revisão de ${row.number}?`, description: REVISE_WARNING, run: () => act(row, "revise"), slide: "Deslize para criar a revisão" },
+    revise: { title: `Criar uma revisão de ${row.number}?`, description: reviseWarning(row.status), run: () => act(row, "revise"), slide: "Deslize para criar a revisão" },
     link: {
       title: `Criar o link de ${row.number}?`,
-      description: "O documento é congelado e a proposta ganha um link para o cliente ler e aceitar. Nenhum e-mail é enviado: o link é copiado para você mandar por onde quiser. Depois disso ela não é mais editada: para mudar algo, cria-se uma revisão.",
+      description: `O documento é congelado e a proposta ganha um link para o cliente ler e aceitar${row.status !== "rascunho" ? " (o mesmo link de antes, se já tinha)" : ""}. Nenhum e-mail é enviado: o link é copiado para você mandar por onde quiser. Se precisar mudar depois, é só editar: ela volta a rascunho até ser enviada de novo.`,
       run: () => send(row, false),
     },
     email: {
       title: `Enviar ${row.number} por e-mail?`,
-      description: "O documento é congelado e o link é enviado para o e-mail do contato do cliente desta proposta. Depois de enviada ela não é mais editada: para mudar algo, cria-se uma revisão.",
+      description: "O documento é congelado e o link é enviado para o e-mail do contato do cliente desta proposta. Se precisar mudar depois, é só editar: ela volta a rascunho até ser enviada de novo.",
       run: () => send(row, true),
     },
     archive: {
@@ -77,24 +81,25 @@ export default function ProposalRowActions({ row, handlers, onCard = false }: { 
           <DropdownMenuItem className="gap-2" onSelect={() => openPanel(row)}><Icon name="panel-right-open" className="w-3 h-3" /> Painel da proposta</DropdownMenuItem>
           <DropdownMenuItem className="gap-2" onSelect={() => pdf(row)}><Icon name="file-down" className="w-3 h-3" /> Baixar PDF</DropdownMenuItem>
           {LINKED.includes(row.status) && <DropdownMenuItem className="gap-2" onSelect={() => copyLink(row)}><Icon name="link" className="w-3 h-3" /> Copiar link do cliente</DropdownMenuItem>}
-          {canUpdate && row.status === "rascunho" && !row.inactiveAt && (<>
+          {/* sem trava por situação: o que a mudança implica vem como aviso antes de confirmar */}
+          {canUpdate && UNSENT.includes(row.status) && (<>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("link")}><Icon name="copy" className="w-3 h-3" /> Criar e copiar o link</DropdownMenuItem>
-            <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("email")}><Icon name="send" className="w-3 h-3" /> Enviar por e-mail</DropdownMenuItem>
+            <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("link")}><Icon name="copy" className="w-3 h-3" /> {row.status === "rascunho" ? "Criar e copiar o link" : "Enviar de novo (copiar o link)"}</DropdownMenuItem>
+            <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("email")}><Icon name="send" className="w-3 h-3" /> {row.status === "rascunho" ? "Enviar por e-mail" : "Enviar de novo por e-mail"}</DropdownMenuItem>
           </>)}
-          {canUpdate && (row.status === "enviada" || row.status === "visualizada") && !row.inactiveAt && (<>
+          {canUpdate && (<>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="gap-2" onSelect={() => decide(row, "aceita")}><Icon name="check" className="w-3 h-3" /> Registrar aceite</DropdownMenuItem>
-            <DropdownMenuItem className="gap-2" onSelect={() => decide(row, "recusada")}><Icon name="x" className="w-3 h-3" /> Registrar recusa</DropdownMenuItem>
+            {row.status !== "aceita" && <DropdownMenuItem className="gap-2" onSelect={() => decide(row, "aceita")}><Icon name="check" className="w-3 h-3" /> Registrar aceite</DropdownMenuItem>}
+            {row.status !== "recusada" && <DropdownMenuItem className="gap-2" onSelect={() => (row.status === "aceita" ? setCancelling("recusada") : decide(row, "recusada"))}><Icon name="x" className="w-3 h-3" /> Registrar recusa</DropdownMenuItem>}
           </>)}
           <DropdownMenuSeparator />
           {canCreate && <DropdownMenuItem className="gap-2" onSelect={() => act(row, "duplicate")}><Icon name="copy" className="w-3 h-3" /> Duplicar</DropdownMenuItem>}
-          {canCreate && ["enviada", "visualizada", "recusada", "expirada"].includes(row.status) && (
+          {canCreate && row.status !== "rascunho" && (
             <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("revise")}><Icon name="git-branch" className="w-3 h-3" /> Criar revisão</DropdownMenuItem>
           )}
           {/* sem trava: quem pode alterar cancela em qualquer situação (a janela avisa o que a situação implica) */}
           {canUpdate && row.status !== "cancelada" && (
-            <DropdownMenuItem className="gap-2" onSelect={() => setCancelling(true)}><Icon name="ban" className="w-3 h-3" /> Cancelar proposta</DropdownMenuItem>
+            <DropdownMenuItem className="gap-2" onSelect={() => setCancelling("cancelada")}><Icon name="ban" className="w-3 h-3" /> Cancelar proposta</DropdownMenuItem>
           )}
           {can(`inactive_${COMMERCIAL_ABILITY}`) && !row.inactiveAt && (
             <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("archive")}><Icon name="archive" className="w-3 h-3" /> Arquivar (tirar da lista)</DropdownMenuItem>
@@ -105,7 +110,7 @@ export default function ProposalRowActions({ row, handlers, onCard = false }: { 
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {cancelling && <CancelProposalDialog row={row} onClose={() => setCancelling(false)} />}
+      {cancelling && <CancelProposalDialog row={row} target={cancelling} onClose={() => setCancelling(null)} />}
 
       {confirm && (
         <ConfirmDialog open onOpenChange={(isOpen) => { if (!isOpen) setConfirm(null); }} title={CONFIRMS[confirm].title} description={CONFIRMS[confirm].description} slideLabel={CONFIRMS[confirm].slide}

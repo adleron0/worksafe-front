@@ -1,3 +1,4 @@
+import SlideConfirm from "@/components/general-components/SlideConfirm";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -74,7 +75,11 @@ const DESCRIPTION: Partial<Record<ProposalRow["status"], string>> = {
 };
 
 /** Cancela a proposta em qualquer situação. Se ela já virou venda, a venda é cancelada junto. */
-export function CancelProposalDialog({ row, onClose }: { row: ProposalRow; onClose: () => void }) {
+/**
+ * Cancelar a proposta (ou registrar a recusa de uma aceita): se há venda, ela vai junto, e a
+ * pessoa escolhe aqui o que fazer com as contas em aberto. Nada em cascata sem ela saber.
+ */
+export function CancelProposalDialog({ row, onClose, target = "cancelada" }: { row: ProposalRow; onClose: () => void; target?: "cancelada" | "recusada" }) {
   const queryClient = useQueryClient();
   const sale = row.status === "aceita" && row.contract && row.contract.status !== "cancelado" ? row.contract : null;
   const { data: impact, isLoading } = useCancelImpact(sale?.id);
@@ -82,38 +87,46 @@ export function CancelProposalDialog({ row, onClose }: { row: ProposalRow; onClo
   const [cancelReceivables, setCancelReceivables] = useState(true);
   const [error, setError] = useState("");
   const { mutate, isPending } = useMutation({
-    mutationFn: () => commercialApi.patch(`proposals/status/${row.id}`, { status: "cancelada", note, cancelReceivables: !!sale && cancelReceivables }),
+    // force: os avisos (a venda vai junto) já estão nesta janela
+    mutationFn: () => commercialApi.patch(`proposals/status/${row.id}`, { status: target, note, cancelReceivables: !!sale && cancelReceivables, force: true }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [PROPOSALS_KEY] });
       queryClient.invalidateQueries({ queryKey: [CONTRACTS_KEY] });
       if (sale) queryClient.invalidateQueries({ queryKey: [CONTRACT_KEY, String(sale.id)] });
       // as contas canceladas mudam o Contas a Receber
       queryClient.invalidateQueries({ predicate: (query) => String(query.queryKey[0] ?? "").startsWith("list") });
-      toast({ title: sale ? `${row.number} e a venda canceladas` : `${row.number} cancelada`, variant: "success" });
+      const done = target === "recusada" ? "recusada" : "cancelada";
+      toast({ title: sale ? `${row.number} ${done}, e a venda cancelada` : `${row.number} ${done}`, variant: "success" });
       onClose();
     },
     onError: (err) => setError(errorMessage(err)),
   });
   const description = row.status === "aceita"
     ? sale
-      ? `A proposta já foi aceita e virou a venda ${impact?.contract.number ?? ""}. Cancelar a proposta cancela a venda junto; as duas continuam no histórico, e a venda pode ser reaberta depois.`
+      ? `A proposta já foi aceita e virou a venda ${impact?.contract.number ?? ""}. ${target === "recusada" ? "Registrar a recusa" : "Cancelar a proposta"} cancela a venda junto; as duas continuam no histórico, e a venda volta se a proposta for aceita de novo.`
       : "A proposta já foi aceita. Ela passa a constar como cancelada e continua no histórico."
     : DESCRIPTION[row.status] ?? "A proposta deixa de valer. Ela continua no histórico.";
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Cancelar {row.number}?</DialogTitle>
+          <DialogTitle>{target === "recusada" ? `Registrar a recusa de ${row.number}?` : `Cancelar ${row.number}?`}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {sale && <CancelImpactNotes impact={impact} loading={isLoading} cancelReceivables={cancelReceivables} onCancelReceivables={setCancelReceivables} />}
         <div><Label htmlFor={`cancelNote-${row.id}`}>Motivo (opcional)</Label>
           <Textarea id={`cancelNote-${row.id}`} className="mt-1" rows={3} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></div>
         {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-        <DialogFooter>
+        {/* com a venda indo junto, confirma deslizando (pesa mais que um clique) */}
+        {sale ? (<>
+          {!isLoading && <SlideConfirm label={target === "recusada" ? "Deslize para recusar e cancelar a venda" : "Deslize para cancelar a proposta e a venda"} pending={isPending} onConfirm={() => mutate()} />}
           <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
-          <Button type="button" variant="destructive" disabled={isPending || (!!sale && isLoading)} onClick={() => mutate()}>{isPending ? "Cancelando..." : sale ? "Cancelar proposta e venda" : "Cancelar proposta"}</Button>
-        </DialogFooter>
+        </>) : (
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
+            <Button type="button" variant="destructive" disabled={isPending} onClick={() => mutate()}>{isPending ? "Salvando..." : target === "recusada" ? "Registrar recusa" : "Cancelar proposta"}</Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -44,6 +44,7 @@ const NOTICE: Record<string, { title: string; text: string }> = {
   expirada: { title: "Validade vencida", text: "A validade desta proposta venceu. Peça uma versão atualizada a quem enviou." },
   substituida: { title: "Há uma versão mais nova", text: "Esta proposta foi substituída por uma revisão. Use o link mais recente que você recebeu." },
   cancelada: { title: "Proposta cancelada", text: "Esta proposta foi cancelada e não está mais disponível." },
+  rascunho: { title: "Proposta em ajuste", text: "A empresa está ajustando esta proposta. Quando ela for enviada de novo, este mesmo link mostra a versão nova." },
 };
 
 interface Props {

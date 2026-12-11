@@ -12,11 +12,13 @@ import { EntityBadge } from "@/components/general-components/EntitySelect";
 import { cn } from "@/lib/utils";
 import { RecordFilesPanel } from "@/pages/_authenticated/arquivos/-shared/record-files";
 import DecisionDialog, { DecisionExtra } from "../_propostas/-DecisionDialog";
+import { WarningsConfirm, confirmWarnings } from "./status-confirm";
+import { CancelProposalDialog } from "./cancel-sale";
 import { ACTIVITIES_KEY, ACTIVITY_PERMISSION, ACTIVITY_TYPES, Activity, ActivityItem, ActivityList, dueLabel, useActivityDialogs, useActivityUsers } from "./activities";
 import { COMMERCIAL_ABILITY, Tip, commercialApi, dateBr, errorMessage, money, todayIso } from "./commercial";
 import { CONTRACT_KEY, Contract, ContractStatusBadge } from "./contracts";
 import { ProposalStageBox } from "./stages";
-import { EVENT_LABEL, KindBadge, PROPOSAL_KEY, PROPOSALS_KEY, Proposal, ProposalStatus, STATUS_LABEL, StatusBadge } from "./proposals";
+import { EVENT_LABEL, KindBadge, PROPOSAL_KEY, PROPOSALS_KEY, Proposal, ProposalRow, ProposalStatus, STATUS_LABEL, StatusBadge } from "./proposals";
 
 /**
  * Painel da proposta: uma ficha rápida, aberta ao lado da lista (ou da
@@ -69,16 +71,25 @@ function ProposalPanel({ proposalId, createdBy }: { proposalId: number; createdB
   const contactName = proposal?.draft.contactName ?? null;
   const { dialogs, register, schedule, edit, complete } = useActivityDialogs({ proposalId }, contactName);
 
+  // a situação não trava: o que a API pede para conferir aparece numa janela, e confirmando vai com force
+  type Decide = { status: "aceita" | "recusada"; note: string; extra?: DecisionExtra; force?: boolean };
+  const [forceAsk, setForceAsk] = useState<{ input: Decide; warnings: string[] } | null>(null);
+  // recusar a aceita cancela a venda: abre a janela do cancelamento, com a escolha das contas em aberto
+  const [refusingSale, setRefusingSale] = useState(false);
   const { mutate: decide, isPending: deciding } = useMutation({
-    mutationFn: ({ status, note, extra }: { status: "aceita" | "recusada"; note: string; extra?: DecisionExtra }) =>
-      commercialApi.patch<Proposal>(`proposals/status/${proposalId}`, { status, note, ...(extra ?? {}) }),
+    mutationFn: ({ status, note, extra, force }: Decide) =>
+      commercialApi.patch<Proposal>(`proposals/status/${proposalId}`, { status, note, ...(extra ?? {}), ...(force ? { force } : {}) }),
     onSuccess: (result) => {
       queryClient.setQueryData([PROPOSAL_KEY, String(proposalId)], result);
       queryClient.invalidateQueries({ queryKey: [PROPOSALS_KEY] });
-      setDecision(null);
+      setDecision(null); setForceAsk(null);
       toast({ title: `Proposta ${result.number} ${result.status === "aceita" ? "aceita" : "recusada"}`, variant: "success" });
     },
-    onError: (err) => toast({ title: "Não foi possível concluir", description: errorMessage(err), variant: "destructive" }),
+    onError: (err, input) => {
+      const warnings = confirmWarnings(err);
+      if (warnings && !input.force) { setDecision(null); setForceAsk({ input, warnings }); return; }
+      toast({ title: "Não foi possível concluir", description: errorMessage(err), variant: "destructive" });
+    },
   });
 
   const pending = useMemo(() => (activities?.rows ?? []).filter((row) => row.status === "pendente")
@@ -154,9 +165,10 @@ function ProposalPanel({ proposalId, createdBy }: { proposalId: number; createdB
             <Button asChild size="sm" variant="outline"><a href={whatsapp} target="_blank" rel="noopener noreferrer"><Icon name="message-circle" className="w-4 h-4 mr-1" /> WhatsApp</a></Button>
           </Tip>
         )}
-        {sent && canUpdate && !proposal.inactiveAt && (<>
-          <Button type="button" size="sm" variant="outline" onClick={() => setDecision("aceita")}><Icon name="check" className="w-4 h-4 mr-1" /> Registrar aceite</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setDecision("recusada")}>Registrar recusa</Button>
+        {/* sem trava por situação: aceite e recusa em qualquer uma (avisos antes de confirmar) */}
+        {canUpdate && status !== "substituida" && (<>
+          {status !== "aceita" && <Button type="button" size="sm" variant={sent ? "outline" : "ghost"} onClick={() => setDecision("aceita")}><Icon name="check" className="w-4 h-4 mr-1" /> Registrar aceite</Button>}
+          {status !== "recusada" && <Button type="button" size="sm" variant="ghost" onClick={() => (status === "aceita" ? setRefusingSale(true) : setDecision("recusada"))}>Registrar recusa</Button>}
         </>)}
       </div>
 
@@ -233,6 +245,14 @@ function ProposalPanel({ proposalId, createdBy }: { proposalId: number; createdB
       {decision && (
         <DecisionDialog decision={decision} number={proposal.number} pending={deciding} onClose={() => setDecision(null)}
           onConfirm={(note, extra) => decide({ status: decision, note, extra })} />
+      )}
+      {refusingSale && (
+        <CancelProposalDialog target="recusada" onClose={() => { setRefusingSale(false); queryClient.invalidateQueries({ queryKey: [PROPOSAL_KEY, String(proposalId)] }); }}
+          row={{ id: proposal.id, number: proposal.number, status: proposal.status, contract: proposal.contract ? { id: proposal.contract.id, status: proposal.contract.status as NonNullable<ProposalRow["contract"]>["status"] } : null } as ProposalRow} />
+      )}
+      {forceAsk && (
+        <WarningsConfirm title={`${forceAsk.input.status === "aceita" ? "Registrar o aceite de" : "Registrar a recusa de"} ${proposal.number}?`}
+          warnings={forceAsk.warnings} pending={deciding} onClose={() => setForceAsk(null)} onConfirm={() => decide({ ...forceAsk.input, force: true })} />
       )}
     </div>
   );

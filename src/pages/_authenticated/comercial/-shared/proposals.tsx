@@ -145,6 +145,9 @@ export interface VariableOption { key: string; label: string; block?: boolean }
 
 /** Aviso antes de criar a revisão: o link que o cliente tem para de valer na hora, antes de a revisão ser enviada. */
 export const REVISE_WARNING = "O link que o cliente tem deixa de valer agora: quem abrir verá que há uma versão mais nova. A revisão nasce em rascunho e só chega ao cliente quando for enviada. Se o cliente está prestes a aceitar, espere.";
+/** Revisar a aceita não mexe nela nem na venda: a versão nova nasce ao lado, em rascunho. */
+export const REVISE_ACCEPTED = "A proposta continua aceita e a venda não muda. A revisão nasce em rascunho, ao lado dela, para negociar um aditivo ou uma nova condição; se ela for aceita depois, vira outra venda.";
+export const reviseWarning = (status: ProposalStatus) => (status === "aceita" ? REVISE_ACCEPTED : REVISE_WARNING);
 
 /** Proposta enviada (ou visualizada): a tela é só acompanhamento e vale ir buscar o que mudou do lado do cliente. */
 export const isFollowUp = (proposal?: { status: ProposalStatus } | null) => proposal?.status === "enviada" || proposal?.status === "visualizada";

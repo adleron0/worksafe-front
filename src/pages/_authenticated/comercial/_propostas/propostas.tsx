@@ -21,6 +21,7 @@ import { dueLabel } from "../-shared/activities";
 import { ProposalPanelSheet } from "../-shared/proposal-panel";
 import { downloadProposalPdf } from "../-shared/pdf";
 import DecisionDialog from "./-DecisionDialog";
+import { WarningsConfirm, confirmWarnings } from "../-shared/status-confirm";
 import ProposalSummary, { NEGOTIATION } from "./-ProposalSummary";
 import ProposalRowActions, { ProposalRowAction, ProposalRowHandlers } from "./-ProposalRowActions";
 import { proposalColumns } from "./-proposalColumns";
@@ -137,19 +138,25 @@ function ProposalsPage() {
     },
     onError: (err) => toast({ title: "Não foi possível copiar o link", description: errorMessage(err), variant: "destructive" }),
   });
+  // a situação não trava: o que a API pede para conferir aparece numa janela, e confirmando vai com force
+  type StatusChange = { row: ProposalRow; status: "enviada" | "aceita" | "recusada"; note?: string; notify?: boolean; customerOrderNumber?: string; customerOrderDate?: string; force?: boolean };
+  const [forceAsk, setForceAsk] = useState<{ change: StatusChange; warnings: string[] } | null>(null);
   const { mutate: changeStatus, isPending: changing } = useMutation({
-    mutationFn: ({ row, ...body }: { row: ProposalRow; status: "enviada" | "aceita" | "recusada"; note?: string; notify?: boolean; customerOrderNumber?: string; customerOrderDate?: string }) =>
+    mutationFn: ({ row, ...body }: StatusChange) =>
       commercialApi.patch<Proposal>(`proposals/status/${row.id}`, body),
     onSuccess: async (result, body) => {
-      refresh(); setDecision(null);
+      refresh(); setDecision(null); setForceAsk(null);
       if (result.status !== "enviada") { toast({ title: `Proposta ${result.number} ${result.status === "aceita" ? "aceita" : "recusada"}`, variant: "success" }); return; }
       const copied = await copyLink(result);
       if (result.emailError) toast({ title: "Proposta enviada, mas o e-mail falhou", description: `${result.emailError} ${copied ? "O link foi copiado: mande por outro canal." : "Abra a proposta para copiar o link."}`, variant: "destructive" });
       else if (body.notify) toast({ title: "Proposta enviada", description: `O link foi enviado para ${result.draft.contactEmail}${copied ? " e também copiado" : ""}.`, variant: "success" });
       else toast({ title: "Link criado", description: copied ? "O link foi copiado: cole no e-mail ou no WhatsApp para o cliente." : "Abra a proposta para copiar o link.", variant: "success" });
     },
-    // o que falta para enviar (parcelas, validade, e-mail do contato) vem na mensagem
-    onError: (err) => toast({ title: "Não foi possível concluir", description: errorMessage(err), variant: "destructive" }),
+    onError: (err, change) => {
+      const warnings = confirmWarnings(err);
+      if (warnings && !change.force) { setDecision(null); setForceAsk({ change, warnings }); return; }
+      toast({ title: "Não foi possível concluir", description: errorMessage(err), variant: "destructive" });
+    },
   });
 
   if (!can(`view_${COMMERCIAL_ABILITY}`)) return null;
@@ -334,6 +341,11 @@ function ProposalsPage() {
       {decision && (
         <DecisionDialog decision={decision.kind} number={decision.row.number} pending={changing} onClose={() => setDecision(null)}
           onConfirm={(note, extra) => changeStatus({ row: decision.row, status: decision.kind, note, ...extra })} />
+      )}
+      {forceAsk && (
+        <WarningsConfirm title={`${forceAsk.change.status === "enviada" ? "Enviar" : forceAsk.change.status === "aceita" ? "Registrar o aceite de" : "Registrar a recusa de"} ${forceAsk.change.row.number}?`}
+          warnings={forceAsk.warnings} pending={changing} onClose={() => setForceAsk(null)}
+          onConfirm={() => changeStatus({ ...forceAsk.change, force: true })} />
       )}
     </>
   );

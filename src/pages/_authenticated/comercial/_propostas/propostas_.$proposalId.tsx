@@ -15,8 +15,10 @@ import { cn } from "@/lib/utils";
 import { NewDealDialog } from "../_negociacoes/negociacoes";
 import { COMMERCIAL_ABILITY, NumField, Tip, commercialApi, dateBr, errorMessage, money, newUid, percent, MARGIN_ZONES, marginZoneOf } from "../-shared/commercial";
 import {
-  CustomerOption, DraftSection, KIND_ITEMS, KIND_LABEL, isBlankItem, isFollowUp, REVISE_WARNING, PROPOSALS_KEY, PROPOSAL_KEY, Proposal, ProposalCalc, ProposalDraft, ProposalOptions, STATUS_LABEL, StatusBadge,
+  CustomerOption, DraftSection, KIND_ITEMS, KIND_LABEL, isBlankItem, isFollowUp, reviseWarning, PROPOSALS_KEY, PROPOSAL_KEY, Proposal, ProposalCalc, ProposalDraft, ProposalOptions, ProposalRow, ProposalStatus, STATUS_LABEL, StatusBadge,
 } from "../-shared/proposals";
+import { CancelProposalDialog } from "../-shared/cancel-sale";
+import { WarningsConfirm, confirmWarnings } from "../-shared/status-confirm";
 import { ProposalStageBox } from "../-shared/stages";
 import { ACTIVITY_PERMISSION, ActivityPanel } from "../-shared/activities";
 import { downloadProposalPdf } from "../-shared/pdf";
@@ -32,6 +34,13 @@ import WizardSteps, { STEPS, StepKey, StepState } from "./-WizardSteps";
 import { RentalConditionsPanel, RentalPeriodPanel } from "./-RentalTerms";
 import { MeasurementPlanEditor, defaultPlan } from "../-shared/measurement";
 import { useBotContext } from "@/pages/_authenticated/bots/-shared/bot-chat";
+
+/** Já com o cliente: editar volta a rascunho, e o cliente só vê a mudança quando for enviada de novo. */
+const SENT_STATUSES: ProposalStatus[] = ["enviada", "visualizada"];
+/** Salvar faz voltar a rascunho (a aceita continua aceita: a venda não muda). */
+const REOPENS: ProposalStatus[] = [...SENT_STATUSES, "recusada", "expirada", "cancelada"];
+/** Dá para enviar (de novo) daqui. */
+const SENDABLE: ProposalStatus[] = ["rascunho", "recusada", "expirada", "cancelada"];
 
 /** Título provisório de quem acabou de escolher o cliente e ainda não deu nome à proposta. */
 const PLACEHOLDER_TITLE = "Nova proposta";
@@ -76,6 +85,8 @@ function ProposalEditorPage() {
   const landedRef = useRef<string | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [decision, setDecision] = useState<"aceita" | "recusada" | null>(null);
+  // cancelar, ou recusar a aceita: a venda vai junto, com a escolha das contas em aberto
+  const [cancelling, setCancelling] = useState<"cancelada" | "recusada" | null>(null);
   const [newDeal, setNewDeal] = useState(false);
 
   const { data: proposal, isLoading, error } = useQuery({
@@ -169,7 +180,7 @@ function ProposalEditorPage() {
   };
   const fail = (title: string) => (err: unknown) => toast({ title, description: errorMessage(err), variant: "destructive" });
 
-  const { mutate: save, isPending: saving } = useMutation({
+  const { mutate: saveNow, isPending: saving } = useMutation({
     mutationFn: (extra: { refreshBase?: boolean; goTo?: StepKey; openClientView?: boolean; pdf?: boolean; leaving?: boolean } | void) => {
       // recalcular com a base troca valores no servidor: aí a resposta vale por cima da tela
       sentRef.current = extra?.refreshBase ? null : serialized;
@@ -185,6 +196,13 @@ function ProposalEditorPage() {
     },
     onError: (err) => { sentRef.current = null; fail("Não foi possível salvar")(err); },
   });
+  // Sem trava: a proposta enviada (ou encerrada sem venda) também é editada, mas salvar a faz voltar a
+  // rascunho. Isso nunca acontece sem a pessoa saber: o primeiro salvamento pede confirmação.
+  type SaveArgs = Parameters<typeof saveNow>;
+  const [reopenAsk, setReopenAsk] = useState<SaveArgs | null>(null);
+  const reopenConfirmed = useRef(false);
+  const reopens = !!proposal && REOPENS.includes(proposal.status);
+  const save = (...args: SaveArgs) => { if (reopens) setReopenAsk(args); else saveNow(...args); };
   /** Copia o link público do cliente. Em silêncio quando faz parte de outra ação. */
   const copyLink = async (source: Proposal, quiet = false) => {
     const url = source.publicUrl ?? (source.publicKey ? `${window.location.origin}/proposta/${source.publicKey}` : "");
@@ -198,10 +216,13 @@ function ProposalEditorPage() {
       return false;
     }
   };
+  // a situação não trava: o que a API pede para conferir aparece numa janela, e confirmando vai com force
+  type StatusBody = { status: string; note?: string; notify?: boolean; customerOrderNumber?: string; customerOrderDate?: string; force?: boolean };
+  const [forceAsk, setForceAsk] = useState<{ body: StatusBody; warnings: string[] } | null>(null);
   const { mutate: setStatus, isPending: changing } = useMutation({
-    mutationFn: (body: { status: string; note?: string; notify?: boolean; customerOrderNumber?: string; customerOrderDate?: string }) => commercialApi.patch<Proposal>(`proposals/status/${proposalId}`, body),
+    mutationFn: (body: StatusBody) => commercialApi.patch<Proposal>(`proposals/status/${proposalId}`, body),
     onSuccess: async (result, body) => {
-      apply(result); setDecision(null);
+      apply(result); setDecision(null); setForceAsk(null);
       if (result.status !== "enviada") { toast({ title: `Proposta ${STATUS_LABEL[result.status].toLowerCase()}`, variant: "success" }); return; }
       setTab("envio");
       // o link já vai para a área de transferência: é só colar no e-mail ou no WhatsApp
@@ -211,7 +232,11 @@ function ProposalEditorPage() {
       else if (body.notify) toast({ title: "Proposta enviada", description: `O link foi enviado para ${to}${copied ? " e também copiado" : ""}.`, variant: "success" });
       else toast({ title: "Link criado", description: copied ? "O link foi copiado: cole no e-mail ou no WhatsApp para o cliente." : "Copie o link abaixo e mande para o cliente.", variant: "success" });
     },
-    onError: fail("Não foi possível mudar a situação"),
+    onError: (err, body) => {
+      const warnings = confirmWarnings(err);
+      if (warnings && !body.force) { setDecision(null); setForceAsk({ body, warnings }); return; }
+      fail("Não foi possível mudar a situação")(err);
+    },
   });
   const { mutate: copy, isPending: copying } = useMutation({
     mutationFn: (action: "duplicate" | "revise") => commercialApi.post<Proposal>(`proposals/${proposalId}/${action}`),
@@ -281,6 +306,8 @@ function ProposalEditorPage() {
   const checks: Array<{ step: StepKey; ok: boolean; label: string; fix: string; level?: "block" | "advice" | "email" }> = [
     { step: "proposta", ok: titled, label: "Título da proposta", fix: "Dê um título à proposta" },
     { step: "proposta", ok: Boolean(draft.validUntil), label: "Validade da proposta", fix: "Defina até quando a proposta vale (dá urgência ao cliente e evita preço antigo)", level: "advice" },
+    ...(draft.validUntil && draft.validUntil < new Date().toISOString().slice(0, 10)
+      ? [{ step: "proposta" as StepKey, ok: false, label: "Validade em dia", fix: "A validade já venceu: ajuste a data no passo Proposta" }] : []),
     { step: "proposta", ok: emailOk, label: "E-mail do contato válido", level: "email",
       fix: contactEmail ? `"${contactEmail}" não é um e-mail válido: corrija no passo Proposta para enviar por e-mail` : "Informe o e-mail do contato para enviar por e-mail (o link pode ser criado sem ele)" },
     { step: "itens", ok: itemCount > 0 && total > 0, label: "Itens e valores", fix: itemCount === 0 ? "Adicione ao menos um item" : "O total está zerado: informe os valores" },
@@ -322,6 +349,8 @@ function ProposalEditorPage() {
     if (!readOnly && dirty && !calcError) save({ openClientView: true });
     else window.open(`/proposta/rascunho/${proposalId}`, "_blank", "noopener");
   };
+  // o que falta vai como aviso na confirmação do envio (não trava)
+  const pendingNote = blocking.length ? `Ainda falta: ${blocking.map((check) => check.fix).join("; ")}. ` : "";
   const marginWarning = negativeMargin && margin
     ? `Atenção: a margem real está em ${percent(marginRate!, 1)}. Se a reserva for toda gasta, a proposta dá prejuízo de ${money(Math.abs(margin.used))}. `
     : "";
@@ -362,10 +391,12 @@ function ProposalEditorPage() {
               <Button type="button" variant="outline" className="gap-1">Mais ações <Icon name="chevron-down" className="w-4 h-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {sent && canUpdate && <DropdownMenuItem className="gap-2" onSelect={() => setDecision("recusada")}><Icon name="x" className="w-3 h-3" /> Registrar recusa</DropdownMenuItem>}
-              {canCreate && (sent || proposal.status === "recusada" || proposal.status === "expirada") && (
+              {/* sem trava por situação: o que a mudança implica vem como aviso antes de confirmar */}
+              {!sent && canUpdate && !["aceita", "substituida"].includes(proposal.status) && <DropdownMenuItem className="gap-2" onSelect={() => setDecision("aceita")}><Icon name="check" className="w-3 h-3" /> Registrar aceite</DropdownMenuItem>}
+              {canUpdate && !["recusada", "substituida"].includes(proposal.status) && <DropdownMenuItem className="gap-2" onSelect={() => (proposal.status === "aceita" ? setCancelling("recusada") : setDecision("recusada"))}><Icon name="x" className="w-3 h-3" /> Registrar recusa</DropdownMenuItem>}
+              {canCreate && !["rascunho", "substituida"].includes(proposal.status) && (
                 <DropdownMenuItem className="p-0" disabled={copying} onSelect={(event) => event.preventDefault()}>
-                  <ConfirmDialog title={`Criar uma revisão de ${proposal.number}?`} description={REVISE_WARNING} slideLabel="Deslize para criar a revisão"
+                  <ConfirmDialog title={`Criar uma revisão de ${proposal.number}?`} description={reviseWarning(proposal.status)} slideLabel="Deslize para criar a revisão"
                     onConfirm={() => copy("revise")} titleBttn="Criar revisão" iconBttn="git-branch" />
                 </DropdownMenuItem>
               )}
@@ -380,11 +411,8 @@ function ProposalEditorPage() {
               {canCreate && !proposal.deal && proposal.status !== "substituida" && !proposal.inactiveAt && (
                 <DropdownMenuItem className="gap-2" onSelect={() => setNewDeal(true)}><Icon name="handshake" className="w-3 h-3" /> Juntar numa negociação</DropdownMenuItem>
               )}
-              {canUpdate && (proposal.status === "rascunho" || sent) && !proposal.inactiveAt && (
-                <DropdownMenuItem className="p-0" onSelect={(event) => event.preventDefault()}>
-                  <ConfirmDialog title={`Cancelar ${proposal.number}?`} description="A proposta deixa de valer. Ela continua no histórico." onConfirm={() => setStatus({ status: "cancelada" })}
-                    titleBttn="Cancelar proposta" iconBttn="ban" />
-                </DropdownMenuItem>
+              {canUpdate && !["cancelada", "substituida"].includes(proposal.status) && (
+                <DropdownMenuItem className="gap-2" onSelect={() => setCancelling("cancelada")}><Icon name="ban" className="w-3 h-3" /> Cancelar proposta</DropdownMenuItem>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -404,10 +432,12 @@ function ProposalEditorPage() {
         ) : null}
         {proposal.status !== "rascunho" && (
           <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
-            {proposal.status === "substituida" ? "Esta versão foi substituída por uma revisão mais nova." : `Proposta ${STATUS_LABEL[proposal.status].toLowerCase()}: somente leitura.`}
+            {proposal.status === "substituida" ? "Esta versão foi substituída por uma revisão mais nova."
+              : proposal.status === "aceita" ? "Proposta aceita. Dá para editar, mas a venda já tem o documento e as parcelas do aceite e não muda com isso."
+              : `Proposta ${STATUS_LABEL[proposal.status].toLowerCase()}. Dá para editar: ao salvar, ela volta a rascunho${SENT_STATUSES.includes(proposal.status) ? " e o cliente só vê a mudança quando você enviar de novo (o link continua o mesmo)" : " e pode ser enviada de novo"}.`}
             {proposal.sentAt && ` Enviada em ${dateBr(proposal.sentAt)}.`}
             {proposal.decidedAt && ` Decisão em ${dateBr(proposal.decidedAt)}.`}
-            {proposal.statusNote && ` Observação: ${proposal.statusNote}`}
+            {proposal.statusNote && ` Observação: ${proposal.statusNote}${/[.!?]$/.test(proposal.statusNote.trim()) ? "" : "."}`}
             {proposal.contract && (
               <> Venda fechada <Link to="/comercial/contratos/$contractId" params={{ contractId: String(proposal.contract.id) }} className="underline font-medium text-foreground">{proposal.contract.number}</Link>: {draft.kind === "locacao" ? "ordem de locação, medições e notas fiscais" : draft.kind === "treinamento" ? "parcelas, notas fiscais e turmas" : "parcelas, notas fiscais e ordem de serviço"}.</>
             )}
@@ -476,7 +506,7 @@ function ProposalEditorPage() {
               onSelect={(picked) => { setCustomer(picked); setDraftSafe((d) => ({ ...d, customerId: picked.id })); }} />
           )}
           {tab === "cliente" && (
-            <EntitySelect kind={draft.kind} clearable value={draft.entityId ?? null} disabled={readOnly || proposal.status !== "rascunho"} className="sm:max-w-md"
+            <EntitySelect kind={draft.kind} clearable value={draft.entityId ?? null} disabled={readOnly} className="sm:max-w-md"
               hint="Sem escolha, vale o CNPJ do tipo da proposta."
               onChange={(id) => setDraftSafe((d) => ({ ...d, entityId: id }))} />
           )}
@@ -506,9 +536,9 @@ function ProposalEditorPage() {
           {tab === "envio" && (
             <div className="grid gap-4">
               {proposal.publicKey && <LinkPanel proposal={proposal} />}
-              {proposal.status === "rascunho" && (
+              {SENDABLE.includes(proposal.status) && (
                 <section className="rounded-card border bg-card p-4 grid gap-3">
-                  <h3 className="font-semibold">Antes de enviar</h3>
+                  <h3 className="font-semibold">{proposal.status === "rascunho" ? "Antes de enviar" : `Proposta ${STATUS_LABEL[proposal.status].toLowerCase()}: enviar de novo`}</h3>
                   <ul className="grid gap-2">
                     {checks.map((check) => (
                       <li key={check.label} className="flex items-start gap-3 text-sm">
@@ -518,7 +548,7 @@ function ProposalEditorPage() {
                         </span>
                         <span className="flex-1 min-w-0">
                           <span className="font-medium">{check.label}</span>
-                          {!check.ok && check.level === "advice" && <span className="ml-1.5 text-xs text-muted-foreground">recomendação, não impede o envio</span>}
+                          {!check.ok && (check.level ?? "block") !== "email" && <span className="ml-1.5 text-xs text-muted-foreground">aviso, não impede o envio</span>}
                           {!check.ok && check.level === "email" && <span className="ml-1.5 text-xs text-muted-foreground">impede só o envio por e-mail</span>}
                           {!check.ok && <span className="block text-muted-foreground">{check.fix}</span>}
                         </span>
@@ -539,17 +569,18 @@ function ProposalEditorPage() {
                   {!readOnly && (<>
                     <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
                       <Button type="button" variant="outline" onClick={openClientView} disabled={saving}><Icon name="eye" className="w-4 h-4 mr-1" /> Ver como o cliente vai ver</Button>
-                      <ConfirmDialog title={negativeMargin ? `Criar o link de ${proposal.number} com margem negativa?` : `Criar o link de ${proposal.number}?`}
-                        description={`${marginWarning}O documento é congelado e a proposta ganha um link para o cliente ler e aceitar. Nenhum e-mail é enviado: o link é copiado para você mandar por onde quiser. Depois disso ela não é mais editada: para mudar algo, cria-se uma revisão.`}
-                        slideLabel={negativeMargin ? "Deslize para criar mesmo assim" : undefined}
-                        onConfirm={() => setStatus({ status: "enviada" })}>
-                        <Button type="button" variant="outline" disabled={changing || saving || dirty || blocking.length > 0}><Icon name="copy" className="w-4 h-4 mr-1" /> Criar e copiar o link</Button>
+                      {/* o que falta não trava: vira aviso na confirmação, e confirmar já vale como "enviar mesmo assim" */}
+                      <ConfirmDialog title={negativeMargin || blocking.length ? `Criar o link de ${proposal.number} mesmo assim?` : `Criar o link de ${proposal.number}?`}
+                        description={`${pendingNote}${marginWarning}O documento é congelado e a proposta ganha um link para o cliente ler e aceitar${proposal.publicKey ? " (o mesmo link de antes)" : ""}. Nenhum e-mail é enviado: o link é copiado para você mandar por onde quiser. Se precisar mudar depois, é só editar: ela volta a rascunho até ser enviada de novo.`}
+                        slideLabel={negativeMargin || blocking.length ? "Deslize para criar mesmo assim" : undefined}
+                        onConfirm={() => setStatus({ status: "enviada", ...(blocking.length ? { force: true } : {}) })}>
+                        <Button type="button" variant="outline" disabled={changing || saving || dirty}><Icon name="copy" className="w-4 h-4 mr-1" /> {proposal.status === "rascunho" ? "Criar e copiar o link" : "Enviar de novo e copiar o link"}</Button>
                       </ConfirmDialog>
-                      <ConfirmDialog title={negativeMargin ? `Enviar ${proposal.number} com margem negativa?` : `Enviar ${proposal.number} por e-mail?`}
-                        description={`${marginWarning}O documento é congelado e o link da proposta é enviado para ${draft.contactEmail || "o contato do cliente"}. Depois de enviada ela não é mais editada: para mudar algo, cria-se uma revisão.`}
-                        slideLabel={negativeMargin ? "Deslize para enviar mesmo assim" : undefined}
-                        onConfirm={() => setStatus({ status: "enviada", notify: true })}>
-                        <Button type="button" disabled={changing || saving || dirty || blocking.length > 0 || !canEmail}><Icon name="send" className="w-4 h-4 mr-1" /> Enviar por e-mail</Button>
+                      <ConfirmDialog title={negativeMargin || blocking.length ? `Enviar ${proposal.number} mesmo assim?` : `Enviar ${proposal.number} por e-mail?`}
+                        description={`${pendingNote}${marginWarning}O documento é congelado e o link da proposta é enviado para ${draft.contactEmail || "o contato do cliente"}. Se precisar mudar depois, é só editar: ela volta a rascunho até ser enviada de novo.`}
+                        slideLabel={negativeMargin || blocking.length ? "Deslize para enviar mesmo assim" : undefined}
+                        onConfirm={() => setStatus({ status: "enviada", notify: true, ...(blocking.length ? { force: true } : {}) })}>
+                        <Button type="button" disabled={changing || saving || dirty || !canEmail}><Icon name="send" className="w-4 h-4 mr-1" /> Enviar por e-mail</Button>
                       </ConfirmDialog>
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -561,7 +592,7 @@ function ProposalEditorPage() {
                   </>)}
                   {!readOnly && (dirty || blocking.length > 0) && (
                     <p className="text-xs text-muted-foreground">
-                      {blocking.length > 0 ? "Resolva os itens marcados para liberar o envio." : "Salve as alterações para liberar o envio."}
+                      {dirty ? "Salve as alterações para liberar o envio." : "Os itens marcados ficam como aviso: dá para enviar mesmo assim, confirmando."}
                     </p>
                   )}
                 </section>
@@ -581,7 +612,7 @@ function ProposalEditorPage() {
               {!readOnly && dirty && !saving && <span className="hidden sm:inline text-xs text-amber-700 dark:text-amber-400">Alterações não salvas</span>}
               {!readOnly && (
                 <Button type="button" variant="ghost" className={cn(stepIndex === STEPS.length - 1 && "col-span-2")} onClick={() => save()} disabled={!dirty || saving || Boolean(calcError)}>
-                  {saving ? "Salvando..." : "Salvar rascunho"}
+                  {saving ? "Salvando..." : proposal.status === "rascunho" ? "Salvar rascunho" : "Salvar"}
                 </Button>
               )}
               {stepIndex < STEPS.length - 1 && (
@@ -633,6 +664,27 @@ function ProposalEditorPage() {
       {decision && (
         <DecisionDialog decision={decision} number={proposal.number} pending={changing} onClose={() => setDecision(null)}
           onConfirm={(note, extra) => setStatus({ status: decision, note, ...extra })} />
+      )}
+      {forceAsk && (
+        <WarningsConfirm title={`${forceAsk.body.status === "enviada" ? "Enviar" : forceAsk.body.status === "aceita" ? "Registrar o aceite de" : "Registrar a recusa de"} ${proposal.number}?`}
+          warnings={forceAsk.warnings} pending={changing} onClose={() => setForceAsk(null)} onConfirm={() => setStatus({ ...forceAsk.body, force: true })} />
+      )}
+      {cancelling && (
+        <CancelProposalDialog target={cancelling} onClose={() => { setCancelling(null); queryClient.invalidateQueries({ queryKey: [PROPOSAL_KEY, proposalId] }); }}
+          row={{ id: proposal.id, number: proposal.number, status: proposal.status, contract: proposal.contract ? { id: proposal.contract.id, status: proposal.contract.status as NonNullable<ProposalRow["contract"]>["status"] } : null } as ProposalRow} />
+      )}
+      {reopenAsk && (
+        <ConfirmDialog open onOpenChange={(open) => {
+          // o diálogo também fecha depois de confirmar: aí não é desistência
+          if (open || reopenConfirmed.current) { reopenConfirmed.current = false; return; }
+          // desistiu: quem esperava o salvamento (o "Salvar e sair") é liberado
+          (reopenAsk[1] as { onError?: (err: unknown) => void } | undefined)?.onError?.(new Error("cancelado"));
+          setReopenAsk(null);
+        }} title={`Salvar e voltar ${proposal.number} a rascunho?`}
+          description={SENT_STATUSES.includes(proposal.status)
+            ? `A proposta está ${STATUS_LABEL[proposal.status].toLowerCase()}. Ao salvar, ela volta a rascunho: o link do cliente para de mostrá-la até você enviar de novo (o link continua o mesmo).`
+            : `A proposta está ${STATUS_LABEL[proposal.status].toLowerCase()}. Ao salvar, ela volta a rascunho e pode ser enviada de novo.`}
+          slideLabel="Deslize para salvar" onConfirm={() => { reopenConfirmed.current = true; const args = reopenAsk; setReopenAsk(null); saveNow(...args); }} />
       )}
     </>
   );

@@ -24,7 +24,7 @@ import { CHART_KEY, formatMoney, useChartAccounts, useCostCenters } from "../-sh
 import { PAYABLES_KEY, PAYABLES_SUMMARY_KEY, Payable, useEmployeePayees, useSuppliers } from "../-shared/payables";
 import { paymentMethodOptions, toDateInput } from "../_receber/-components/options";
 import { ORDERS_ABILITY, OrderList, ordersApi } from "../../servicos/-shared/orders";
-import { AttachmentsDialog, PendingAttachment, PendingAttachments, sendPending } from "../-shared/attachments";
+import { AttachmentsDialog, PendingAttachment, PendingAttachments, sendPending, useAttachmentCount } from "../-shared/attachments";
 
 // links antigos (antes dos anexos): só aparecem se a conta ainda tiver algum
 const LEGACY_FILES = [
@@ -79,6 +79,7 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
   });
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [attaching, setAttaching] = useState(false);
+  const attachmentCount = useAttachmentCount("payable", isEdit ? formData?.id : null);
   const [removed, setRemoved] = useState<Column[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (name: string, value: string | number | string[] | null) =>
@@ -205,7 +206,7 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
             <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Anexos</p>
             {isEdit ? (
               <div className="flex flex-col gap-2 text-sm">
-                <span className="text-muted-foreground">{formData?.attachments ? `${formData.attachments} ${formData.attachments === 1 ? "anexo" : "anexos"} nesta conta` : "Nenhum anexo nesta conta"}</span>
+                <span className="text-muted-foreground">{attachmentCount === undefined ? "Contando os anexos…" : attachmentCount ? `${attachmentCount} ${attachmentCount === 1 ? "anexo" : "anexos"} nesta conta` : "Nenhum anexo nesta conta"}</span>
                 <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setAttaching(true)}><Icon name="paperclip" className="w-3.5 h-3.5" /> Abrir anexos</Button>
               </div>
             ) : (

@@ -81,6 +81,17 @@ export function AttachmentCount({ count }: { count?: number }) {
   );
 }
 
+const recordQuery = (entity: AttachmentEntity, id: number) => ({
+  queryKey: [FILES_KEY, "record", entity, id],
+  queryFn: async () => (await api.get<AttachmentList>(`${BASE}/${entity}/${id}`)).data,
+});
+
+/** Quantos anexos a conta tem, pela mesma consulta do modal: muda junto quando alguém envia ou exclui. */
+export function useAttachmentCount(entity: AttachmentEntity, id?: number | null) {
+  const { data } = useQuery({ ...recordQuery(entity, id ?? 0), enabled: !!id });
+  return data ? data.files.length : undefined;
+}
+
 /** Modal "Anexos" de uma conta, em grade com miniaturas. Abre com `id`; fecha com `onClose`. */
 export function AttachmentsDialog({ entity, id, onClose }: { entity: AttachmentEntity; id: number | null; onClose: () => void }) {
   return (
@@ -154,10 +165,7 @@ function AttachmentsPanel({ entity, id }: { entity: AttachmentEntity; id: number
   const [replacing, setReplacing] = useState<Attachment | null>(null);
   const [deleting, setDeleting] = useState<Attachment | null>(null);
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: [FILES_KEY, "record", entity, id],
-    queryFn: async () => (await api.get<AttachmentList>(`${BASE}/${entity}/${id}`)).data,
-  });
+  const { data, isLoading, error } = useQuery(recordQuery(entity, id));
 
   const { mutate: retag } = useMutation({
     mutationFn: ({ file, tag }: { file: Attachment; tag: AttachmentTag }) => api.put(`${BASE}/files/${file.id}`, { tag }),

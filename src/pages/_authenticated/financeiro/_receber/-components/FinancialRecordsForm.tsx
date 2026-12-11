@@ -18,7 +18,7 @@ import { FormPageGrid, FormSection, SummaryRow } from "@/components/general-comp
 import AccountSelect from "../../-shared/AccountSelect";
 import { useChartAccounts, useCostCenters } from "../../-shared/financial";
 import { EntityBadge, EntitySelect } from "@/components/general-components/EntitySelect";
-import { AttachmentsDialog, PendingAttachment, PendingAttachments, sendPending } from "../../-shared/attachments";
+import { AttachmentsDialog, PendingAttachment, PendingAttachments, sendPending, useAttachmentCount } from "../../-shared/attachments";
 
 interface FormProps {
   formData: IFinancialRecord | null;
@@ -76,6 +76,7 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [attaching, setAttaching] = useState(false);
+  const attachmentCount = useAttachmentCount("receivable", isEdit ? formData?.id : null);
   const [removeInvoice, setRemoveInvoice] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -205,7 +206,7 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
           <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Anexos</p>
           {isEdit ? (
             <div className="flex flex-col gap-2 text-sm">
-              <span className="text-muted-foreground">{formData?.attachments ? `${formData.attachments} ${formData.attachments === 1 ? "anexo" : "anexos"} nesta conta` : "Nenhum anexo nesta conta"}</span>
+              <span className="text-muted-foreground">{attachmentCount === undefined ? "Contando os anexos…" : attachmentCount ? `${attachmentCount} ${attachmentCount === 1 ? "anexo" : "anexos"} nesta conta` : "Nenhum anexo nesta conta"}</span>
               <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setAttaching(true)}><Icon name="paperclip" className="w-3.5 h-3.5" /> Abrir anexos</Button>
             </div>
           ) : (

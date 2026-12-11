@@ -84,13 +84,46 @@ function guess(line: Line): Choice {
 interface Draft extends Preview {
   id: number; status: "rascunho" | "nao_confere" | "parcial" | "lancado" | "descartado"; source: string; fileName: string | null;
   bankAccount: { id: number; name: string };
-  check: { opening: number; closing: number; credits: number; debits: number; difference: number; ok: boolean };
-  items: Array<Line & { proposed: Proposal | null }>;
+  check: { opening: number; closing: number; credits: number; debits: number; difference: number; ok: boolean; zeroBalances?: boolean };
+  /** conferência com o PDF anexado: cada linha no texto do PDF e a soma contra o resumo do banco */
+  pdf?: PdfCheck;
+  /** a soma confere e a conferência com o PDF não trava */
+  canApply?: boolean;
+  items: Array<Line & { proposed: Proposal | null; pdf?: "achada" | "nao_achada" | null }>;
   /** outro extrato desta conta, já lançado, que cobre parte do mesmo período */
   overlaps?: Array<{ id: number; status: string; source: string; fileName: string | null; period: { from: string; to: string } }>;
 }
-interface DraftRow { id: number; bankAccount: string; status: Draft["status"]; source: string; fileName: string | null; periodFrom: string; periodTo: string; difference: number }
+interface PdfCheck {
+  source: "pdf" | "none"; status: "confere" | "nao_confere" | "sem_pdf"; blocks: boolean; reasons: string[];
+  found?: number; missing?: number;
+  summary?: { opening: number | null; closing: number | null; credits: number | null; debits: number | null };
+  group?: { draftIds: number[]; credits: number; debits: number };
+}
+interface DraftRow { id: number; bankAccount: string; status: Draft["status"]; source: string; fileName: string | null; periodFrom: string; periodTo: string; difference: number; pdf?: { status: PdfCheck["status"]; blocks: boolean; missing: number } | null }
 const DRAFT_STATUS: Record<Draft["status"], string> = { rascunho: "aguardando revisão", nao_confere: "soma não confere", parcial: "lançado em parte", lancado: "lançado", descartado: "descartado" };
+
+/** Uma linha no topo do rascunho: passou ou não na conferência com o PDF, e por quê. */
+function PdfCheckLine({ pdf }: { pdf: PdfCheck }) {
+  if (pdf.source === "pdf" && pdf.status === "confere") {
+    return (
+      <p className="flex items-start gap-1.5 mt-1 font-medium text-green-600 dark:text-green-400">
+        <Icon name="circle-check" className="w-4 h-4 mt-0.5 shrink-0" />
+        <span>Conferido com o PDF: {pdf.found} linha(s) achadas no arquivo{pdf.summary?.credits != null ? `; créditos de ${formatMoney(pdf.summary.credits)} e débitos de ${formatMoney(pdf.summary.debits ?? 0)} batem com o resumo do banco` : ""}.</span>
+      </p>
+    );
+  }
+  if (!pdf.blocks) return <p className="mt-1 text-muted-foreground">Linhas mandadas sem o PDF: não foram conferidas com o arquivo.</p>;
+  return (
+    <div className="flex items-start gap-1.5 mt-1 text-red-700 dark:text-red-300">
+      <Icon name="triangle-alert" className="w-4 h-4 mt-0.5 shrink-0" />
+      <div className="min-w-0">
+        <p className="font-medium">{pdf.source === "pdf" ? "A conferência com o PDF não passou: não dá para lançar." : "A soma não tem como ser provada: não dá para lançar."}</p>
+        <ul className="list-disc pl-4">{pdf.reasons.map((reason) => <li key={reason} className="break-words">{reason}</li>)}</ul>
+        {pdf.source === "pdf" && <p className="text-xs mt-1">Peça ao assistente para reler o PDF e mandar só o que está nele, ou suba o extrato em OFX.</p>}
+      </div>
+    </div>
+  );
+}
 
 const STATUS = {
   conciliado: { text: "Já conciliada", tone: "success" },
@@ -230,7 +263,7 @@ function Reconciliation() {
       </div>
 
       {draft && (
-        <div className={cn("flex flex-wrap items-center gap-3 rounded-card border bg-card p-3 my-4 text-sm", draft.check.ok ? "border-green-300 dark:border-green-900" : "border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40")}>
+        <div className={cn("flex flex-wrap items-center gap-3 rounded-card border bg-card p-3 my-4 text-sm", draft.check.ok && !draft.pdf?.blocks ? "border-green-300 dark:border-green-900" : "border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40")}>
           <Icon name="file-text" className="w-5 h-5 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             <p className="font-medium break-words">{draft.source === "mcp" ? "Extrato enviado pelo assistente" : "Extrato lido do PDF pelo assistente"}{draft.fileName ? ` · ${draft.fileName}` : ""} · {draft.bankAccount.name} · {DRAFT_STATUS[draft.status]}</p>
@@ -240,6 +273,7 @@ function Reconciliation() {
                 ? <span className="font-medium text-green-600 dark:text-green-400">· a soma confere</span>
                 : <span className="font-medium text-amber-700 dark:text-amber-300">· a soma não confere: diferença de {formatMoney(draft.check.difference)}. Peça ao assistente para reler o extrato.</span>}
             </p>
+            {draft.pdf && <PdfCheckLine pdf={draft.pdf} />}
           </div>
           <div className="flex gap-2 shrink-0">
             {draft.status !== "lancado" && draft.status !== "descartado" && can(`update_${FINANCIAL_ABILITY}`) && <Button variant="outline" size="sm" disabled={discarding} onClick={() => discard()}>Descartar</Button>}
@@ -257,6 +291,8 @@ function Reconciliation() {
                 <span className="text-muted-foreground">{formatDate(row.periodFrom)} a {formatDate(row.periodTo)}</span>
                 {row.fileName && <span className="text-muted-foreground truncate max-w-56">{row.fileName}</span>}
                 <StatusBadge tone={row.status === "nao_confere" ? "warning" : "info"}>{DRAFT_STATUS[row.status]}</StatusBadge>
+                {row.pdf?.status === "confere" && <StatusBadge tone="success" pulse={false}>conferido com o PDF</StatusBadge>}
+                {row.pdf?.blocks && <StatusBadge tone="danger" pulse={false}>{row.pdf.missing ? `${row.pdf.missing} linha(s) fora do PDF` : row.pdf.status === "sem_pdf" ? "soma sem prova" : "não bate com o PDF"}</StatusBadge>}
               </Link>
             ))}
           </div>
@@ -287,7 +323,7 @@ function Reconciliation() {
             <Button variant="link" size="sm" className="px-0" onClick={() => setHideDone((v) => !v)}>{hideDone ? "Mostrar as já resolvidas" : "Esconder as já resolvidas"}</Button>
             <Button variant="link" size="sm" className="px-0" onClick={() => setShowClosing((v) => !v)}>{showClosing ? "Esconder o fechamento" : "Fechamento do período"}</Button>
             <Button variant="link" size="sm" className="px-0" onClick={() => setShowRules(true)}>Regras aprendidas</Button>
-            {can(`update_${FINANCIAL_ABILITY}`) && <Button className="ml-auto" disabled={applying || !pending || (!!draft && (!draft.check.ok || draft.status === "lancado" || draft.status === "descartado"))} onClick={() => apply()}>{draft ? "Lançar" : "Conciliar"} {pending} linha(s)</Button>}
+            {can(`update_${FINANCIAL_ABILITY}`) && <Button className="ml-auto" disabled={applying || !pending || (!!draft && (!draft.check.ok || draft.canApply === false || draft.status === "lancado" || draft.status === "descartado"))} onClick={() => apply()}>{draft ? "Lançar" : "Conciliar"} {pending} linha(s)</Button>}
           </div>
           {!!draft?.overlaps?.length && (
             <p className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200 p-3 mb-3 text-sm">
@@ -337,7 +373,10 @@ function Reconciliation() {
                   <div className="xl:w-24 shrink-0 text-muted-foreground">{formatDate(line.date)}</div>
                   <div className="flex-1 xl:flex-none xl:w-4/12 min-w-0 break-words">{line.memo || "Sem histórico"}</div>
                   <div className={cn("xl:w-32 shrink-0 tabular-nums font-semibold text-right", line.amount < 0 ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400")}>{formatMoney(line.amount)}</div>
-                  <div className="xl:w-32 shrink-0"><StatusBadge tone={status.tone} pulse={!SETTLED(line.status)}>{status.text}</StatusBadge></div>
+                  <div className="xl:w-32 shrink-0 flex flex-col items-start gap-1">
+                    <StatusBadge tone={status.tone} pulse={!SETTLED(line.status)}>{status.text}</StatusBadge>
+                    {(line as Draft["items"][number]).pdf === "nao_achada" && <StatusBadge tone="danger" pulse={false}>Não está no PDF</StatusBadge>}
+                  </div>
                   {line.status === "antes_inicio" && <p className="w-full xl:w-auto xl:flex-1 text-xs text-muted-foreground">Já está dentro do saldo inicial. Nada a fazer.</p>}
                   {!SETTLED(line.status) && (
                     <div className="w-full xl:w-auto xl:flex-1 flex flex-col gap-2 min-w-0">

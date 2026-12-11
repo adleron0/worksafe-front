@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
@@ -35,6 +35,8 @@ import { ContractFiscalCard, contractFiscalKey } from "../../financeiro/_notas/-
 
 export const Route = createFileRoute("/_authenticated/comercial/_contratos/contratos_/$contractId")({
   component: ContractPage,
+  // ?cancelar=1: vem do menu da proposta aceita e já abre a confirmação de cancelar a venda
+  validateSearch: (search: Record<string, unknown>): { cancelar?: boolean } => (search.cancelar === true || search.cancelar === "1" || search.cancelar === 1 ? { cancelar: true } : {}),
 });
 
 const dateTime = (value?: string | null) => (value ? new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "");
@@ -60,6 +62,13 @@ function ContractPage() {
   useBotContext({ entity: "contrato", id: Number(contractId) || undefined, label: "Contrato", title: contract ? `${contract.number} · ${contract.title}` : undefined });
   const { data: reservations } = useContractReservations(Number(contractId), Boolean(contract?.classes.length) && (can("list_classes") || can("list_comercial")));
   useEffect(() => { if (contract) setDates({ startDate: contract.startDate, endDate: contract.endDate, notes: contract.notes ?? "" }); }, [contract]);
+  const { cancelar } = Route.useSearch();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!cancelar || !contract) return;
+    if (contract.status === "vigente" && can(`update_${COMMERCIAL_ABILITY}`)) setStatusTarget("cancelado");
+    navigate({ to: "/comercial/contratos/$contractId", params: { contractId }, search: {}, replace: true });
+  }, [cancelar, contract, contractId, can, navigate]);
 
   const apply = (result: Contract) => {
     queryClient.setQueryData([CONTRACT_KEY, contractId], result);
@@ -442,7 +451,7 @@ function ClassDialog({ contract, slot, onClose, onDone }: { contract: Contract; 
 
 const STATUS_TEXT: Record<ContractStatus, { title: string; description: string; action: string }> = {
   concluido: { title: "Concluir o contrato", description: "Marca o serviço ou treinamento como entregue. Contrato concluído não recebe faturamento novo; os títulos já lançados continuam no financeiro.", action: "Concluir" },
-  cancelado: { title: "Cancelar o contrato", description: "Só é possível se não houver conta a receber em aberto deste contrato. Dá para reabrir depois.", action: "Cancelar contrato" },
+  cancelado: { title: "Cancelar a venda", description: "Só é possível se não houver conta a receber em aberto desta venda. A proposta continua aceita no histórico, e dá para reabrir a venda depois.", action: "Cancelar a venda" },
   vigente: { title: "Reabrir o contrato", description: "O contrato volta a ficar vigente e pode receber faturamento.", action: "Reabrir" },
 };
 

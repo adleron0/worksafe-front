@@ -167,6 +167,8 @@ export interface ProposalRow {
   createdBy?: string | null;
   /** CRM: etapa do funil (separada da situação) */
   stageId?: number | null; stageApproval?: "pendente" | "aprovada" | null; stage?: { name: string } | null;
+  /** venda das aceitas (é ela que se cancela, não a proposta) */
+  contract?: { id: number; status: "vigente" | "concluido" | "cancelado" } | null;
   customer: { id: number; name: string };
   /** acompanhamento: próximo retorno marcado e último contato */
   followUp?: { next: { id: number; type: "ligacao" | "whatsapp" | "email" | "reuniao" | "visita" | "tarefa" | "nota"; subject: string; dueDate: string; dueTime: string | null; overdue: boolean; today: boolean } | null; pending: number; lastAt: string | null };

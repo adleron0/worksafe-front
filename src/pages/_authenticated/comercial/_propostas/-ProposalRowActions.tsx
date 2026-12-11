@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import useVerify from "@/hooks/use-verify";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -32,6 +33,7 @@ export default function ProposalRowActions({ row, handlers, onCard = false }: { 
   const canCreate = can(`create_${COMMERCIAL_ABILITY}`);
   const canUpdate = can(`update_${COMMERCIAL_ABILITY}`);
   const { open, openPanel, pdf, copyLink, send, decide, act } = handlers;
+  const navigate = useNavigate();
 
   const CONFIRMS: Record<Confirm, { title: string; description: string; run: () => void; slide?: string }> = {
     revise: { title: `Criar uma revisão de ${row.number}?`, description: REVISE_WARNING, run: () => act(row, "revise"), slide: "Deslize para criar a revisão" },
@@ -86,6 +88,12 @@ export default function ProposalRowActions({ row, handlers, onCard = false }: { 
           )}
           {canUpdate && ["rascunho", "enviada", "visualizada"].includes(row.status) && !row.inactiveAt && (
             <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("cancel")}><Icon name="ban" className="w-3 h-3" /> Cancelar proposta</DropdownMenuItem>
+          )}
+          {/* aceita virou venda: quem se cancela é a venda (a tela dela confere se há contas em aberto) */}
+          {canUpdate && row.status === "aceita" && row.contract?.status === "vigente" && (
+            <DropdownMenuItem className="gap-2" onSelect={() => navigate({ to: "/comercial/contratos/$contractId", params: { contractId: String(row.contract!.id) }, search: { cancelar: true } })}>
+              <Icon name="ban" className="w-3 h-3" /> Cancelar a venda
+            </DropdownMenuItem>
           )}
           {can(`inactive_${COMMERCIAL_ABILITY}`) && ["rascunho", "cancelada", "recusada"].includes(row.status) && !row.inactiveAt && (
             <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("archive")}><Icon name="archive" className="w-3 h-3" /> Arquivar (tirar da lista)</DropdownMenuItem>

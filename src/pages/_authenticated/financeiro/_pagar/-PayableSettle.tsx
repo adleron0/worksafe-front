@@ -13,10 +13,12 @@ import { CHART_KEY, formatMoney, useBankAccounts } from "../-shared/financial";
 import { PAYABLES_KEY, PAYABLES_SUMMARY_KEY, Payable } from "../-shared/payables";
 import { paymentMethodOptions, todayInput } from "../_receber/-components/options";
 import { CopyButton, SettleExtras } from "../-shared/ledger";
+import { uploadAttachment, useRefreshLedgers } from "../-shared/attachments";
 
 /** Baixa de conta a pagar: quando saiu, quanto, de qual conta, com o comprovante. */
 export default function PayableSettle({ item, onClose }: { item: Payable; onClose: () => void }) {
   const queryClient = useQueryClient();
+  const refreshLedgers = useRefreshLedgers();
   const expected = Number(item.value ?? 0);
   const [paidAt, setPaidAt] = useState(todayInput());
   const [paidValue, setPaidValue] = useState(expected);
@@ -40,11 +42,14 @@ export default function PayableSettle({ item, onClose }: { item: Payable; onClos
         interestValue: extras.interest ? String(extras.interest) : "", fineValue: extras.fine ? String(extras.fine) : "", discountValue: extras.discount ? String(extras.discount) : "",
       };
       for (const [key, value] of Object.entries(fields)) if (value) form.append(key, value);
-      if (receipt) form.append("receiptFile", receipt);
-      return (await api.patch(`financial-payables/settle/${item.id}`, form)).data;
+      const settled = (await api.patch(`financial-payables/settle/${item.id}`, form)).data;
+      // o comprovante vai para os anexos da conta, com a etiqueta Comprovante
+      if (receipt) await uploadAttachment("payable", item.id, receipt, "comprovante").catch(() => toast({ title: "O pagamento foi registrado, mas o comprovante não subiu", description: "Envie de novo pelo menu ⋯ → Anexos.", variant: "destructive" }));
+      return settled;
     },
     onSuccess: () => {
       toast({ title: "Pagamento registrado!", variant: "success" });
+      refreshLedgers();
       for (const key of [PAYABLES_KEY, PAYABLES_SUMMARY_KEY, "financialBankBalances", CHART_KEY, "financialReports"]) queryClient.invalidateQueries({ queryKey: [key] });
       onClose();
     },
@@ -112,11 +117,14 @@ export default function PayableSettle({ item, onClose }: { item: Payable; onClos
           </div>
           <div>
             <Label htmlFor="settleReceipt">Comprovante</Label>
-            <div className="mt-1 flex items-center gap-3 text-sm">
+            <div className="mt-1 flex items-center gap-3 rounded-card border border-dashed p-2 text-sm"
+              onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+              onDrop={(event) => { event.preventDefault(); setReceipt(event.dataTransfer.files?.[0] ?? null); }}>
               <input id="settleReceipt" type="file" accept="application/pdf,image/*" className="hidden" onChange={(event) => setReceipt(event.target.files?.[0] ?? null)} />
               <Button type="button" variant="outline" size="sm" onClick={() => document.getElementById("settleReceipt")?.click()}>Escolher arquivo</Button>
-              <span className="min-w-0 truncate text-muted-foreground">{receipt?.name ?? (item.receiptUrl ? "Já tem comprovante anexado" : "Opcional")}</span>
+              <span className="min-w-0 truncate text-muted-foreground">{receipt?.name ?? "Opcional · ou solte aqui"}</span>
             </div>
+            <p className="mt-1 text-xs text-muted-foreground">Vai para os anexos da conta, com a etiqueta Comprovante.</p>
           </div>
           <div>
             <Label htmlFor="settleObservations">Observações</Label>

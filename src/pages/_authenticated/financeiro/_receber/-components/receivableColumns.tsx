@@ -7,6 +7,7 @@ import TagBadge from "@/components/general-components/TagBadge";
 import type { DataColumn } from "@/components/general-components/DataTable";
 import { IFinancialRecord } from "../-interfaces/entity.interface";
 import { OPEN_STATUSES, accrualLabel, formatCurrency, formatDate, paymentMethodLabel, todayInput } from "./options";
+import { AttachmentCount } from "../../-shared/attachments";
 
 const STATUS: Record<string, { label: string; tone: StatusTone }> = {
   processing: { label: "Processando", tone: "info" },
@@ -124,17 +125,21 @@ export function receivableColumns(today?: string, sort?: { order?: string; onSor
       ),
     },
     {
-      id: "invoice", header: "Nota fiscal", mobile: "hidden", className: "whitespace-nowrap",
+      id: "invoice", header: "Documentos", mobile: "hidden", className: "whitespace-nowrap",
       cell: (item) => {
         const fiscal = item.customer?.contacts?.find((c) => c.defaultFiscal);
-        if (!item.invoiceNumber) return <More lines={[fiscal && `Enviar para ${fiscal.name} · ${fiscal.email}`]}><span className="text-muted-foreground">Sem NF</span></More>;
+        const clip = <AttachmentCount count={item.attachments} />;
+        if (!item.invoiceNumber) return <span className="inline-flex items-center gap-1.5"><More lines={[fiscal && `Enviar para ${fiscal.name} · ${fiscal.email}`]}><span className="text-muted-foreground">Sem NF</span></More>{clip}</span>;
         return (
-          <More lines={[item.invoiceIssuedAt && `Emitida em ${formatDate(item.invoiceIssuedAt)}`, fiscal && `Enviar para ${fiscal.name} · ${fiscal.email}`]}>
-            <span className="inline-flex items-center gap-1">
-              {item.invoiceNumber}
-              {item.invoiceUrl && <a href={item.invoiceUrl} target="_blank" rel="noreferrer" aria-label="Abrir a nota fiscal" className="text-muted-foreground hover:text-primary"><Icon name="external-link" className="w-3 h-3" /></a>}
-            </span>
-          </More>
+          <span className="inline-flex items-center gap-1.5">
+            <More lines={[item.invoiceIssuedAt && `Emitida em ${formatDate(item.invoiceIssuedAt)}`, fiscal && `Enviar para ${fiscal.name} · ${fiscal.email}`]}>
+              <span className="inline-flex items-center gap-1">
+                NF {item.invoiceNumber}
+                {item.invoiceUrl && <a href={item.invoiceUrl} target="_blank" rel="noreferrer" aria-label="Abrir a nota fiscal" className="text-muted-foreground hover:text-primary"><Icon name="external-link" className="w-3 h-3" /></a>}
+              </span>
+            </More>
+            {clip}
+          </span>
         );
       },
     },

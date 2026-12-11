@@ -23,6 +23,7 @@ import { receivableColumns } from "./-components/receivableColumns";
 import { IFinancialRecord } from "./-interfaces/entity.interface";
 import { OPEN_STATUSES } from "./-components/options";
 import { CHART_KEY, FINANCIAL_ABILITY } from "../-shared/financial";
+import { AttachmentsSheet } from "../-shared/attachments";
 import {
   ActiveFilters, Bucket, BulkSettleDialog, DueQuickFilter, FilterPanel, SelectionSummary, SummaryCards,
   countFilters, downloadXlsx, reportBulk, toParams, useSelection, useUrlFilters,
@@ -55,6 +56,7 @@ function Receivables() {
   const params = toParams({ ...filters, view, page: String(page), limit: String(limit) });
   const navigate = useNavigate();
   const { multi } = useEntities();
+  const [attaching, setAttaching] = useState<number | null>(null);
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery<Response | undefined, ApiError>({
     queryKey: [LIST_KEY, "ledger", params],
     queryFn: () => get("financial", "receivables", params),
@@ -168,7 +170,7 @@ function Receivables() {
           isRowClickable={canEditRow}
           onRowClick={(item) => { if (canEditRow(item)) openEdit(item); }}
           rowClassName={(item) => (item.inactiveAt ? "opacity-60" : undefined)}
-          actions={(item) => <ReceivableRowActions item={item} entity={entity} onEdit={openEdit} />}
+          actions={(item) => <ReceivableRowActions item={item} entity={entity} onEdit={openEdit} onAttach={(row) => setAttaching(row.id)} />}
           empty={filtered
             ? <EmptyState icon="search-x" title="Nenhuma conta com esses filtros." action={<Button variant="outline" size="sm" onClick={() => replace({ view })}>Limpar filtros</Button>} />
             : <EmptyState title="Nenhuma conta nesta visão." action={canCreate && <Button size="sm" onClick={openNew}><Icon name="plus" className="w-4 h-4" /> Nova conta</Button>} />} />
@@ -183,6 +185,7 @@ function Receivables() {
         <BulkSettleDialog kind="receivable" ids={settleable.map((r) => r.id)} count={settleable.length} total={total(settleable)}
           onClose={() => setBulkSettle(false)} onDone={() => { selection.clear(); refresh(); }} />
       )}
+      <AttachmentsSheet entity="receivable" id={attaching} onClose={() => setAttaching(null)} />
     </>
   );
 }

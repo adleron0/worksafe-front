@@ -10,6 +10,7 @@ import { formatMoney } from "../-shared/financial";
 import { DueState, Payable, dueState } from "../-shared/payables";
 import { CopyButton } from "../-shared/ledger";
 import { accrualLabel, formatDate, paymentMethodLabel } from "../_receber/-components/options";
+import { AttachmentCount } from "../-shared/attachments";
 
 const STATE: Record<DueState, { label: string; tone: StatusTone }> = {
   atrasada: { label: "Atrasada", tone: "danger" },
@@ -98,12 +99,14 @@ export function payableColumns(today: string, sort?: { order?: string; onSort: (
       id: "docs", header: "Documentos", mobile: "meta",
       cell: (item) => {
         const isOpen = item.status === "aberta" && !item.inactiveAt;
+        // links antigos (antes dos anexos): continuam abrindo enquanto existirem
         const files = [["Boleto", item.billUrl, "receipt-text"], ["Nota", item.invoiceUrl, "file-text"], ["Comprovante", item.receiptUrl, "paperclip"]].filter(([, url]) => url) as Array<[string, string, string]>;
         const copy = isOpen && (item.barcode || item.pixCode || item.supplier?.pixKey);
-        if (!item.documentNumber && !files.length && !copy) return <span className="text-muted-foreground">—</span>;
+        if (!item.documentNumber && !files.length && !copy && !item.attachments) return <span className="text-muted-foreground">—</span>;
         return (
           <div className="flex flex-wrap items-center gap-1 max-w-[13rem]">
             {item.documentNumber && <span className="text-xs mr-0.5">Nº {item.documentNumber}</span>}
+            <AttachmentCount count={item.attachments} />
             {files.map(([label, url, icon]) => (
               <Tooltip key={label}>
                 <TooltipTrigger asChild>

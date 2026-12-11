@@ -14,8 +14,8 @@ import SettleDialog from "./SettleDialog";
 import RetentionDialog from "../../-shared/RetentionDialog";
 import { OPEN_STATUSES } from "./options";
 
-/** Menu ⋯ de uma conta a receber: baixa, editar/nota fiscal, impostos retidos, estorno, inativar e reativar. */
-export default function ReceivableRowActions({ item, entity, onEdit }: { item: IFinancialRecord; entity: IDefaultEntity; onEdit: (item: IFinancialRecord) => void }) {
+/** Menu ⋯ de uma conta a receber: baixa, editar/nota fiscal, anexos, impostos retidos, estorno, inativar e reativar. */
+export default function ReceivableRowActions({ item, entity, onEdit, onAttach }: { item: IFinancialRecord; entity: IDefaultEntity; onEdit: (item: IFinancialRecord) => void; onAttach: (item: IFinancialRecord) => void }) {
   const { can } = useVerify();
   const queryClient = useQueryClient();
   const [openSettle, setOpenSettle] = useState(false);
@@ -43,7 +43,6 @@ export default function ReceivableRowActions({ item, entity, onEdit }: { item: I
   const canUnsettle = canUpdate && isManual && item.status === "received";
   const canArchive = isManual && !item.inactiveAt && item.status !== "received" && canInactive;
   const canRestore = !!item.inactiveAt && canActivate;
-  if (!canSettle && !canEdit && !canRetain && !canUnsettle && !canArchive && !canRestore) return null;
 
   const CONFIRMS = {
     unsettle: { title: "Estornar a baixa?", description: "A conta volta a ficar em aberto e a data e o valor do recebimento são apagados.", done: "Baixa estornada!" },
@@ -58,8 +57,9 @@ export default function ReceivableRowActions({ item, entity, onEdit }: { item: I
         <DropdownMenuContent align="end">
           {canSettle && <DropdownMenuItem className="gap-2" onSelect={() => setOpenSettle(true)}><Icon name="circle-check" className="w-3.5 h-3.5" /> Dar baixa</DropdownMenuItem>}
           {canEdit && <DropdownMenuItem className="gap-2" onSelect={() => onEdit(item)}><Icon name="pencil" className="w-3.5 h-3.5" /> {isManual ? "Editar" : "Nota fiscal"}</DropdownMenuItem>}
+          <DropdownMenuItem className="gap-2" onSelect={() => onAttach(item)}><Icon name="paperclip" className="w-3.5 h-3.5" /> Anexos{!!item.attachments && <span className="ml-auto pl-3 text-xs text-muted-foreground tabular-nums">{item.attachments}</span>}</DropdownMenuItem>
           {canRetain && <DropdownMenuItem className="gap-2" onSelect={() => setOpenRetentions(true)}><Icon name="landmark" className="w-3.5 h-3.5" /> Impostos retidos</DropdownMenuItem>}
-          {(canUnsettle || canArchive || canRestore) && (canSettle || canEdit || canRetain) && <DropdownMenuSeparator />}
+          {(canUnsettle || canArchive || canRestore) && <DropdownMenuSeparator />}
           {canUnsettle && <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("unsettle")}><Icon name="undo-2" className="w-3.5 h-3.5" /> Estornar baixa</DropdownMenuItem>}
           {canArchive && <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("inactive")}><Icon name="power-off" className="w-3.5 h-3.5" /> Inativar</DropdownMenuItem>}
           {canRestore && <DropdownMenuItem className="gap-2" onSelect={() => setConfirm("active")}><Icon name="power" className="w-3.5 h-3.5" /> Reativar</DropdownMenuItem>}

@@ -72,6 +72,8 @@ export interface IFinancialRecord {
   fineValue?: number | string | null;
   discountValue?: number | string | null;
   receiptUrl?: string | null;
+  /** quantos anexos (boleto, nota, comprovante...) a conta tem */
+  attachments?: number;
   recurrenceId?: number | null;
   statementRef?: string | null;
   settledByUserId?: number | null;

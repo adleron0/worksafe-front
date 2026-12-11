@@ -24,14 +24,15 @@ import { CHART_KEY, formatMoney, useChartAccounts, useCostCenters } from "../-sh
 import { PAYABLES_KEY, PAYABLES_SUMMARY_KEY, Payable, useEmployeePayees, useSuppliers } from "../-shared/payables";
 import { paymentMethodOptions, toDateInput } from "../_receber/-components/options";
 import { ORDERS_ABILITY, OrderList, ordersApi } from "../../servicos/-shared/orders";
+import { AttachmentsSheet, PendingAttachment, PendingAttachments, sendPending } from "../-shared/attachments";
 
-const FILE_TYPES = "application/pdf,application/xml,text/xml,image/*";
-const ATTACHMENTS = [
-  { field: "billFile", column: "billUrl", label: "Boleto" },
-  { field: "invoiceFile", column: "invoiceUrl", label: "Nota do fornecedor" },
-  { field: "receiptFile", column: "receiptUrl", label: "Comprovante" },
+// links antigos (antes dos anexos): só aparecem se a conta ainda tiver algum
+const LEGACY_FILES = [
+  { column: "billUrl", label: "Boleto" },
+  { column: "invoiceUrl", label: "Nota do fornecedor" },
+  { column: "receiptUrl", label: "Comprovante" },
 ] as const;
-type Column = typeof ATTACHMENTS[number]["column"];
+type Column = typeof LEGACY_FILES[number]["column"];
 
 const MODES = [
   { id: "unica", name: "Uma conta só" },
@@ -76,7 +77,8 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
     scope: "esta",
     entityId: formData?.entityId ?? null as number | null,
   });
-  const [files, setFiles] = useState<Partial<Record<string, File>>>({});
+  const [pending, setPending] = useState<PendingAttachment[]>([]);
+  const [attaching, setAttaching] = useState(false);
   const [removed, setRemoved] = useState<Column[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (name: string, value: string | number | string[] | null) =>
@@ -140,12 +142,21 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
       }
       base.barcode = state.barcode.replace(/\D/g, "");
       base.pixCode = state.pixCode.trim();
-      const data: Record<string, unknown> = { ...base, accrualDate: state.accrualDate || state.dueDate.slice(0, 7), ...files };
+      const data: Record<string, unknown> = { ...base, accrualDate: state.accrualDate || state.dueDate.slice(0, 7) };
       for (const column of removed) data[column] = "";
-      return isEdit ? put("financial-payables", String(formData!.id), data) : post("financial-payables", "", data);
+      if (isEdit) return put("financial-payables", String(formData!.id), data);
+      const created = await post<{ id: number }>("financial-payables", "", data);
+      // os anexos sobem depois que a conta existe
+      if (created?.id && pending.length) {
+        showLoader("Enviando os anexos...");
+        return { failed: await sendPending("payable", created.id, pending) };
+      }
+      return created;
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       hideLoader();
+      const failed = (result as { failed?: string[] } | undefined)?.failed ?? [];
+      if (failed.length) toast({ title: "A conta foi salva, mas alguns anexos não subiram", description: `${failed.join(", ")}. Envie de novo pelo menu ⋯ → Anexos.`, variant: "destructive" });
       toast({ title: recurring ? "Despesa fixa criada: os próximos 12 meses já estão lançados!" : several ? `${count} parcelas lançadas!` : `Conta a pagar ${isEdit ? "atualizada" : "lançada"}!`, variant: "success" });
       for (const key of [PAYABLES_KEY, PAYABLES_SUMMARY_KEY, CHART_KEY, "financialRecurrences"]) queryClient.invalidateQueries({ queryKey: [key] });
       close();
@@ -168,6 +179,9 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
   const submitLabel = isEdit ? "Salvar alterações" : recurring ? "Criar despesa fixa" : several ? "Lançar parcelas" : "Lançar conta";
 
   return (
+    <>
+    {/* fora do <form>: o envio dos diálogos do painel não pode disparar o salvar da conta */}
+    {isEdit && <AttachmentsSheet entity="payable" id={attaching ? formData!.id : null} onClose={() => setAttaching(false)} />}
     <form onSubmit={handleSubmit}>
       <FormPageGrid aside={<>
         <section className="rounded-card border bg-card p-4 flex flex-col gap-2.5">
@@ -189,28 +203,25 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
         {!several && !recurring ? (
           <section className="rounded-card border bg-card p-4 flex flex-col gap-3">
             <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Anexos</p>
-            {ATTACHMENTS.map(({ field, column, label }) => {
-              const current = !duplicate && !removed.includes(column) && !files[field] ? formData?.[column] : null;
+            {isEdit ? (
+              <div className="flex flex-col gap-2 text-sm">
+                <span className="text-muted-foreground">{formData?.attachments ? `${formData.attachments} ${formData.attachments === 1 ? "anexo" : "anexos"} nesta conta` : "Nenhum anexo nesta conta"}</span>
+                <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setAttaching(true)}><Icon name="paperclip" className="w-3.5 h-3.5" /> Abrir anexos</Button>
+              </div>
+            ) : (
+              <PendingAttachments items={pending} onChange={setPending} taxKind={state.taxKind} />
+            )}
+            {LEGACY_FILES.map(({ column, label }) => {
+              const current = isEdit && !removed.includes(column) ? formData?.[column] : null;
+              if (!current) return null;
               return (
-                <div key={field} className="flex flex-col gap-1 text-sm">
+                <div key={column} className="flex items-center gap-2 text-sm">
                   <span className="text-xs text-muted-foreground">{label}</span>
-                  {current ? (
-                    <div className="flex items-center gap-2">
-                      <a href={current} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline"><Icon name="paperclip" className="w-3.5 h-3.5" /> Abrir</a>
-                      <Button type="button" variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => setRemoved((prev) => [...prev, column])}>Remover</Button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 min-w-0">
-                      <input id={field} type="file" accept={FILE_TYPES} className="hidden"
-                        onChange={(event) => { const file = event.target.files?.[0]; if (file) setFiles((prev) => ({ ...prev, [field]: file })); }} />
-                      <Button type="button" variant="outline" size="sm" className="h-7 shrink-0" onClick={() => document.getElementById(field)?.click()}><Icon name="upload" className="w-3.5 h-3.5" /> Escolher</Button>
-                      <span className="min-w-0 truncate text-xs text-muted-foreground">{files[field]?.name ?? "Nenhum"}</span>
-                    </div>
-                  )}
+                  <a href={current} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline"><Icon name="paperclip" className="w-3.5 h-3.5" /> Abrir</a>
+                  <Button type="button" variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => setRemoved((prev) => [...prev, column])}>Remover</Button>
                 </div>
               );
             })}
-            <p className="text-xs text-muted-foreground">PDF, XML ou imagem.</p>
           </section>
         ) : (
           <p className="text-xs text-muted-foreground px-1">Boleto, nota, linha digitável e comprovante entram depois, em cada {recurring ? "mês" : "parcela"}.</p>
@@ -370,5 +381,6 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
         </FormSection>
       </FormPageGrid>
     </form>
+    </>
   );
 }

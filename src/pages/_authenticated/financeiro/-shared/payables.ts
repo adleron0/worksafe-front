@@ -59,6 +59,8 @@ export interface Payable {
   billUrl?: string | null;
   invoiceUrl?: string | null;
   receiptUrl?: string | null;
+  /** quantos anexos (boleto, nota, comprovante...) a conta tem */
+  attachments?: number;
   observations?: string | null;
   inactiveAt?: string | null;
   groupKey?: string | null;

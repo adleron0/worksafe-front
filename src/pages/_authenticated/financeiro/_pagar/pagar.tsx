@@ -26,6 +26,7 @@ import {
   countFilters, downloadXlsx, reportBulk, toParams, useSelection, useUrlFilters,
 } from "../-shared/ledger";
 import PayableSettle from "./-PayableSettle";
+import { AttachmentsSheet } from "../-shared/attachments";
 import { payableColumns } from "./-payableColumns";
 
 export const Route = createFileRoute("/_authenticated/financeiro/_pagar/pagar")({
@@ -53,6 +54,7 @@ function Payables() {
   const navigate = useNavigate();
   const { multi } = useEntities();
   const [confirm, setConfirm] = useState<{ item: Payable; action: RowAction } | null>(null);
+  const [attaching, setAttaching] = useState<number | null>(null);
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery<PayableList | undefined, ApiError>({
     queryKey: [PAYABLES_KEY, "ledger", params],
     queryFn: () => get("financial", "payables", params),
@@ -131,6 +133,7 @@ function Payables() {
           <DropdownMenuContent align="end">
             {canUpdate && isOpen && <DropdownMenuItem className="gap-2" onSelect={() => setSettling(item)}><Icon name="circle-check" className="w-3.5 h-3.5" /> Dar baixa</DropdownMenuItem>}
             {canUpdate && !item.inactiveAt && <DropdownMenuItem className="gap-2" onSelect={() => editRow(item)}><Icon name="pencil" className="w-3.5 h-3.5" /> Editar</DropdownMenuItem>}
+            <DropdownMenuItem className="gap-2" onSelect={() => setAttaching(item.id)}><Icon name="paperclip" className="w-3.5 h-3.5" /> Anexos{!!item.attachments && <span className="ml-auto pl-3 text-xs text-muted-foreground tabular-nums">{item.attachments}</span>}</DropdownMenuItem>
             {canCreate && <DropdownMenuItem className="gap-2" onSelect={() => duplicateRow(item)}><Icon name="copy" className="w-3.5 h-3.5" /> Duplicar</DropdownMenuItem>}
             {item.groupKey && <DropdownMenuItem className="gap-2" onSelect={() => replace({ view: "todas", groupKey: item.groupKey!, order: "dueDate:asc" })}><Icon name="layers" className="w-3.5 h-3.5" /> Ver todas as parcelas</DropdownMenuItem>}
             {item.recurrenceId && <DropdownMenuItem className="gap-2" onSelect={() => replace({ view: "todas", recurrenceId: String(item.recurrenceId), order: "dueDate:asc" })}><Icon name="repeat" className="w-3.5 h-3.5" /> Ver todos os meses</DropdownMenuItem>}
@@ -213,6 +216,7 @@ function Payables() {
       <SideForm openSheet={openFilters} setOpenSheet={setOpenFilters} title="Filtros" description="Combine os filtros; os cartões e a exportação seguem o mesmo recorte." side="left"
         form={<FilterPanel key={JSON.stringify(filters)} kind="payable" filters={filters} onApply={(patch) => set(patch)} onClear={() => replace({ view, ...(filters.q ? { q: filters.q } : {}) })} close={() => setOpenFilters(false)} />} />
       {settling && <PayableSettle item={settling} onClose={() => setSettling(null)} />}
+      <AttachmentsSheet entity="payable" id={attaching} onClose={() => setAttaching(null)} />
       {bulkSettle && (
         <BulkSettleDialog kind="payable" ids={openSelected.map((r) => r.id)} count={openSelected.length}
           total={openSelected.reduce((s, r) => s + Number(r.value), 0)}

@@ -14,6 +14,7 @@ import { IFinancialRecord } from "../-interfaces/entity.interface";
 import { formatCurrency, paymentMethodOptions, todayInput } from "./options";
 import { CHART_KEY, useBankAccounts } from "../../-shared/financial";
 import { SettleExtras } from "../../-shared/ledger";
+import { uploadAttachment, useRefreshLedgers } from "../../-shared/attachments";
 
 interface SettleDialogProps {
   item: IFinancialRecord;
@@ -25,6 +26,7 @@ interface SettleDialogProps {
 /** Baixa manual: confirma que o dinheiro entrou por fora do sistema. */
 const SettleDialog: React.FC<SettleDialogProps> = ({ item, entity, open, onOpenChange }) => {
   const queryClient = useQueryClient();
+  const refreshLedgers = useRefreshLedgers();
   const expected = Number(item.netValue ?? item.value ?? 0);
   const [paidAt, setPaidAt] = useState(todayInput());
   const [receivedValue, setReceivedValue] = useState(expected);
@@ -48,12 +50,14 @@ const SettleDialog: React.FC<SettleDialogProps> = ({ item, entity, open, onOpenC
         interestValue: extras.interest ? String(extras.interest) : "", fineValue: extras.fine ? String(extras.fine) : "", discountValue: extras.discount ? String(extras.discount) : "",
       };
       for (const [key, value] of Object.entries(fields)) if (value) form.append(key, value);
-      if (receipt) form.append("receiptFile", receipt);
       const response = await api.patch(`${entity.model}/settle/${item.id}`, form);
+      // o comprovante vai para os anexos da conta, com a etiqueta Comprovante
+      if (receipt) await uploadAttachment("receivable", item.id, receipt, "comprovante").catch(() => toast({ title: "A baixa foi registrada, mas o comprovante não subiu", description: "Envie de novo pelo menu ⋯ → Anexos.", variant: "destructive" }));
       return response.data;
     },
     onSuccess: () => {
       toast({ title: "Baixa registrada!", variant: "success" });
+      refreshLedgers();
       queryClient.invalidateQueries({ queryKey: [`list${entity.pluralName}`] });
       queryClient.invalidateQueries({ queryKey: ["financialBankBalances"] });
       queryClient.invalidateQueries({ queryKey: [CHART_KEY] });
@@ -126,11 +130,14 @@ const SettleDialog: React.FC<SettleDialogProps> = ({ item, entity, open, onOpenC
           </div>
           <div>
             <Label htmlFor="receivableReceipt">Comprovante</Label>
-            <div className="mt-1 flex items-center gap-3 text-sm">
+            <div className="mt-1 flex items-center gap-3 rounded-card border border-dashed p-2 text-sm"
+              onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+              onDrop={(event) => { event.preventDefault(); setReceipt(event.dataTransfer.files?.[0] ?? null); }}>
               <input id="receivableReceipt" type="file" accept="application/pdf,image/*" className="hidden" onChange={(event) => setReceipt(event.target.files?.[0] ?? null)} />
               <Button type="button" variant="outline" size="sm" onClick={() => document.getElementById("receivableReceipt")?.click()}>Escolher arquivo</Button>
-              <span className="min-w-0 truncate text-muted-foreground">{receipt?.name ?? "Opcional"}</span>
+              <span className="min-w-0 truncate text-muted-foreground">{receipt?.name ?? "Opcional · ou solte aqui"}</span>
             </div>
+            <p className="mt-1 text-xs text-muted-foreground">Vai para os anexos da conta, com a etiqueta Comprovante.</p>
           </div>
           <div>
             <Label htmlFor="settleObservations">Observações</Label>

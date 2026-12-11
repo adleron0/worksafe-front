@@ -18,6 +18,7 @@ import { FormPageGrid, FormSection, SummaryRow } from "@/components/general-comp
 import AccountSelect from "../../-shared/AccountSelect";
 import { useChartAccounts, useCostCenters } from "../../-shared/financial";
 import { EntityBadge, EntitySelect } from "@/components/general-components/EntitySelect";
+import { AttachmentsSheet, PendingAttachment, PendingAttachments, sendPending } from "../../-shared/attachments";
 
 interface FormProps {
   formData: IFinancialRecord | null;
@@ -73,6 +74,8 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
     entityId: formData?.entityId ?? null,
   });
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
+  const [pending, setPending] = useState<PendingAttachment[]>([]);
+  const [attaching, setAttaching] = useState(false);
   const [removeInvoice, setRemoveInvoice] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -137,12 +140,21 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
   };
 
   const { mutate, isPending } = useMutation({
-    mutationFn: (data: Record<string, unknown>) => {
+    mutationFn: async (data: Record<string, unknown>) => {
       showLoader("Salvando conta a receber...");
-      return isEdit ? put(entity.model, String(formData!.id), data) : post(entity.model, "", data);
+      if (isEdit) return put(entity.model, String(formData!.id), data);
+      const created = await post<{ id: number }>(entity.model, "", data);
+      // os anexos sobem depois que a conta existe
+      if (created?.id && pending.length) {
+        showLoader("Enviando os anexos...");
+        return { failed: await sendPending("receivable", created.id, pending) };
+      }
+      return created;
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       hideLoader();
+      const failed = (result as { failed?: string[] } | undefined)?.failed ?? [];
+      if (failed.length) toast({ title: "A conta foi salva, mas alguns anexos não subiram", description: `${failed.join(", ")}. Envie de novo pelo menu ⋯ → Anexos.`, variant: "destructive" });
       toast({ title: `${entity.name} ${isEdit ? "atualizada" : "cadastrada"}!`, variant: "success" });
       queryClient.invalidateQueries({ queryKey: [`list${entity.pluralName}`] });
       setOpenForm(false);
@@ -170,6 +182,9 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
   const net = state.netValue > 0 && state.netValue !== state.value ? state.netValue : null;
 
   return (
+    <>
+    {/* fora do <form>: o envio dos diálogos do painel não pode disparar o salvar da conta */}
+    {isEdit && <AttachmentsSheet entity="receivable" id={attaching ? formData!.id : null} onClose={() => setAttaching(false)} />}
     <form onSubmit={handleSubmit}>
       <FormPageGrid aside={<>
         <section className="rounded-card border bg-card p-4 flex flex-col gap-2.5">
@@ -184,6 +199,18 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
           {isEdit && <SummaryRow label="Origem">{fromContract
             ? <Link to="/comercial/contratos/$contractId" params={{ contractId: String(formData!.contractId) }} className="underline">Contrato</Link>
             : formData?.gateway === "manual" ? "Manual" : formData?.gateway.toUpperCase()}</SummaryRow>}
+        </section>
+
+        <section className="rounded-card border bg-card p-4 flex flex-col gap-3">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Anexos</p>
+          {isEdit ? (
+            <div className="flex flex-col gap-2 text-sm">
+              <span className="text-muted-foreground">{formData?.attachments ? `${formData.attachments} ${formData.attachments === 1 ? "anexo" : "anexos"} nesta conta` : "Nenhum anexo nesta conta"}</span>
+              <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setAttaching(true)}><Icon name="paperclip" className="w-3.5 h-3.5" /> Abrir anexos</Button>
+            </div>
+          ) : (
+            <PendingAttachments items={pending} onChange={setPending} />
+          )}
         </section>
 
         <div className="flex flex-col gap-2">
@@ -315,6 +342,7 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
         </FormSection>
       </FormPageGrid>
     </form>
+    </>
   );
 };
 

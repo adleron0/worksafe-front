@@ -70,6 +70,7 @@
     "lucide-react": "^0.530.0",
     "next-themes": "^0.3.0",
     "pako": "^2.1.0",
+    "pdfjs-dist": "^5.7.284",
     "qrcode": "^1.5.4",
     "quill": "^2.0.2",
     "quill-image-resize-module-react": "^3.0.0",

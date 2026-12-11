@@ -26,7 +26,7 @@ import {
   countFilters, downloadXlsx, reportBulk, toParams, useSelection, useUrlFilters,
 } from "../-shared/ledger";
 import PayableSettle from "./-PayableSettle";
-import { AttachmentsSheet } from "../-shared/attachments";
+import { AttachmentsDialog } from "../-shared/attachments";
 import { payableColumns } from "./-payableColumns";
 
 export const Route = createFileRoute("/_authenticated/financeiro/_pagar/pagar")({
@@ -216,7 +216,7 @@ function Payables() {
       <SideForm openSheet={openFilters} setOpenSheet={setOpenFilters} title="Filtros" description="Combine os filtros; os cartões e a exportação seguem o mesmo recorte." side="left"
         form={<FilterPanel key={JSON.stringify(filters)} kind="payable" filters={filters} onApply={(patch) => set(patch)} onClear={() => replace({ view, ...(filters.q ? { q: filters.q } : {}) })} close={() => setOpenFilters(false)} />} />
       {settling && <PayableSettle item={settling} onClose={() => setSettling(null)} />}
-      <AttachmentsSheet entity="payable" id={attaching} onClose={() => setAttaching(null)} />
+      <AttachmentsDialog entity="payable" id={attaching} onClose={() => setAttaching(null)} />
       {bulkSettle && (
         <BulkSettleDialog kind="payable" ids={openSelected.map((r) => r.id)} count={openSelected.length}
           total={openSelected.reduce((s, r) => s + Number(r.value), 0)}

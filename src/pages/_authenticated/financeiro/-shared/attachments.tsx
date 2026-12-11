@@ -1,10 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/services/api";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
   DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { Tip, dateBr, errorMessage } from "../../comercial/-shared/commercial";
 import { FILES_KEY, FileInfo, NameDialog, ReplaceDialog, fileIcon, openFile } from "../../arquivos/-shared/files";
 import { uploadLarge } from "../../arquivos/-shared/upload";
+import { canThumb, makeThumbnail } from "./thumbnail";
 
 /**
  * Anexos de uma conta a pagar ou a receber: boleto, nota, recibo, comprovante...
@@ -80,14 +81,67 @@ export function AttachmentCount({ count }: { count?: number }) {
   );
 }
 
-/** Painel lateral "Anexos" de uma conta. Abre com `id`; fecha com `onClose`. */
-export function AttachmentsSheet({ entity, id, onClose }: { entity: AttachmentEntity; id: number | null; onClose: () => void }) {
+/** Modal "Anexos" de uma conta, em grade com miniaturas. Abre com `id`; fecha com `onClose`. */
+export function AttachmentsDialog({ entity, id, onClose }: { entity: AttachmentEntity; id: number | null; onClose: () => void }) {
   return (
-    <Sheet open={id != null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full sm:max-w-md overflow-y-auto p-4 sm:p-6">
+    <Dialog open={id != null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-card p-0 sm:rounded-card">
         {id != null && <AttachmentsPanel entity={entity} id={id} />}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Aparece na tela? A miniatura só é buscada quando o cartão chega perto da área visível. */
+function useNearView<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || near) return;
+    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) setNear(true); }, { rootMargin: "200px" });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [near]);
+  return { ref, near };
+}
+
+const extensionOf = (file: Pick<FileInfo, "fileName" | "name">) => ((file.fileName || file.name).match(/\.([a-zA-Z0-9]{1,5})$/)?.[1] ?? "").toUpperCase();
+
+/** A miniatura do cartão: imagem ou 1ª página do PDF; o resto mostra o ícone e a extensão. */
+function Thumb({ file }: { file: Attachment }) {
+  const { ref, near } = useNearView<HTMLDivElement>();
+  const enabled = near && canThumb(file);
+  const { data, isLoading } = useQuery({
+    queryKey: [FILES_KEY, "thumb", file.id, file.size, file.createdAt],
+    queryFn: async () => {
+      const blob = (await api.get<Blob>(`${BASE}/files/${file.id}/file`, { params: { preview: 1 }, responseType: "blob" })).data;
+      return makeThumbnail(blob, file.mimeType);
+    },
+    enabled, staleTime: Infinity, gcTime: 30 * 60_000, retry: false,
+  });
+  return (
+    <div ref={ref} className="relative aspect-[4/3] w-full overflow-hidden bg-muted/60">
+      {data ? (
+        <img src={data} alt="" className={cn("h-full w-full", file.mimeType === "application/pdf" ? "object-cover object-top" : "object-cover")} draggable={false} />
+      ) : enabled && isLoading ? (
+        <Skeleton className="h-full w-full rounded-none" />
+      ) : (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-muted-foreground">
+          <Icon name={fileIcon(file)} className="h-9 w-9 stroke-[1.25]" />
+          {extensionOf(file) && <span className="text-[11px] font-medium tracking-wide">{extensionOf(file)}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TagChip({ tag }: { tag?: string | null }) {
+  return (
+    <span className={cn("inline-flex max-w-full shrink-0 truncate rounded-chip px-1.5 py-px text-[11px] font-medium",
+      tag === "comprovante" ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200" : "bg-muted text-muted-foreground")}>
+      {tagInfo(tag).label}
+    </span>
   );
 }
 
@@ -116,7 +170,7 @@ function AttachmentsPanel({ entity, id }: { entity: AttachmentEntity; id: number
     onError: (err) => toast({ title: "Não foi possível excluir", description: errorMessage(err), variant: "destructive" }),
   });
 
-  /** Um arquivo por vez; o grande vai direto ao armazenamento, em partes. O que falha fica na lista com o motivo. */
+  /** Um arquivo por vez; o grande vai direto ao armazenamento, em partes. O que falha fica na grade com o motivo. */
   const send = async (list: File[]) => {
     if (!data?.canWrite || !list.length) return;
     for (const [index, file] of list.entries()) {
@@ -140,114 +194,150 @@ function AttachmentsPanel({ entity, id }: { entity: AttachmentEntity; id: number
     }
   };
 
-  if (isLoading) return <div className="grid gap-3"><SheetTitle className="sr-only">Carregando os anexos</SheetTitle><Skeleton className="h-8 w-2/3" /><Skeleton className="h-20 w-full" /><Skeleton className="h-32 w-full" /></div>;
-  if (error || !data) return <><SheetTitle className="sr-only">Anexos</SheetTitle><p className="text-sm text-destructive">Não foi possível abrir os anexos: {errorMessage(error)}</p></>;
+  if (isLoading) {
+    return (
+      <div className="grid gap-4 p-5 sm:p-6">
+        <DialogTitle className="sr-only">Carregando os anexos</DialogTitle>
+        <Skeleton className="h-7 w-1/2" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{[0, 1, 2, 3].map((key) => <Skeleton key={key} className="aspect-[4/3.6] w-full" />)}</div>
+      </div>
+    );
+  }
+  if (error || !data) {
+    return <div className="p-6"><DialogTitle className="sr-only">Anexos</DialogTitle><p className="text-sm text-destructive">Não foi possível abrir os anexos: {errorMessage(error)}</p></div>;
+  }
 
   const canWrite = data.canWrite;
-  const action = "h-8 w-8 p-0";
+  const total = data.files.length;
+  const card = "group relative flex min-w-0 flex-col overflow-hidden rounded-card border bg-card text-left";
   return (
-    <div className="grid gap-4">
-      <SheetHeader className="pr-6 space-y-1 text-left">
-        <SheetTitle>Anexos</SheetTitle>
-        <SheetDescription className="truncate">{data.record.label}</SheetDescription>
-      </SheetHeader>
+    <>
+      <DialogHeader className="min-w-0 space-y-1 border-b px-5 py-4 pr-12 text-left sm:px-6 sm:text-left">
+        <DialogTitle className="flex items-baseline gap-2">Anexos {!!total && <span className="text-sm font-normal text-muted-foreground tabular-nums">{total}</span>}</DialogTitle>
+        <DialogDescription className="truncate">{data.record.label}</DialogDescription>
+      </DialogHeader>
 
-      {canWrite && (
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true); } }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => { event.preventDefault(); setDragging(false); send(Array.from(event.dataTransfer.files)); }}
-          className={cn("rounded-card border border-dashed px-4 py-5 text-center text-sm text-muted-foreground transition-colors hover:border-primary/60 hover:bg-muted/40", dragging && "border-primary bg-primary/5 text-foreground")}
-        >
-          <Icon name="cloud-upload" className="mx-auto mb-1 h-5 w-5" />
-          Arraste arquivos ou <span className="text-primary underline-offset-2 hover:underline">escolha no computador</span>
-          <span className="block text-xs">PDF, imagem, planilha, XML · vários de uma vez</span>
-        </button>
-      )}
-      <input ref={fileRef} type="file" multiple className="hidden" onChange={(event) => { send(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
+      <div
+        className={cn("min-h-0 flex-1 overflow-y-auto p-4 transition-colors sm:p-6", dragging && "bg-primary/5")}
+        onDragOver={(event) => { if (canWrite && event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true); } }}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+        onDrop={(event) => { if (!canWrite) return; event.preventDefault(); setDragging(false); send(Array.from(event.dataTransfer.files)); }}
+      >
+        <input ref={fileRef} type="file" multiple className="hidden" onChange={(event) => { send(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
 
-      {!!sending.length && (
-        <div className="grid gap-2" aria-live="polite">
+        {!total && !sending.length && !canWrite && <p className="text-sm text-muted-foreground">Nenhum anexo nesta conta.</p>}
+
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {canWrite && (
+            <li className="min-w-0">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className={cn("flex h-full min-h-40 w-full flex-col items-center justify-center gap-1.5 rounded-card border border-dashed px-3 text-center text-sm text-muted-foreground transition-colors hover:border-primary/60 hover:bg-muted/40",
+                  dragging && "border-primary bg-primary/5 text-foreground")}
+              >
+                <Icon name="cloud-upload" className="h-6 w-6" />
+                <span className="font-medium text-foreground">Adicionar</span>
+                <span className="text-xs leading-snug"><span className="hidden sm:inline">Arraste aqui ou </span><span className="text-primary">escolha no computador</span></span>
+              </button>
+            </li>
+          )}
+
           {sending.map((item) => (
-            <div key={item.key} className="text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <span className="min-w-0 truncate">{item.name}</span>
-                {item.status === "enviando" ? <span className="shrink-0 text-xs text-muted-foreground">{item.progress}%</span>
-                  : <button type="button" className="shrink-0 text-xs underline text-muted-foreground" onClick={() => setSending((current) => current.filter((entry) => entry.key !== item.key))}>fechar</button>}
+            <li key={item.key} className={card} aria-live="polite">
+              <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 bg-muted/60 px-4">
+                {item.status === "enviando" ? (
+                  <>
+                    <span className="text-xs text-muted-foreground tabular-nums">Enviando {item.progress}%</span>
+                    <div className="h-1 w-full rounded bg-muted"><div className="h-1 rounded bg-primary transition-all" style={{ width: `${item.progress}%` }} /></div>
+                  </>
+                ) : (
+                  <>
+                    <Icon name="circle-alert" className="h-6 w-6 text-red-600 dark:text-red-400" />
+                    <span className="text-center text-xs leading-snug text-red-600 dark:text-red-400">{item.error}</span>
+                  </>
+                )}
               </div>
-              {item.status === "enviando" && <div className="mt-1 h-1 rounded bg-muted"><div className="h-1 rounded bg-primary transition-all" style={{ width: `${item.progress}%` }} /></div>}
-              {item.error && <p className="text-xs text-red-600 dark:text-red-400">{item.error}</p>}
-            </div>
+              <div className="flex items-center gap-1 px-2.5 py-2">
+                <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
+                {item.status === "erro" && (
+                  <Tip text="Tirar da grade">
+                    <Button type="button" variant="ghost" size="sm" className="h-7 w-7 shrink-0 p-0" aria-label={`Tirar ${item.name}`} onClick={() => setSending((current) => current.filter((entry) => entry.key !== item.key))}><Icon name="x" className="h-3.5 w-3.5" /></Button>
+                  </Tip>
+                )}
+              </div>
+            </li>
           ))}
-        </div>
-      )}
 
-      {!data.files.length && !sending.length && <p className="text-sm text-muted-foreground">Nenhum anexo nesta conta.</p>}
-
-      {!!data.files.length && (
-        <ul className="divide-y rounded-card border">
-          {data.files.map((file) => {
-            const tag = tagInfo(file.tag);
-            return (
-              <li key={file.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                <Icon name={fileIcon(file)} className="h-5 w-5 shrink-0 text-muted-foreground" />
+          {data.files.map((file) => (
+            <li key={file.id} className={card}>
+              <button type="button" className="block w-full cursor-pointer" aria-label={`${file.inline ? "Ver" : "Baixar"} ${file.name}`} onClick={() => openFile(file, !file.inline, BASE)}>
+                <Thumb file={file} />
+              </button>
+              <div className="flex min-w-0 items-start gap-1 px-2.5 pb-2 pt-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <button type="button" className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => openFile(file, !file.inline, BASE)}>{file.name}</button>
-                    <span className={cn("shrink-0 rounded-chip px-1.5 py-px text-[11px]", file.tag === "comprovante" ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200" : "bg-muted text-muted-foreground")}>{tag.label}</span>
+                  <Tip text={file.name}>
+                    <p className="line-clamp-2 break-words text-sm font-medium leading-snug">{file.name}</p>
+                  </Tip>
+                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <TagChip tag={file.tag} />
+                    <span className="whitespace-nowrap text-[11px] text-muted-foreground tabular-nums">{sizeText(file.size)} · {dateBr(file.createdAt)}</span>
                   </div>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {sizeText(file.size)}{file.uploadedBy ? ` · ${file.uploadedBy}` : ""} · {dateBr(file.createdAt)}
-                    {!!file.versions?.length && ` · ${file.versions.length} ${file.versions.length === 1 ? "versão anterior" : "versões anteriores"}`}
-                  </p>
+                  {!!file.versions?.length && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{file.versions.length} {file.versions.length === 1 ? "versão anterior" : "versões anteriores"}</p>}
                 </div>
-                <div className="flex shrink-0 items-center">
-                  {file.inline && <Tip text="Ver"><Button type="button" variant="ghost" size="sm" className={action} aria-label={`Ver ${file.name}`} onClick={() => openFile(file, false, BASE)}><Icon name="eye" className="w-4 h-4" /></Button></Tip>}
-                  <Tip text="Baixar"><Button type="button" variant="ghost" size="sm" className={action} aria-label={`Baixar ${file.name}`} onClick={() => openFile(file, true, BASE)}><Icon name="download" className="w-4 h-4" /></Button></Tip>
-                  {canWrite && (
-                    <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger asChild>
-                        <Button type="button" variant="ghost" size="sm" className={action} aria-label={`Ações de ${file.name}`}><Icon name="ellipsis" className="w-4 h-4" /></Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="ghost" size="sm" className="-mr-1 h-7 w-7 shrink-0 p-0" aria-label={`Ações de ${file.name}`}><Icon name="ellipsis" className="h-4 w-4" /></Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {file.inline && <DropdownMenuItem className="gap-2" onSelect={() => openFile(file, false, BASE)}><Icon name="eye" className="h-3.5 w-3.5" /> Ver</DropdownMenuItem>}
+                    <DropdownMenuItem className="gap-2" onSelect={() => openFile(file, true, BASE)}><Icon name="download" className="h-3.5 w-3.5" /> Baixar</DropdownMenuItem>
+                    {canWrite && (
+                      <>
+                        <DropdownMenuSeparator />
                         <DropdownMenuSub>
-                          <DropdownMenuSubTrigger className="gap-2"><Icon name="tag" className="w-3.5 h-3.5" /> Trocar etiqueta</DropdownMenuSubTrigger>
+                          <DropdownMenuSubTrigger className="gap-2"><Icon name="tag" className="h-3.5 w-3.5" /> Trocar etiqueta</DropdownMenuSubTrigger>
                           <DropdownMenuSubContent>
                             <DropdownMenuRadioGroup value={file.tag ?? "outro"} onValueChange={(value) => value !== file.tag && retag({ file, tag: value as AttachmentTag })}>
                               {ATTACHMENT_TAGS.map((item) => <DropdownMenuRadioItem key={item.value} value={item.value}>{item.label}</DropdownMenuRadioItem>)}
                             </DropdownMenuRadioGroup>
                           </DropdownMenuSubContent>
                         </DropdownMenuSub>
-                        <DropdownMenuItem className="gap-2" onSelect={() => setRenaming(file)}><Icon name="text-cursor-input" className="w-3.5 h-3.5" /> Renomear</DropdownMenuItem>
-                        <DropdownMenuItem className="gap-2" onSelect={() => setReplacing(file)}><Icon name="refresh-cw" className="w-3.5 h-3.5" /> Nova versão</DropdownMenuItem>
+                        <DropdownMenuItem className="gap-2" onSelect={() => setRenaming(file)}><Icon name="text-cursor-input" className="h-3.5 w-3.5" /> Renomear</DropdownMenuItem>
+                        <DropdownMenuItem className="gap-2" onSelect={() => setReplacing(file)}><Icon name="refresh-cw" className="h-3.5 w-3.5" /> Nova versão</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem className="gap-2 text-red-600 focus:text-red-600 dark:text-red-400" onSelect={() => setDeleting(file)}><Icon name="trash-2" className="w-3.5 h-3.5" /> Excluir</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+                        <DropdownMenuItem className="gap-2 text-red-600 focus:text-red-600 dark:text-red-400" onSelect={() => setDeleting(file)}><Icon name="trash-2" className="h-3.5 w-3.5" /> Excluir</DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </li>
+          ))}
         </ul>
-      )}
 
-      {data.related.map((group) => (
-        <div key={`${group.entity}-${group.id}`} className="grid gap-1">
-          <p className="text-xs font-medium text-muted-foreground">Também desta conta, {group.entity === "service_order" ? "da OS" : "da proposta"} {group.label} (só leitura)</p>
-          <ul className="divide-y rounded-card border border-dashed">
-            {group.files.map((file) => (
-              <li key={file.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                <Icon name="link" className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => openFile(file, !file.inline, BASE)}>{file.name}</button>
-                <Tip text="Baixar"><Button type="button" variant="ghost" size="sm" className={action} aria-label={`Baixar ${file.name}`} onClick={() => openFile(file, true, BASE)}><Icon name="download" className="w-4 h-4" /></Button></Tip>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+        {data.related.map((group) => (
+          <section key={`${group.entity}-${group.id}`} className="mt-6 grid gap-2">
+            <p className="text-xs font-medium text-muted-foreground">Também desta conta, {group.entity === "service_order" ? "da OS" : "da proposta"} {group.label} (só leitura)</p>
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {group.files.map((file) => (
+                <li key={file.id} className={cn(card, "border-dashed")}>
+                  <button type="button" className="block w-full cursor-pointer" aria-label={`${file.inline ? "Ver" : "Baixar"} ${file.name}`} onClick={() => openFile(file, !file.inline, BASE)}>
+                    <Thumb file={file} />
+                  </button>
+                  <div className="flex min-w-0 items-center gap-1 px-2.5 py-2">
+                    <Icon name="link" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <Tip text={file.name}><p className="line-clamp-2 min-w-0 flex-1 break-words text-sm leading-snug">{file.name}</p></Tip>
+                    <Tip text="Baixar">
+                      <Button type="button" variant="ghost" size="sm" className="-mr-1 h-7 w-7 shrink-0 p-0" aria-label={`Baixar ${file.name}`} onClick={() => openFile(file, true, BASE)}><Icon name="download" className="h-4 w-4" /></Button>
+                    </Tip>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
 
       {renaming && (
         <NameDialog title="Renomear o anexo" description="Só o nome mostrado muda; o conteúdo continua o mesmo." label="Nome do arquivo" initial={renaming.name} confirm="Salvar"
@@ -259,7 +349,7 @@ function AttachmentsPanel({ entity, id }: { entity: AttachmentEntity; id: number
           description="O arquivo sai desta conta e não pode ser recuperado." confirmLabel="Excluir"
           onConfirm={() => { remove(deleting); setDeleting(null); }} />
       )}
-    </div>
+    </>
   );
 }
 

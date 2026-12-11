@@ -23,7 +23,7 @@ import { receivableColumns } from "./-components/receivableColumns";
 import { IFinancialRecord } from "./-interfaces/entity.interface";
 import { OPEN_STATUSES } from "./-components/options";
 import { CHART_KEY, FINANCIAL_ABILITY } from "../-shared/financial";
-import { AttachmentsSheet } from "../-shared/attachments";
+import { AttachmentsDialog } from "../-shared/attachments";
 import {
   ActiveFilters, Bucket, BulkSettleDialog, DueQuickFilter, FilterPanel, SelectionSummary, SummaryCards,
   countFilters, downloadXlsx, reportBulk, toParams, useSelection, useUrlFilters,
@@ -185,7 +185,7 @@ function Receivables() {
         <BulkSettleDialog kind="receivable" ids={settleable.map((r) => r.id)} count={settleable.length} total={total(settleable)}
           onClose={() => setBulkSettle(false)} onDone={() => { selection.clear(); refresh(); }} />
       )}
-      <AttachmentsSheet entity="receivable" id={attaching} onClose={() => setAttaching(null)} />
+      <AttachmentsDialog entity="receivable" id={attaching} onClose={() => setAttaching(null)} />
     </>
   );
 }

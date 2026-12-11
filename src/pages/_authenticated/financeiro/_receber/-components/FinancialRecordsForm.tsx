@@ -18,7 +18,7 @@ import { FormPageGrid, FormSection, SummaryRow } from "@/components/general-comp
 import AccountSelect from "../../-shared/AccountSelect";
 import { useChartAccounts, useCostCenters } from "../../-shared/financial";
 import { EntityBadge, EntitySelect } from "@/components/general-components/EntitySelect";
-import { AttachmentsSheet, PendingAttachment, PendingAttachments, sendPending } from "../../-shared/attachments";
+import { AttachmentsDialog, PendingAttachment, PendingAttachments, sendPending } from "../../-shared/attachments";
 
 interface FormProps {
   formData: IFinancialRecord | null;
@@ -184,7 +184,7 @@ const FinancialRecordsForm: React.FC<FormProps> = ({ formData, setOpenForm, enti
   return (
     <>
     {/* fora do <form>: o envio dos diálogos do painel não pode disparar o salvar da conta */}
-    {isEdit && <AttachmentsSheet entity="receivable" id={attaching ? formData!.id : null} onClose={() => setAttaching(false)} />}
+    {isEdit && <AttachmentsDialog entity="receivable" id={attaching ? formData!.id : null} onClose={() => setAttaching(false)} />}
     <form onSubmit={handleSubmit}>
       <FormPageGrid aside={<>
         <section className="rounded-card border bg-card p-4 flex flex-col gap-2.5">

@@ -24,7 +24,7 @@ import { CHART_KEY, formatMoney, useChartAccounts, useCostCenters } from "../-sh
 import { PAYABLES_KEY, PAYABLES_SUMMARY_KEY, Payable, useEmployeePayees, useSuppliers } from "../-shared/payables";
 import { paymentMethodOptions, toDateInput } from "../_receber/-components/options";
 import { ORDERS_ABILITY, OrderList, ordersApi } from "../../servicos/-shared/orders";
-import { AttachmentsSheet, PendingAttachment, PendingAttachments, sendPending } from "../-shared/attachments";
+import { AttachmentsDialog, PendingAttachment, PendingAttachments, sendPending } from "../-shared/attachments";
 
 // links antigos (antes dos anexos): só aparecem se a conta ainda tiver algum
 const LEGACY_FILES = [
@@ -181,7 +181,7 @@ export default function PayableForm({ formData, close, duplicate = false }: { fo
   return (
     <>
     {/* fora do <form>: o envio dos diálogos do painel não pode disparar o salvar da conta */}
-    {isEdit && <AttachmentsSheet entity="payable" id={attaching ? formData!.id : null} onClose={() => setAttaching(false)} />}
+    {isEdit && <AttachmentsDialog entity="payable" id={attaching ? formData!.id : null} onClose={() => setAttaching(false)} />}
     <form onSubmit={handleSubmit}>
       <FormPageGrid aside={<>
         <section className="rounded-card border bg-card p-4 flex flex-col gap-2.5">

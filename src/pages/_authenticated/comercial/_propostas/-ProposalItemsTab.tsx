@@ -7,6 +7,7 @@ import ConfirmDialog from "@/components/general-components/ConfirmDialog";
 import Icon from "@/components/general-components/Icon";
 import Select from "@/components/general-components/Select";
 import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
 import { NumField, Tip, decimal, money, newUid, percent } from "../-shared/commercial";
 import { CalcLine, DraftItem, DraftSection, ITEM_LABEL, KIND_ITEMS, ItemType, ProposalCalc, ProposalDraft, ProposalOptions, RentPeriod, isBlankItem } from "../-shared/proposals";
 import { ItemOption, STOCK_KEYS, stockApi } from "../../suprimentos/-shared/stock";
@@ -439,5 +440,40 @@ function RentNote({ item, line, period, periods, canSeeCosts }: { item: DraftIte
         <span className={cn(rental.market !== "dentro" && "text-amber-700 dark:text-amber-300")}> · {percent(rental.valueShare, 1)} do bem ao mês{rental.market !== "dentro" ? ` (${rental.market} da faixa de mercado)` : ""}</span>
       )}
     </>
+  );
+}
+
+/**
+ * O que o cliente vê dos valores no documento, no link e no PDF. Ligado, some o valor de cada
+ * item; o valor por seção é a opção do meio, só quando há mais de uma seção (ou já está em uso).
+ */
+export function ClientValuesToggle({ draft, setDraft, readOnly }: { draft: ProposalDraft; setDraft: (updater: (draft: ProposalDraft) => ProposalDraft) => void; readOnly: boolean }) {
+  const setMode = (itemsMode: ProposalDraft["itemsMode"]) => setDraft((d) => ({ ...d, itemsMode }));
+  const hidden = draft.itemsMode !== "detalhado", bySection = draft.itemsMode === "por_secao";
+  return (
+    <div className="rounded-card border bg-card p-3 grid gap-3">
+      <label className="flex items-start gap-2 text-sm cursor-pointer">
+        <Switch checked={hidden} disabled={readOnly} aria-label="Mostrar ao cliente só o valor total" className="mt-0.5 shrink-0"
+          onCheckedChange={(checked) => setMode(checked ? "global" : "detalhado")} />
+        <span>
+          <span className="font-medium">Mostrar ao cliente só o valor total</span>
+          <span className="block text-xs text-muted-foreground">
+            {bySection ? "O cliente vê o nome e o valor de cada seção e o total, sem a lista de itens."
+              : hidden ? "O cliente vê a lista de itens e o total, sem quantidade nem valor de cada um."
+                : "Hoje o cliente vê a quantidade e o valor de cada item."}
+          </span>
+        </span>
+      </label>
+      {hidden && (bySection || draft.sections.length > 1) && (
+        <label className="flex items-start gap-2 text-sm cursor-pointer pl-6">
+          <Switch checked={bySection} disabled={readOnly} aria-label="Mostrar também o valor de cada seção" className="mt-0.5 shrink-0"
+            onCheckedChange={(checked) => setMode(checked ? "por_secao" : "global")} />
+          <span>
+            <span className="font-medium">Mostrar também o valor de cada seção</span>
+            <span className="block text-xs text-muted-foreground">No lugar da lista de itens, entra uma linha por seção.</span>
+          </span>
+        </label>
+      )}
+    </div>
   );
 }

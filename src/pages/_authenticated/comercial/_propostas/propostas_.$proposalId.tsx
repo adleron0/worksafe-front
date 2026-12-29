@@ -27,7 +27,7 @@ import DecisionDialog from "./-DecisionDialog";
 import { CustomerOrderCard } from "../-shared/billing";
 import { OrderStageBadge, OrderStatus } from "../../servicos/-shared/orders";
 import ProposalDocumentTab, { LinkPanel, ProposalHistory } from "./-ProposalDocumentTab";
-import ProposalItemsTab from "./-ProposalItemsTab";
+import ProposalItemsTab, { ClientValuesToggle } from "./-ProposalItemsTab";
 import { EMAIL_RE, ProposalInfoStep, ProposalPaymentTab } from "./-ProposalTabs";
 import { RecordFilesPanel } from "../../arquivos/-shared/record-files";
 import WizardSteps, { STEPS, StepKey, StepState } from "./-WizardSteps";
@@ -512,6 +512,7 @@ function ProposalEditorPage() {
           )}
           {tab === "proposta" && <ProposalInfoStep draft={draft} setDraft={setDraftSafe} options={options} readOnly={readOnly} canSeeCosts={proposal.canSeeCosts} customer={customer} />}
           {tab === "itens" && rentalKind && <RentalPeriodPanel draft={draft} setDraft={setDraftSafe} readOnly={readOnly} availability={availability} />}
+          {tab === "itens" && <ClientValuesToggle draft={draft} setDraft={setDraftSafe} readOnly={readOnly} />}
           {tab === "itens" && <ProposalItemsTab draft={draft} setSections={setSections} calc={calc ?? undefined} options={options} readOnly={readOnly} canSeeCosts={proposal.canSeeCosts} />}
           {tab === "pagamento" && rentalKind && <RentalConditionsPanel draft={draft} setDraft={setDraftSafe} readOnly={readOnly} total={total}
             rentTotal={(calc?.sections ?? []).reduce((sum, section, index) => sum + (draft.sections[index]?.kind === "locacao_cliente" ? section.value : 0), 0)} />}

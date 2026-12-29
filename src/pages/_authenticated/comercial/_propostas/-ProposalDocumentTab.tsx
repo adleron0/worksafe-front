@@ -15,7 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { EditorFrame, Tip, commercialApi, errorMessage } from "../-shared/commercial";
 import { DocumentPaper } from "../-shared/document";
 import ProposalImages from "./-ProposalImages";
-import { EVENT_LABEL, HIDDEN_DATE_OPTIONS, ITEMS_MODE_OPTIONS, ItemsMode, Proposal, ProposalDraft, ProposalOptions, VariableOption } from "../-shared/proposals";
+import { EVENT_LABEL, HIDDEN_DATE_OPTIONS, Proposal, ProposalDraft, ProposalOptions, VariableOption } from "../-shared/proposals";
 
 interface Props {
   proposal: Proposal;
@@ -72,10 +72,16 @@ export default function ProposalDocumentTab({ proposal, draft, setDraft, options
   });
 
   type Template = ProposalOptions["templates"][number];
+  // O que o cliente vê dos valores se escolhe no passo Itens. Trocar de modelo só leva o formato
+  // do modelo novo se a proposta ainda está com o do modelo de antes: a escolha feita à mão fica.
+  const modeFor = (d: ProposalDraft, template: Template | null) => {
+    const before = options.templates.find((t) => t.id === d.templateId) ?? suggested;
+    return template && d.itemsMode === before?.itemsMode ? template.itemsMode : d.itemsMode;
+  };
   // Escolher um modelo só aponta para ele: a proposta acompanha o modelo.
   // O texto só é copiado para dentro da proposta quando alguém pede para editar.
   const follow = (template: Template | null) =>
-    setDraft((d) => ({ ...d, templateId: template?.id ?? null, documentBody: null, itemsMode: template?.itemsMode ?? d.itemsMode, termIds: template?.termIds ?? [] }));
+    setDraft((d) => ({ ...d, templateId: template?.id ?? null, documentBody: null, itemsMode: modeFor(d, template), termIds: template?.termIds ?? [] }));
   // Ao abrir para edição, os termos entram por extenso no texto (título + parágrafos), para
   // qualquer trecho poder ser mudado. O que continua entre {{ }} é o que o sistema preenche
   // sozinho (cabeçalho, cliente, tabelas, valores, datas).
@@ -83,7 +89,7 @@ export default function ProposalDocumentTab({ proposal, draft, setDraft, options
     const terms = template.termIds.map((id) => options.terms.find((term) => term.id === id)).filter((term): term is NonNullable<typeof term> => Boolean(term));
     const written = terms.map((term) => `<h3>${term.title.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c] ?? c))}</h3>${term.body}`).join("");
     const body = template.body.replace(/<p>\s*\{\{\s*termos\s*\}\}\s*<\/p>|\{\{\s*termos\s*\}\}/, () => written);
-    setDraft((d) => ({ ...d, templateId: template.id, documentBody: body, itemsMode: template.itemsMode, termIds: body === template.body ? template.termIds : [] }));
+    setDraft((d) => ({ ...d, templateId: template.id, documentBody: body, itemsMode: modeFor(d, template), termIds: body === template.body ? template.termIds : [] }));
   };
   const [pendingTemplate, setPendingTemplate] = useState<Template | null>(null);
   const applyTemplate = (id: string) => {
@@ -132,18 +138,12 @@ export default function ProposalDocumentTab({ proposal, draft, setDraft, options
         )}
 
         {!readOnly && (
-          <div className="grid gap-3 2xl:grid-cols-3">
+          <div className="grid gap-3 2xl:grid-cols-2">
             <div>
               <Label className="text-xs">Modelo</Label>
               <div className="mt-1">
                 <Select name="templateId" state={draft.templateId ? String(draft.templateId) : ""} modal={false} placeholder={suggested ? `${suggested.name} (padrão)` : "Escolha um modelo"}
                   options={choices.map((t) => ({ id: t.id, name: t.isDefault ? `${t.name} (padrão)` : t.name }))} onChange={(_, value) => applyTemplate(String(value))} />
-              </div>
-            </div>
-            <div>
-              <Label className="text-xs">Tabela de itens</Label>
-              <div className="mt-1">
-                <Select name="itemsMode" state={draft.itemsMode} modal={false} options={ITEMS_MODE_OPTIONS} onChange={(_, value) => setDraft((d) => ({ ...d, itemsMode: String(value) as ItemsMode }))} />
               </div>
             </div>
             {termsByBlock && <div>

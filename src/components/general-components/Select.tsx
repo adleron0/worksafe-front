@@ -58,6 +58,7 @@ const Select = ({
     searchable = false,
 }: SelectProps) => {
   const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const [selectedItems, setSelectedItems] = useState<string[]>(
     multiple ? (Array.isArray(state) ? state : state ? [state] : []) : []
@@ -69,6 +70,21 @@ const Select = ({
       setSelectedItems(Array.isArray(state) ? state : state ? [state] : []);
     }
   }, [state, multiple]);
+
+  // Ao carregar, a lista dá lugar ao skeleton: não pode voltar aberta sozinha
+  useEffect(() => {
+    if (isLoading) setOpen(false);
+  }, [isLoading]);
+
+  const handleOpenChange = (next: boolean) => {
+    // O Radix fecha a lista quando a janela muda de tamanho. No Android, focar a busca
+    // abre o teclado, que encolhe a janela: sem isto a lista fecharia sozinha.
+    if (!next && searchable && window.event?.type === "resize") return;
+    setOpen(next);
+    if (!searchable) return;
+    if (next) setTimeout(() => searchRef.current?.focus(), 0);
+    else setQuery("");
+  };
 
   const handleValueChange = (newValue: string) => {
     onChange(name, newValue);
@@ -212,15 +228,14 @@ const Select = ({
       <UiSelect
         value={typeof state === 'string' ? state : ''}
         onValueChange={handleValueChange}
-        onOpenChange={searchable ? (open) => {
-          if (open) setTimeout(() => searchRef.current?.focus(), 0);
-          else setQuery("");
-        } : undefined}
+        open={open}
+        onOpenChange={handleOpenChange}
       >
         <SelectTrigger className="w-full" disabled={disabled}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
-      <SelectContent>
+      {/* cabe no espaço que sobra: com o teclado aberto a lista não passa da tela */}
+      <SelectContent className="max-h-[min(24rem,var(--radix-select-content-available-height))]">
         {searchable && (
           <div className="sticky -top-1 z-10 -mx-1 -mt-1 mb-1 border-b bg-popover p-1.5">
             <input
